@@ -88,6 +88,13 @@ useGsapMotion(
         duration: 0.38,
         stagger: 0.045
       }, '-=0.28')
+      .from('.detail__spec-entry, .detail__notes', {
+        autoAlpha: 0,
+        y: 30,
+        scale: 0.98,
+        duration: 0.48,
+        stagger: 0.08
+      }, '+=0.08')
       .from('.detail__action-bar', { autoAlpha: 0, y: 28, scale: 0.96, duration: 0.48 }, '-=0.18')
       .from('.detail__ai-consult', { autoAlpha: 0, x: 18, scale: 0.82, duration: 0.42, ease: 'back.out(1.8)' }, '-=0.28')
 
@@ -99,7 +106,7 @@ useGsapMotion(
       ease: 'sine.inOut'
     })
 
-    ScrollTrigger.batch('.detail__spec-entry, .detail__notes, .detail__reviews, .detail__related-block', {
+    ScrollTrigger.batch('.detail__reviews, .detail__related-block', {
       start: 'top 88%',
       once: true,
       onEnter: (items) => gsap.fromTo(items, {

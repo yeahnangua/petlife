@@ -71,28 +71,28 @@ useGsapMotion(
       ease: 'sine.inOut'
     })
 
-    gsap.from('.home__quick-item', {
-      autoAlpha: 0,
-      y: 22,
-      scale: 0.86,
+    const quickItems = gsap.utils.toArray('.home__quick-item')
+    gsap.set(quickItems, { autoAlpha: 0, y: 22, scale: 0.86 })
+    gsap.to(quickItems, {
+      autoAlpha: 1,
+      y: 0,
+      scale: 1,
       stagger: { each: 0.045, from: 'center' },
       duration: 0.46,
       ease: 'back.out(1.7)',
       scrollTrigger: {
         trigger: '.home__quick',
-        start: 'top 86%',
+        start: 'top 96%',
         once: true
       }
     })
 
-    ScrollTrigger.batch('.home__section, .home__consult, .home__member', {
-      start: 'top 86%',
+    const revealItems = gsap.utils.toArray('.home__section, .home__consult, .home__member')
+    gsap.set(revealItems, { autoAlpha: 0, y: 34, scale: 0.98 })
+    ScrollTrigger.batch(revealItems, {
+      start: 'top 96%',
       once: true,
-      onEnter: (items) => gsap.fromTo(items, {
-        autoAlpha: 0,
-        y: 34,
-        scale: 0.98
-      }, {
+      onEnter: (items) => gsap.to(items, {
         autoAlpha: 1,
         y: 0,
         scale: 1,
@@ -625,6 +625,7 @@ async function animateHomeCards() {
 .home__quick {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
   gap: var(--space-4) var(--space-2);
   padding: var(--space-5) var(--space-3);
   border: 1px solid var(--color-border-soft);
@@ -635,8 +636,11 @@ async function animateHomeCards() {
 
 .home__quick-item {
   display: grid;
+  grid-template-rows: 46px 18px;
+  align-content: start;
   justify-items: center;
   gap: var(--space-2);
+  min-height: 76px;
   transition: transform var(--dur-fast) var(--ease-spring);
 }
 
@@ -678,6 +682,7 @@ async function animateHomeCards() {
 }
 
 .home__quick-label {
+  line-height: 18px;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--color-text-soft);
