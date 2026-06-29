@@ -63,4 +63,34 @@ describe('GSAP motion regressions', () => {
     expect(source).toContain('.consult__messages::-webkit-scrollbar')
     expect(source).toContain('overflow: hidden;')
   })
+
+  it('adds the shared GSAP motion helper to category, service, and order pages', () => {
+    const pages = [
+      'src/views/CategoryView.vue',
+      'src/views/ServiceView.vue',
+      'src/views/OrderListView.vue'
+    ]
+
+    pages.forEach((path) => {
+      const source = readSource(path)
+
+      expect(source).toContain("import { gsap, useGsapMotion } from '@/composables/useGsapMotion'")
+      expect(source).toContain('const motionRoot = ref(null)')
+      expect(source).toContain('useGsapMotion(')
+      expect(source).toContain('ref="motionRoot"')
+    })
+  })
+
+  it('replays only the result stack when filters change on motion-enabled catalog pages', () => {
+    const categorySource = readSource('src/views/CategoryView.vue')
+    const serviceSource = readSource('src/views/ServiceView.vue')
+    const orderSource = readSource('src/views/OrderListView.vue')
+
+    expect(categorySource).toContain('watch(categoryResultKey, animateCategoryResults')
+    expect(categorySource).toContain("querySelectorAll('.category__grid > *')")
+    expect(serviceSource).toContain('watch(serviceListKey, animateServiceResults')
+    expect(serviceSource).toContain("querySelectorAll('.service__list > *')")
+    expect(orderSource).toContain('watch(orderListKey, animateOrderResults')
+    expect(orderSource).toContain("querySelectorAll('.orders__stack > *')")
+  })
 })

@@ -1,11 +1,12 @@
 <script setup>
-import { computed, nextTick, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import ServiceCard from '@/components/ServiceCard.vue'
 import ChipSwitch from '@/components/ChipSwitch.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import IconSvg from '@/components/IconSvg.vue'
+import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
 import { useDragScroll } from '@/composables/useDragScroll'
 import { serviceCategories } from '@/content/catalog'
 import { useCatalogStore } from '@/stores/catalog'
@@ -15,6 +16,7 @@ const route = useRoute()
 const router = useRouter()
 const catalogStore = useCatalogStore()
 const profileStore = useProfileStore()
+const motionRoot = ref(null)
 
 const petOptions = [
   { value: 'cat', label: '猫咪' },
@@ -57,6 +59,12 @@ const activeCategory = computed({
 
 const currentPage = computed(() => Number(route.query.page || 1))
 const isInitialServiceLoad = computed(() => catalogStore.loading.services && catalogStore.serviceList.length === 0)
+const serviceListKey = computed(() => [
+  activePet.value,
+  activeCategory.value,
+  currentPage.value,
+  catalogStore.serviceList.map((serviceItem) => serviceItem.id).join(',')
+].join(':'))
 const {
   scroller: categoryScroller,
   isDragging: isDraggingCategories,
@@ -65,6 +73,37 @@ const {
   endDrag: endCategoryDrag,
   blockClickAfterDrag: blockCategoryClickAfterDrag
 } = useDragScroll()
+
+useGsapMotion(
+  motionRoot,
+  ({ gsap }) => {
+    const serviceItems = gsap.utils.toArray('.service__list > *')
+    const pager = gsap.utils.toArray('.service__pager')
+    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+
+    tl
+      .from('.service__head', { autoAlpha: 0, y: 18, duration: 0.45 })
+      .from('.service__guarantee-item', { autoAlpha: 0, y: 10, scale: 0.92, duration: 0.3, stagger: 0.05 }, '-=0.16')
+      .from('.service__categories', { autoAlpha: 0, y: 12, scale: 0.97, duration: 0.34 }, '-=0.14')
+
+    if (serviceItems.length) {
+      tl.from(serviceItems, {
+        autoAlpha: 0,
+        y: 26,
+        scale: 0.96,
+        duration: 0.48,
+        stagger: 0.06,
+        ease: 'back.out(1.18)'
+      }, '-=0.08')
+    }
+
+    if (pager.length) {
+      tl.from(pager, { autoAlpha: 0, y: 16, scale: 0.96, duration: 0.35 }, '-=0.18')
+    }
+  }
+)
+
+watch(serviceListKey, animateServiceResults, { flush: 'post' })
 
 watch(
   [activePet, activeCategory, currentPage],
@@ -89,10 +128,30 @@ watch(activeCategory, () => {
 function goToPage(page) {
   replaceQuery({ page })
 }
+
+async function animateServiceResults() {
+  if (!motionRoot.value || import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return
+  }
+
+  await nextTick()
+  const serviceItems = motionRoot.value.querySelectorAll('.service__list > *')
+  if (!serviceItems.length) return
+
+  gsap.from(serviceItems, {
+    autoAlpha: 0,
+    y: 24,
+    scale: 0.96,
+    duration: 0.44,
+    stagger: 0.06,
+    ease: 'power3.out',
+    overwrite: true
+  })
+}
 </script>
 
 <template>
-  <div class="service">
+  <div ref="motionRoot" class="service">
     <!-- 头部 -->
     <header class="service__head page-pad">
       <div class="service__head-row">
@@ -253,6 +312,14 @@ function goToPage(page) {
   color: var(--color-primary-deep);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
+}
+
+.service__head,
+.service__guarantee-item,
+.service__categories,
+.service__list > *,
+.service__pager {
+  will-change: transform, opacity;
 }
 
 .service__body {

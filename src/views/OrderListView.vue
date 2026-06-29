@@ -1,14 +1,16 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import OrderCard from '@/components/OrderCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
+import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
 import { useAccountStore } from '@/stores/account'
 
 const route = useRoute()
 const router = useRouter()
 const accountStore = useAccountStore()
+const motionRoot = ref(null)
 
 const kindTabs = [
   { id: 'product', label: '商品订单' },
@@ -73,10 +75,62 @@ const visibleOrders = computed(() => {
 
   return source.filter((order) => order.status === activeStatus.value)
 })
+
+const orderListKey = computed(() => [
+  activeKind.value,
+  activeStatus.value,
+  visibleOrders.value.map((order) => order.id).join(',')
+].join(':'))
+
+useGsapMotion(
+  motionRoot,
+  ({ gsap }) => {
+    const orderItems = gsap.utils.toArray('.orders__stack > *')
+    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+
+    tl
+      .from('.orders__head', { autoAlpha: 0, y: 16, duration: 0.42 })
+      .from('.orders__kind', { autoAlpha: 0, y: 12, scale: 0.96, duration: 0.32 }, '-=0.16')
+      .from('.orders__status', { autoAlpha: 0, y: 12, scale: 0.97, duration: 0.3 }, '-=0.14')
+
+    if (orderItems.length) {
+      tl.from(orderItems, {
+        autoAlpha: 0,
+        y: 24,
+        scale: 0.96,
+        duration: 0.46,
+        stagger: 0.06,
+        ease: 'back.out(1.16)'
+      }, '-=0.08')
+    }
+  }
+)
+
+watch(orderListKey, animateOrderResults, { flush: 'post' })
+
+async function animateOrderResults() {
+  if (!motionRoot.value || import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return
+  }
+
+  await nextTick()
+  const orderItems = motionRoot.value.querySelectorAll('.orders__stack > *')
+  if (!orderItems.length) return
+
+  gsap.from(orderItems, {
+    autoAlpha: 0,
+    y: 22,
+    scale: 0.97,
+    duration: 0.4,
+    stagger: 0.05,
+    ease: 'power3.out',
+    overwrite: true
+  })
+}
 </script>
 
 <template>
-  <div class="orders page-pad">
+  <div ref="motionRoot" class="orders page-pad">
     <header class="orders__head">
       <p class="orders__eyebrow">ORDERS</p>
       <h1 class="orders__title font-display">我的订单</h1>
@@ -152,6 +206,13 @@ const visibleOrders = computed(() => {
   margin-top: 2px;
   font-size: var(--text-3xl);
   font-weight: var(--weight-semibold);
+}
+
+.orders__head,
+.orders__kind,
+.orders__status,
+.orders__stack > * {
+  will-change: transform, opacity;
 }
 
 .orders__kind {
