@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import ProductCard from '@/components/ProductCard.vue'
@@ -8,6 +8,7 @@ import ChipSwitch from '@/components/ChipSwitch.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import IconSvg from '@/components/IconSvg.vue'
+import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
 import { quickEntries } from '@/content/catalog'
 import { getMarketingRecommendation } from '@/lib/catalog'
 import { useCatalogStore } from '@/stores/catalog'
@@ -18,6 +19,7 @@ const router = useRouter()
 const catalogStore = useCatalogStore()
 const profileStore = useProfileStore()
 const cartStore = useCartStore()
+const motionRoot = ref(null)
 
 const petOptions = [
   { value: 'cat', label: '猫咪', icon: 'paw' },
@@ -31,6 +33,10 @@ const activePetType = computed({
 
 const featuredProducts = computed(() => catalogStore.homeProducts.slice(0, 4))
 const featuredServices = computed(() => catalogStore.homeServices.slice(0, 2))
+const homeCardKey = computed(() => [
+  ...featuredProducts.value.map((product) => product.id),
+  ...featuredServices.value.map((service) => service.id)
+].join(','))
 const marketingRecommendation = computed(() => getMarketingRecommendation({
   petType: activePetType.value,
   products: catalogStore.homeProducts,
@@ -39,6 +45,67 @@ const marketingRecommendation = computed(() => getMarketingRecommendation({
   cartItems: cartStore.items
 }))
 const cartCount = computed(() => cartStore.items.filter((item) => item.valid).length)
+
+useGsapMotion(
+  motionRoot,
+  ({ gsap, ScrollTrigger }) => {
+    const heroTl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+    heroTl
+      .from('.home__brand', { autoAlpha: 0, y: -14, duration: 0.45 })
+      .from('.home__hero', { autoAlpha: 0, y: 28, scale: 0.96, filter: 'blur(8px)', duration: 0.7 }, '<0.08')
+      .from('.home__hero-pill, .home__hero-title, .home__hero-copy, .home__hero-actions, .home__hero-stats', {
+        autoAlpha: 0,
+        y: 18,
+        duration: 0.52,
+        stagger: 0.07
+      }, '-=0.34')
+      .from('.home__hero-paw', { autoAlpha: 0, scale: 0.7, rotation: -34, duration: 0.8 }, '-=0.54')
+
+    gsap.to('.home__hero-glow', {
+      scale: 1.16,
+      x: -10,
+      y: 8,
+      duration: 3.8,
+      repeat: -1,
+      yoyo: true,
+      ease: 'sine.inOut'
+    })
+
+    gsap.from('.home__quick-item', {
+      autoAlpha: 0,
+      y: 22,
+      scale: 0.86,
+      stagger: { each: 0.045, from: 'center' },
+      duration: 0.46,
+      ease: 'back.out(1.7)',
+      scrollTrigger: {
+        trigger: '.home__quick',
+        start: 'top 86%',
+        once: true
+      }
+    })
+
+    ScrollTrigger.batch('.home__section, .home__consult, .home__member', {
+      start: 'top 86%',
+      once: true,
+      onEnter: (items) => gsap.fromTo(items, {
+        autoAlpha: 0,
+        y: 34,
+        scale: 0.98
+      }, {
+        autoAlpha: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.58,
+        stagger: 0.08,
+        ease: 'power3.out',
+        overwrite: true
+      })
+    })
+  }
+)
+
+watch(homeCardKey, animateHomeCards, { flush: 'post' })
 
 watch(
   activePetType,
@@ -75,10 +142,27 @@ function openQuickEntry(entry) {
 
   router.push('/member')
 }
+
+async function animateHomeCards() {
+  if (!motionRoot.value || import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return
+  }
+
+  await nextTick()
+  gsap.from(motionRoot.value.querySelectorAll('.home__services > *, .home__product-grid > *'), {
+    autoAlpha: 0,
+    y: 24,
+    scale: 0.96,
+    duration: 0.42,
+    stagger: 0.06,
+    ease: 'power3.out',
+    overwrite: true
+  })
+}
 </script>
 
 <template>
-  <div class="home">
+  <div ref="motionRoot" class="home">
     <!-- 品牌头 -->
     <header class="home__brand page-pad">
       <div class="home__logo">
@@ -303,6 +387,10 @@ function openQuickEntry(entry) {
 <style scoped>
 .home {
   padding-bottom: var(--space-4);
+}
+
+.home .anim-fade-up {
+  animation: none;
 }
 
 /* ---------- 品牌头 ---------- */

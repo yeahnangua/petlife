@@ -8,6 +8,7 @@ import PriceText from '@/components/PriceText.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import { useToast } from '@/composables/useToast'
+import { useGsapMotion } from '@/composables/useGsapMotion'
 import { useCartStore } from '@/stores/cart'
 import { useCatalogStore } from '@/stores/catalog'
 
@@ -33,6 +34,7 @@ const sheetOpen = ref(false)
 const pendingAction = ref('')
 const activeSlide = ref(0)
 const sliderEl = ref(null)
+const motionRoot = ref(null)
 
 watch(
   () => route.params.id,
@@ -72,6 +74,65 @@ const selectedSpecLabel = computed(() => {
 })
 
 const soldOut = computed(() => product.value?.stockStatus === 'soldOut')
+
+useGsapMotion(
+  motionRoot,
+  ({ gsap, ScrollTrigger }) => {
+    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+    tl
+      .from('.detail__slider-wrap', { autoAlpha: 0, y: -22, scale: 1.035, duration: 0.62 })
+      .from('.detail__summary', { autoAlpha: 0, y: 30, scale: 0.96, duration: 0.58 }, '-=0.26')
+      .from('.detail__tags > *, .detail__title, .detail__subtitle, .detail__price-row, .detail__stats', {
+        autoAlpha: 0,
+        y: 14,
+        duration: 0.38,
+        stagger: 0.045
+      }, '-=0.28')
+      .from('.detail__action-bar', { autoAlpha: 0, y: 28, scale: 0.96, duration: 0.48 }, '-=0.18')
+      .from('.detail__ai-consult', { autoAlpha: 0, x: 18, scale: 0.82, duration: 0.42, ease: 'back.out(1.8)' }, '-=0.28')
+
+    gsap.to('.detail__ai-consult', {
+      y: -4,
+      duration: 1.4,
+      repeat: -1,
+      yoyo: true,
+      ease: 'sine.inOut'
+    })
+
+    ScrollTrigger.batch('.detail__spec-entry, .detail__notes, .detail__reviews, .detail__related-block', {
+      start: 'top 88%',
+      once: true,
+      onEnter: (items) => gsap.fromTo(items, {
+        autoAlpha: 0,
+        y: 30,
+        scale: 0.98
+      }, {
+        autoAlpha: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.52,
+        stagger: 0.07,
+        ease: 'power3.out',
+        overwrite: true
+      })
+    })
+
+    gsap.from('.detail__related .product-card', {
+      autoAlpha: 0,
+      y: 24,
+      rotationX: 8,
+      duration: 0.5,
+      stagger: 0.08,
+      ease: 'power3.out',
+      scrollTrigger: {
+        trigger: '.detail__related',
+        start: 'top 88%',
+        once: true
+      }
+    })
+  },
+  [product, relatedProducts]
+)
 
 function chooseSpec(group, option) {
   selectedSpecs[group] = option
@@ -148,7 +209,7 @@ async function confirmSheet() {
     <SkeletonBlock variant="text" :lines="3" />
   </div>
 
-  <div v-else-if="product" class="detail">
+  <div v-else-if="product" ref="motionRoot" class="detail">
     <!-- 通栏轮播 -->
     <section class="detail__slider-wrap">
       <div ref="sliderEl" class="detail__slider hide-scroll" @scroll.passive="onSlideScroll">
@@ -304,6 +365,10 @@ async function confirmSheet() {
 <style scoped>
 .detail {
   padding-bottom: calc(var(--shell-bottom-offset) + var(--action-bar-height) + var(--space-8));
+}
+
+.detail .anim-fade-up {
+  animation: none;
 }
 
 .detail__loading,
