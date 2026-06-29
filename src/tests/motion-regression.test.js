@@ -28,4 +28,30 @@ describe('GSAP motion regressions', () => {
     expect(source).toContain(".from('.detail__spec-entry, .detail__notes'")
     expect(source).not.toContain("ScrollTrigger.batch('.detail__spec-entry, .detail__notes")
   })
+
+  it('does not use scroll-triggered reveal animations on product detail content', () => {
+    const source = readSource('src/views/ProductDetailView.vue')
+
+    expect(source).not.toContain('ScrollTrigger.batch(')
+    expect(source).not.toContain('scrollTrigger: {')
+  })
+
+  it('keeps product spec blocks close to the summary without downward motion', () => {
+    const source = readSource('src/views/ProductDetailView.vue')
+
+    expect(source).toContain('gap: var(--space-4);')
+    expect(source).toContain(".from('.detail__spec-entry, .detail__notes', { autoAlpha: 0, duration: 0.28 }")
+    expect(source).not.toContain(".from('.detail__spec-entry, .detail__notes', {\n        autoAlpha: 0,\n        y: 30")
+  })
+
+  it('keeps AI consult at viewport height and scrolls only the message area', () => {
+    const source = readSource('src/views/AiConsultView.vue')
+
+    expect(source).toContain('height: calc(100dvh - 56px - var(--shell-bottom-offset) - var(--space-6));')
+    expect(source).toContain('grid-template-rows: auto minmax(0, 1fr) auto;')
+    expect(source).toContain('.consult__messages {')
+    expect(source).toContain('overflow-y: auto;')
+    expect(source).toContain('position: sticky;')
+    expect(source).toContain('overflow: hidden;')
+  })
 })

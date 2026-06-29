@@ -77,7 +77,10 @@ function clearScheduledTimers() {
 
 function scrollMessages() {
   nextTick(() => {
-    document.querySelector('.consult__messages')?.lastElementChild?.scrollIntoView?.({ block: 'end' })
+    const messagesEl = motionRoot.value?.querySelector('.consult__messages')
+    if (messagesEl) {
+      messagesEl.scrollTop = messagesEl.scrollHeight
+    }
   })
 }
 
@@ -390,8 +393,10 @@ function animateLatestRecommendation() {
 
 <style scoped>
 .consult {
-  min-height: calc(100dvh - var(--shell-bottom-offset));
-  padding-bottom: calc(var(--shell-bottom-offset) + 84px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: calc(100dvh - 56px - var(--shell-bottom-offset) - var(--space-6));
+  overflow: hidden;
 }
 
 .consult__hero {
@@ -442,7 +447,9 @@ function animateLatestRecommendation() {
 
 .consult__body {
   display: grid;
-  gap: var(--space-4);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: var(--space-3);
+  min-height: 0;
   padding-top: var(--space-4);
 }
 
@@ -538,6 +545,11 @@ function animateLatestRecommendation() {
 .consult__messages {
   display: grid;
   gap: var(--space-3);
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: var(--space-2);
+  overscroll-behavior: contain;
 }
 
 .consult__message {
@@ -692,14 +704,13 @@ function animateLatestRecommendation() {
 }
 
 .consult__composer {
-  position: fixed;
-  right: max(var(--space-4), calc((100vw - var(--mobile-max)) / 2 + var(--space-4)));
-  bottom: calc(var(--shell-bottom-offset) + var(--space-4));
-  left: max(var(--space-4), calc((100vw - var(--mobile-max)) / 2 + var(--space-4)));
+  position: sticky;
+  bottom: 0;
   z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  margin: var(--space-3) var(--page-padding) 0;
   padding: var(--space-2);
   border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-full);

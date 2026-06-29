@@ -77,7 +77,7 @@ const soldOut = computed(() => product.value?.stockStatus === 'soldOut')
 
 useGsapMotion(
   motionRoot,
-  ({ gsap, ScrollTrigger }) => {
+  ({ gsap }) => {
     const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
     tl
       .from('.detail__slider-wrap', { autoAlpha: 0, y: -22, scale: 1.035, duration: 0.62 })
@@ -88,13 +88,7 @@ useGsapMotion(
         duration: 0.38,
         stagger: 0.045
       }, '-=0.28')
-      .from('.detail__spec-entry, .detail__notes', {
-        autoAlpha: 0,
-        y: 30,
-        scale: 0.98,
-        duration: 0.48,
-        stagger: 0.08
-      }, '+=0.08')
+      .from('.detail__spec-entry, .detail__notes', { autoAlpha: 0, duration: 0.28 }, '+=0.04')
       .from('.detail__action-bar', { autoAlpha: 0, y: 28, scale: 0.96, duration: 0.48 }, '-=0.18')
       .from('.detail__ai-consult', { autoAlpha: 0, x: 18, scale: 0.82, duration: 0.42, ease: 'back.out(1.8)' }, '-=0.28')
 
@@ -106,37 +100,6 @@ useGsapMotion(
       ease: 'sine.inOut'
     })
 
-    ScrollTrigger.batch('.detail__reviews, .detail__related-block', {
-      start: 'top 88%',
-      once: true,
-      onEnter: (items) => gsap.fromTo(items, {
-        autoAlpha: 0,
-        y: 30,
-        scale: 0.98
-      }, {
-        autoAlpha: 1,
-        y: 0,
-        scale: 1,
-        duration: 0.52,
-        stagger: 0.07,
-        ease: 'power3.out',
-        overwrite: true
-      })
-    })
-
-    gsap.from('.detail__related .product-card', {
-      autoAlpha: 0,
-      y: 24,
-      rotationX: 8,
-      duration: 0.5,
-      stagger: 0.08,
-      ease: 'power3.out',
-      scrollTrigger: {
-        trigger: '.detail__related',
-        start: 'top 88%',
-        once: true
-      }
-    })
   },
   [product, relatedProducts]
 )
@@ -451,7 +414,7 @@ async function confirmSheet() {
 /* ---------- 内容 ---------- */
 .detail__content {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
   margin-top: calc(-1 * var(--space-5));
   position: relative;
 }
