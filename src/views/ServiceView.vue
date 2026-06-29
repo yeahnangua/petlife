@@ -17,6 +17,9 @@ const router = useRouter()
 const catalogStore = useCatalogStore()
 const profileStore = useProfileStore()
 const motionRoot = ref(null)
+const serviceIntroComplete = ref(false)
+const serviceIntroPending = ref(false)
+let pendingServiceResults = false
 
 const petOptions = [
   { value: 'cat', label: '猫咪' },
@@ -77,24 +80,48 @@ const {
 useGsapMotion(
   motionRoot,
   ({ gsap }) => {
+    serviceIntroComplete.value = false
+    serviceIntroPending.value = true
+
     const serviceItems = gsap.utils.toArray('.service__list > *')
+    if (serviceItems.length) {
+      gsap.set(serviceItems, { autoAlpha: 0, y: 24, scale: 0.96 })
+    }
+
     const pager = gsap.utils.toArray('.service__pager')
+
+    function releaseServiceCards() {
+      const currentServiceItems = gsap.utils.toArray('.service__list > *')
+      const shouldAnimatePendingResults = pendingServiceResults
+        && currentServiceItems.some((item) => !serviceItems.includes(item))
+
+      serviceIntroComplete.value = true
+      serviceIntroPending.value = false
+      pendingServiceResults = false
+
+      if (shouldAnimatePendingResults) {
+        animateServiceResults()
+      }
+    }
+
     const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
 
     tl
       .from('.service__head', { autoAlpha: 0, y: 18, duration: 0.45 })
       .from('.service__guarantee-item', { autoAlpha: 0, y: 10, scale: 0.92, duration: 0.3, stagger: 0.05 }, '-=0.16')
       .from('.service__categories', { autoAlpha: 0, y: 12, scale: 0.97, duration: 0.34 }, '-=0.14')
+      .call(releaseServiceCards, null, '<0.14')
 
     if (serviceItems.length) {
-      tl.from(serviceItems, {
-        autoAlpha: 0,
-        y: 26,
-        scale: 0.96,
+      tl.to(serviceItems, {
+        autoAlpha: 1,
+        y: 0,
+        scale: 1,
         duration: 0.48,
         stagger: 0.06,
-        ease: 'back.out(1.18)'
-      }, '-=0.08')
+        ease: 'back.out(1.18)',
+        clearProps: 'transform,opacity,visibility'
+      }, '<0.02')
     }
 
     if (pager.length) {
@@ -138,20 +165,35 @@ async function animateServiceResults() {
   const serviceItems = motionRoot.value.querySelectorAll('.service__list > *')
   if (!serviceItems.length) return
 
-  gsap.from(serviceItems, {
-    autoAlpha: 0,
-    y: 24,
-    scale: 0.96,
-    duration: 0.44,
-    stagger: 0.06,
-    ease: 'power3.out',
-    overwrite: true
-  })
+  if (!serviceIntroComplete.value) {
+    pendingServiceResults = true
+    gsap.set(serviceItems, { autoAlpha: 0, y: 24, scale: 0.96 })
+    return
+  }
+
+  gsap.fromTo(
+    serviceItems,
+    { autoAlpha: 0, y: 24, scale: 0.96 },
+    {
+      autoAlpha: 1,
+      y: 0,
+      scale: 1,
+      duration: 0.44,
+      stagger: 0.06,
+      ease: 'power3.out',
+      overwrite: true,
+      clearProps: 'transform,opacity,visibility'
+    }
+  )
 }
 </script>
 
 <template>
-  <div ref="motionRoot" class="service">
+  <div
+    ref="motionRoot"
+    class="service"
+    :class="{ 'service--intro-pending': serviceIntroPending }"
+  >
     <!-- 头部 -->
     <header class="service__head page-pad">
       <div class="service__head-row">
@@ -416,5 +458,11 @@ async function animateServiceResults() {
 .service__pager-info strong {
   color: var(--color-text);
   font-size: var(--text-lg);
+}
+
+.service--intro-pending .service__list > * {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(24px) scale(0.96);
 }
 </style>

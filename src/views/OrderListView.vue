@@ -11,6 +11,9 @@ const route = useRoute()
 const router = useRouter()
 const accountStore = useAccountStore()
 const motionRoot = ref(null)
+const orderIntroComplete = ref(false)
+const orderIntroPending = ref(false)
+let pendingOrderResults = false
 
 const kindTabs = [
   { id: 'product', label: '商品订单' },
@@ -85,23 +88,46 @@ const orderListKey = computed(() => [
 useGsapMotion(
   motionRoot,
   ({ gsap }) => {
+    orderIntroComplete.value = false
+    orderIntroPending.value = true
+
     const orderItems = gsap.utils.toArray('.orders__stack > *')
+    if (orderItems.length) {
+      gsap.set(orderItems, { autoAlpha: 0, y: 24, scale: 0.96 })
+    }
+
+    function releaseOrderCards() {
+      const currentOrderItems = gsap.utils.toArray('.orders__stack > *')
+      const shouldAnimatePendingResults = pendingOrderResults
+        && currentOrderItems.some((item) => !orderItems.includes(item))
+
+      orderIntroComplete.value = true
+      orderIntroPending.value = false
+      pendingOrderResults = false
+
+      if (shouldAnimatePendingResults) {
+        animateOrderResults()
+      }
+    }
+
     const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
 
     tl
       .from('.orders__head', { autoAlpha: 0, y: 16, duration: 0.42 })
       .from('.orders__kind', { autoAlpha: 0, y: 12, scale: 0.96, duration: 0.32 }, '-=0.16')
       .from('.orders__status', { autoAlpha: 0, y: 12, scale: 0.97, duration: 0.3 }, '-=0.14')
+      .call(releaseOrderCards, null, '<0.14')
 
     if (orderItems.length) {
-      tl.from(orderItems, {
-        autoAlpha: 0,
-        y: 24,
-        scale: 0.96,
+      tl.to(orderItems, {
+        autoAlpha: 1,
+        y: 0,
+        scale: 1,
         duration: 0.46,
         stagger: 0.06,
-        ease: 'back.out(1.16)'
-      }, '-=0.08')
+        ease: 'back.out(1.16)',
+        clearProps: 'transform,opacity,visibility'
+      }, '<0.02')
     }
   }
 )
@@ -117,20 +143,35 @@ async function animateOrderResults() {
   const orderItems = motionRoot.value.querySelectorAll('.orders__stack > *')
   if (!orderItems.length) return
 
-  gsap.from(orderItems, {
-    autoAlpha: 0,
-    y: 22,
-    scale: 0.97,
-    duration: 0.4,
-    stagger: 0.05,
-    ease: 'power3.out',
-    overwrite: true
-  })
+  if (!orderIntroComplete.value) {
+    pendingOrderResults = true
+    gsap.set(orderItems, { autoAlpha: 0, y: 22, scale: 0.97 })
+    return
+  }
+
+  gsap.fromTo(
+    orderItems,
+    { autoAlpha: 0, y: 22, scale: 0.97 },
+    {
+      autoAlpha: 1,
+      y: 0,
+      scale: 1,
+      duration: 0.4,
+      stagger: 0.05,
+      ease: 'power3.out',
+      overwrite: true,
+      clearProps: 'transform,opacity,visibility'
+    }
+  )
 }
 </script>
 
 <template>
-  <div ref="motionRoot" class="orders page-pad">
+  <div
+    ref="motionRoot"
+    class="orders page-pad"
+    :class="{ 'orders--intro-pending': orderIntroPending }"
+  >
     <header class="orders__head">
       <p class="orders__eyebrow">ORDERS</p>
       <h1 class="orders__title font-display">我的订单</h1>
@@ -269,5 +310,11 @@ async function animateOrderResults() {
 .orders__stack {
   display: grid;
   gap: var(--space-3);
+}
+
+.orders--intro-pending .orders__stack > * {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(22px) scale(0.97);
 }
 </style>

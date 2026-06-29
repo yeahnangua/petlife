@@ -29,8 +29,6 @@ export default defineConfig({
   },
   server: {
     allowedHosts: ['petlife.20050129.xyz'],
-    hmr: false,
-    ws: false,
     port: 5173,
     host: '0.0.0.0',
     proxy: {
