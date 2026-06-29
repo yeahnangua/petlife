@@ -47,7 +47,7 @@ export const routes = [
     path: '/ai-consult',
     name: 'ai-consult',
     component: () => import('@/views/AiConsultView.vue'),
-    meta: { title: 'AI客服' }
+    meta: { title: 'AI客服', lockViewport: true }
   },
   {
     path: '/service',

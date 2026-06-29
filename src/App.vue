@@ -10,6 +10,7 @@ const route = useRoute()
 const hideShell = computed(() => Boolean(route.meta.hideShell))
 const isTabRoute = computed(() => Boolean(route.meta.tab))
 const pageTitle = computed(() => route.meta.title || 'PetLife')
+const lockViewport = computed(() => Boolean(route.meta.lockViewport))
 const shellBottomOffset = computed(() =>
   isTabRoute.value ? 'calc(var(--tabbar-height) + var(--safe-bottom))' : 'var(--safe-bottom)'
 )
@@ -17,9 +18,9 @@ const shellBottomOffset = computed(() =>
 
 <template>
   <div class="app-stage">
-    <div class="app" :style="{ '--shell-bottom-offset': shellBottomOffset }">
+    <div class="app" :class="{ 'app--viewport-locked': lockViewport }" :style="{ '--shell-bottom-offset': shellBottomOffset }">
       <TopBar v-if="!hideShell && !isTabRoute" :title="pageTitle" />
-      <main class="app__viewport">
+      <main class="app__viewport" :class="{ 'app__viewport--locked': lockViewport }">
         <router-view v-slot="{ Component }">
           <transition :name="route.meta.transition || 'fade-slide'" mode="out-in">
             <component :is="Component" :key="route.path" />
@@ -49,6 +50,15 @@ const shellBottomOffset = computed(() =>
   background: var(--color-bg);
 }
 
+.app--viewport-locked {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
 /* 桌面浏览时：限宽居中，两侧素雅品牌底 */
 @media (min-width: 480px) {
   .app-stage {
@@ -66,6 +76,13 @@ const shellBottomOffset = computed(() =>
 .app__viewport {
   min-height: calc(100dvh - var(--shell-bottom-offset, 0px));
   padding-bottom: calc(var(--shell-bottom-offset, 0px) + var(--space-6));
+}
+
+.app__viewport--locked {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding-bottom: 0;
 }
 
 .fade-slide-enter-active,

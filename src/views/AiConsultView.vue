@@ -395,7 +395,7 @@ function animateLatestRecommendation() {
 .consult {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  height: calc(100dvh - 56px - var(--shell-bottom-offset) - var(--space-6));
+  height: 100%;
   overflow: hidden;
 }
 
@@ -544,22 +544,25 @@ function animateLatestRecommendation() {
 
 .consult__messages {
   display: grid;
+  grid-row: -2 / -1;
   gap: var(--space-3);
   align-content: start;
   min-height: 0;
   overflow-y: auto;
   padding-bottom: var(--space-2);
   overscroll-behavior: contain;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.consult__messages::-webkit-scrollbar {
+  display: none;
 }
 
 .consult__message {
   display: flex;
   align-items: flex-end;
   gap: var(--space-2);
-}
-
-.consult__message:last-child {
-  scroll-margin-bottom: calc(var(--shell-bottom-offset) + 96px);
 }
 
 .consult__message-content {
@@ -704,13 +707,11 @@ function animateLatestRecommendation() {
 }
 
 .consult__composer {
-  position: sticky;
-  bottom: 0;
   z-index: var(--z-sticky);
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: var(--space-3) var(--page-padding) 0;
+  margin: var(--space-3) var(--page-padding) calc(var(--safe-bottom) + var(--space-3));
   padding: var(--space-2);
   border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-full);

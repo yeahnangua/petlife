@@ -48,7 +48,7 @@ describe('app shell', () => {
 
   it('shows the AI customer service page as a secondary route', async () => {
     const wrapper = await mountApp(
-      [{ path: '/ai-consult', component: { template: '<section>consult</section>' }, meta: { title: 'AI客服' } }],
+      [{ path: '/ai-consult', component: { template: '<section>consult</section>' }, meta: { title: 'AI客服', lockViewport: true } }],
       '/ai-consult'
     )
 
@@ -56,6 +56,7 @@ describe('app shell', () => {
     expect(wrapper.find('.top-bar').exists()).toBe(true)
     expect(wrapper.find('.top-bar').text()).toContain('AI客服')
     expect(wrapper.find('.app').attributes('style')).toContain('--shell-bottom-offset: var(--safe-bottom)')
+    expect(wrapper.find('.app__viewport').classes()).toContain('app__viewport--locked')
   })
 
   it('keeps the current page component mounted when only route query changes', async () => {
