@@ -146,7 +146,7 @@ function buildRankedMatches({
 }) {
   const enrichedRecognition = {
     ...recognition,
-    displayLabels: aiResult.labels?.length ? aiResult.labels : recognition.displayLabels
+    displayLabels: [...new Set([...(recognition.displayLabels || []), ...(aiResult.labels || [])])]
   }
 
   return rankVisualSearchMatches({

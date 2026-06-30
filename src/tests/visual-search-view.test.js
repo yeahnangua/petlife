@@ -38,6 +38,7 @@ vi.mock('@/lib/imageRecognition', () => ({
     keywords: ['tabby', 'cat', 'packet', 'package', 'pet', 'food', 'dry', 'kibble', 'snack', 'bowl'],
     petType: 'cat',
     categoryHints: ['food'],
+    displayLabels: ['猫粮', '主粮包装'],
     embedding: [1, 0, 0],
     predictions: [
       { label: 'tabby cat', score: 0.82 },
@@ -181,6 +182,7 @@ describe('SearchView visual search flow', () => {
     })
     expect(wrapper.text()).toContain('找到')
     expect(wrapper.text()).toContain('主粮包装')
+    expect(wrapper.findAll('.search__tags span').map((span) => span.text())).toContain('猫粮')
     expect(wrapper.find('.search__score-breakdown').exists()).toBe(true)
     expect(wrapper.text()).toContain('AI相似度 96%')
     expect(wrapper.text()).toContain('图片相似度 94%')

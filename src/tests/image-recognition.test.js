@@ -32,6 +32,17 @@ describe('image recognition helpers', () => {
     expect(result.categoryHints).toEqual(expect.arrayContaining(['food', 'toy']))
   })
 
+  it('adds pet food display labels for package photos with a pet on the bag', () => {
+    const result = normalizeRecognitionPredictions([
+      { className: 'Egyptian cat', probability: 0.87 },
+      { className: 'carton, package', probability: 0.62 }
+    ])
+
+    expect(result.petType).toBe('cat')
+    expect(result.categoryHints).toContain('food')
+    expect(result.displayLabels).toEqual(['猫粮', '主粮包装'])
+  })
+
   it('loads a model and classifies the provided image element', async () => {
     const imageElement = document.createElement('img')
     const classify = vi.fn().mockResolvedValue([

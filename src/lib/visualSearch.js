@@ -83,16 +83,21 @@ export function rankVisualSearchMatches({
   const activePetType = recognition.petType || petType
   const recognitionLabels = recognition.displayLabels?.length ? recognition.displayLabels : []
   const resolvedWeights = resolveWeights(weights)
-
-  return products
+  const categoryHints = Array.isArray(recognition.categoryHints) ? recognition.categoryHints : []
+  const petMatches = products
     .filter((product) => product.stockStatus !== 'soldOut')
     .filter((product) => product.petType === activePetType || product.petType === 'all')
+  const categoryMatches = categoryHints.length && !Object.keys(aiSimilarities).length
+    ? petMatches.filter((product) => categoryHints.includes(product.category))
+    : []
+
+  return (categoryMatches.length ? categoryMatches : petMatches)
     .map((product) => {
       const imageSimilarity = resolveSimilarity(imageSimilarities, product.id)
       const aiSimilarity = resolveSimilarity(aiSimilarities, product.id)
       const similarity = combineSimilarity({ imageSimilarity, aiSimilarity, weights: resolvedWeights })
       const label = categoryLabelMap[product.category] || '商品'
-      const labels = unique([productPetLabel(product), label, ...recognitionLabels]).slice(0, 5)
+      const labels = unique([...recognitionLabels, productPetLabel(product), label]).slice(0, 5)
       const reasonPrefix = recognitionLabels.length || aiSimilarity !== null ? 'AI识别' : productPetLabel(product)
       const scoreReason = buildScoreReason({ aiSimilarity, imageSimilarity })
 

@@ -8,7 +8,7 @@ const petKeywordMap = {
 }
 
 const categoryKeywordMap = {
-  food: ['food', 'kibble', 'package', 'packet', 'pouch', 'carton', 'can', 'tin', 'bowl'],
+  food: ['food', 'kibble', 'package', 'packet', 'pouch', 'carton', 'bag', 'sack', 'box', 'can', 'tin', 'bowl'],
   snack: ['snack', 'treat', 'meat', 'jerky'],
   litter: ['litter', 'sand', 'tray'],
   toy: ['toy', 'ball', 'rubber', 'stick', 'teddy', 'frisbee'],
@@ -17,6 +17,8 @@ const categoryKeywordMap = {
   care: ['supplement', 'medicine', 'tube', 'health'],
   home: ['fountain', 'water', 'bowl', 'dispenser']
 }
+
+const foodPackageKeywords = ['package', 'packet', 'pouch', 'carton', 'bag', 'sack', 'box', 'can', 'tin']
 
 function unique(values) {
   return [...new Set(values.filter(Boolean))]
@@ -54,6 +56,14 @@ function inferCategoryHints(keywords = []) {
     .map(([category]) => category)
 }
 
+function inferDisplayLabels({ keywords = [], petType = '', categoryHints = [] } = {}) {
+  if (!categoryHints.includes('food')) return []
+
+  const petFoodLabel = petType === 'dog' ? '狗粮' : petType === 'cat' ? '猫粮' : '宠物主粮'
+  const packageLabel = keywords.some((keyword) => foodPackageKeywords.includes(keyword)) ? '主粮包装' : ''
+  return unique([petFoodLabel, packageLabel])
+}
+
 export function normalizeRecognitionPredictions(predictions = []) {
   const normalizedPredictions = predictions.map((prediction) => ({
     label: normalizeLabel(prediction.className || prediction.label),
@@ -62,14 +72,17 @@ export function normalizeRecognitionPredictions(predictions = []) {
 
   const labels = unique(normalizedPredictions.map((prediction) => prediction.label))
   const keywords = tokenize(labels)
+  const petType = inferPetType(keywords)
+  const categoryHints = inferCategoryHints(keywords)
 
   return {
     source: 'mobilenet',
     predictions: normalizedPredictions,
     labels,
     keywords,
-    petType: inferPetType(keywords),
-    categoryHints: inferCategoryHints(keywords)
+    petType,
+    categoryHints,
+    displayLabels: inferDisplayLabels({ keywords, petType, categoryHints })
   }
 }
 

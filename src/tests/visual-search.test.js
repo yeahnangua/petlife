@@ -56,6 +56,26 @@ describe('visual search helpers', () => {
     expect(matches[0].reason).toContain('AI识别')
   })
 
+  it('keeps food package searches on main-food products when image similarity is noisy', () => {
+    const matches = rankVisualSearchMatches({
+      products,
+      petType: 'cat',
+      recognition: {
+        petType: 'cat',
+        categoryHints: ['food'],
+        displayLabels: ['猫粮', '主粮包装']
+      },
+      imageSimilarities: {
+        'p-001': 60,
+        'p-007': 99
+      },
+      limit: 1
+    })
+
+    expect(matches[0].product.id).toBe('p-001')
+    expect(matches[0].labels).toEqual(expect.arrayContaining(['猫粮', '主粮包装']))
+  })
+
   it('does not include AI explanation text in visual search match reasons', () => {
     const matches = rankVisualSearchMatches({
       products,
