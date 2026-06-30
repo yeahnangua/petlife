@@ -39,6 +39,8 @@ const activeVisualSearchId = ref(0)
 const historyImageUrlPromise = ref(null)
 
 const labels = computed(() => {
+  const recognitionLabels = getRecognitionDisplayLabels(recognitionResult.value)
+  if (recognitionLabels.length) return recognitionLabels
   if (!matches.value.length) return ['宠物用品', '相似商品']
   return [...new Set(matches.value.flatMap((item) => item.labels))].slice(0, 3)
 })
@@ -58,6 +60,11 @@ function logVisualSearchDebug(step, payload) {
   if (isVisualSearchDebugEnabled()) {
     console.info('[PetLife visual-search]', step, payload)
   }
+}
+
+function getRecognitionDisplayLabels(recognition = {}) {
+  const petLabel = recognition.petType === 'dog' ? '狗狗' : recognition.petType === 'cat' ? '猫咪' : ''
+  return [...new Set([...(recognition.displayLabels || []), petLabel].filter(Boolean))].slice(0, 3)
 }
 
 onMounted(() => {
@@ -154,16 +161,11 @@ function buildRankedMatches({
   imageSimilarities,
   aiResult = {}
 }) {
-  const enrichedRecognition = {
-    ...recognition,
-    displayLabels: [...new Set([...(recognition.displayLabels || []), ...(aiResult.labels || [])])]
-  }
-
   return rankVisualSearchMatches({
     products,
     petType: selectedPetType.value,
     imageName: selectedImageName.value,
-    recognition: enrichedRecognition,
+    recognition,
     imageSimilarities,
     aiSimilarities: aiResult.aiSimilarities || {},
     limit: 6
