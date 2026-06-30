@@ -43,6 +43,33 @@ export function loadEnv(overrides = {}) {
     env.OPENAI_BASE_URL ??
     'https://api.deepseek.com'
   const aiTimeoutMs = Number(overrides.aiTimeoutMs ?? env.AI_TIMEOUT_MS ?? 60000)
+  const imageSearchApiKey =
+    overrides.imageSearchApiKey ??
+    env.IMAGESEARCH_API_KEY ??
+    env.IMAGESEARCH_KEY ??
+    env.IMAGE_SEARCH_API_KEY ??
+    env.imagesearch_key ??
+    aiApiKey
+  const imageSearchModel =
+    overrides.imageSearchModel ??
+    env.IMAGESEARCH_MODEL ??
+    env.IMAGE_SEARCH_MODEL ??
+    env.imagesearch_model ??
+    aiModel
+  const imageSearchBaseUrl =
+    overrides.imageSearchBaseUrl ??
+    env.IMAGESEARCH_BASE_URL ??
+    env.IMAGESEARCH_BASEURL ??
+    env.IMAGE_SEARCH_BASE_URL ??
+    env.imagesearch_baseurl ??
+    aiBaseUrl
+  const imageSearchTimeoutMs = Number(
+    overrides.imageSearchTimeoutMs ??
+    env.IMAGESEARCH_TIMEOUT_MS ??
+    env.IMAGE_SEARCH_TIMEOUT_MS ??
+    env.imagesearch_timeout_ms ??
+    aiTimeoutMs
+  )
 
   return {
     port: Number(overrides.port ?? env.PORT ?? 8787),
@@ -82,32 +109,28 @@ export function loadEnv(overrides = {}) {
     aiModel,
     aiBaseUrl,
     aiTimeoutMs,
-    imageSearchApiKey:
-      overrides.imageSearchApiKey ??
-      env.IMAGESEARCH_API_KEY ??
-      env.IMAGESEARCH_KEY ??
-      env.IMAGE_SEARCH_API_KEY ??
-      env.imagesearch_key ??
-      aiApiKey,
-    imageSearchModel:
-      overrides.imageSearchModel ??
-      env.IMAGESEARCH_MODEL ??
-      env.IMAGE_SEARCH_MODEL ??
-      env.imagesearch_model ??
-      aiModel,
-    imageSearchBaseUrl:
-      overrides.imageSearchBaseUrl ??
-      env.IMAGESEARCH_BASE_URL ??
-      env.IMAGESEARCH_BASEURL ??
-      env.IMAGE_SEARCH_BASE_URL ??
-      env.imagesearch_baseurl ??
-      aiBaseUrl,
-    imageSearchTimeoutMs: Number(
-      overrides.imageSearchTimeoutMs ??
-      env.IMAGESEARCH_TIMEOUT_MS ??
-      env.IMAGE_SEARCH_TIMEOUT_MS ??
-      env.imagesearch_timeout_ms ??
-      aiTimeoutMs
+    imageSearchApiKey,
+    imageSearchModel,
+    imageSearchBaseUrl,
+    imageSearchTimeoutMs,
+    visionApiKey:
+      overrides.visionApiKey ??
+      env.VISION_KEY ??
+      env.VISION_API_KEY ??
+      '',
+    visionModel:
+      overrides.visionModel ??
+      env.VISION_MODEL ??
+      imageSearchModel,
+    visionBaseUrl:
+      overrides.visionBaseUrl ??
+      env.VISION_BASEURL ??
+      env.VISION_BASE_URL ??
+      imageSearchBaseUrl,
+    visionTimeoutMs: Number(
+      overrides.visionTimeoutMs ??
+      env.VISION_TIMEOUT_MS ??
+      Math.min(imageSearchTimeoutMs, 8000)
     )
   }
 }

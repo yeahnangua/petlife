@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { describe, expect, it, vi } from 'vitest'
-import { scoreVisualSearchProducts } from '@/api/public'
+import { recognizeVisualSearchImage, scoreVisualSearchProducts } from '@/api/public'
 import { buildProductImageSimilarities, loadImageElement, loadMobileNetModel, recognizeImageElement } from '@/lib/imageRecognition'
 import { useCatalogStore } from '@/stores/catalog'
 import SearchView from '@/views/SearchView.vue'
@@ -15,6 +15,7 @@ vi.mock('@/api/public', () => ({
   getServices: vi.fn(),
   getStoreSlots: vi.fn(),
   getStores: vi.fn(),
+  recognizeVisualSearchImage: vi.fn().mockResolvedValue(null),
   scoreVisualSearchProducts: vi.fn().mockResolvedValue({
     aiSimilarities: {
       'p-001': 96,
@@ -192,6 +193,118 @@ describe('SearchView visual search flow', () => {
     expect(wrapper.findAll('.search__tags span')).toHaveLength(3)
 
     wrapper.unmount()
+  })
+
+  it('uses backend vision recognition for uploaded image data when available', async () => {
+    const originalCreateObjectURL = URL.createObjectURL
+    const originalRevokeObjectURL = URL.revokeObjectURL
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:preview-dog')
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn()
+    })
+    vi.mocked(recognizeVisualSearchImage).mockResolvedValueOnce({
+      source: 'vision',
+      labels: ['疯狂的小狗全价犬粮'],
+      keywords: ['狗粮', '小型犬'],
+      petType: 'dog',
+      categoryHints: ['food'],
+      displayLabels: ['狗粮', '犬粮包装']
+    })
+    vi.mocked(recognizeImageElement).mockResolvedValueOnce({
+      source: 'mobilenet',
+      labels: ['shampoo bottle'],
+      keywords: ['shampoo', 'bottle'],
+      petType: '',
+      categoryHints: ['clean'],
+      displayLabels: ['洗护用品'],
+      embedding: [1, 0, 0],
+      predictions: []
+    })
+    vi.mocked(scoreVisualSearchProducts).mockResolvedValueOnce({
+      aiSimilarities: {
+        'dog-food': 96
+      },
+      labels: ['洗护用品']
+    })
+
+    try {
+      const wrapper = await mountSearchView({
+        catalogProducts: [
+          {
+            id: 'dog-food',
+            category: 'food',
+            title: '疯狂的小狗全价犬粮',
+            subtitle: '鸡肉鱼油小型犬配方',
+            petType: 'dog',
+            stockStatus: 'inStock',
+            memberPrice: 69,
+            cover: '/images/products/dog-food.svg',
+            tags: ['狗粮', '犬粮']
+          },
+          {
+            id: 'cat-clean',
+            category: 'clean',
+            title: '猫咪沐浴露',
+            subtitle: '温和洗护',
+            petType: 'cat',
+            stockStatus: 'inStock',
+            memberPrice: 39,
+            cover: '/images/products/cat-shampoo.svg',
+            tags: ['洗护']
+          }
+        ]
+      })
+      const input = wrapper.find('.search__file')
+      const file = new File(['dog food bytes'], 'dog-food.png', { type: 'image/png' })
+
+      Object.defineProperty(input.element, 'files', {
+        configurable: true,
+        value: [file]
+      })
+      input.element.dispatchEvent(new Event('change'))
+      await flushPending()
+      await wrapper.vm.$nextTick()
+      await wrapper.findAll('button').find((button) => button.text() === '确认识别').trigger('click')
+      await flushPending()
+      await flushPending()
+      await wrapper.vm.$nextTick()
+
+      expect(recognizeVisualSearchImage).toHaveBeenCalledWith({
+        imageDataUrl: expect.stringMatching(/^data:image\/png;base64,/)
+      })
+      expect(scoreVisualSearchProducts).toHaveBeenCalledWith({
+        recognition: expect.objectContaining({
+          labels: ['疯狂的小狗全价犬粮'],
+          keywords: ['狗粮', '小型犬'],
+          petType: 'dog',
+          categoryHints: ['food'],
+          displayLabels: ['狗粮', '犬粮包装']
+        }),
+        products: expect.arrayContaining([
+          expect.objectContaining({
+            id: 'dog-food',
+            title: '疯狂的小狗全价犬粮'
+          })
+        ])
+      })
+      expect(wrapper.findAll('.search__tags span').map((span) => span.text())).toContain('狗粮')
+      expect(wrapper.text()).not.toContain('洗护用品')
+
+      wrapper.unmount()
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        value: originalCreateObjectURL
+      })
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        value: originalRevokeObjectURL
+      })
+    }
   })
 
   it('logs visual search debug payloads when debug mode is enabled', async () => {

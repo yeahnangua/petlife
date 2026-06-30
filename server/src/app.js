@@ -41,6 +41,16 @@ function createImageSearchAiConfig(config) {
   }
 }
 
+function createVisionAiConfig(config) {
+  return {
+    ...config,
+    aiApiKey: config.visionApiKey,
+    aiModel: config.visionModel,
+    aiBaseUrl: config.visionBaseUrl,
+    aiTimeoutMs: config.visionTimeoutMs
+  }
+}
+
 export function createApp(overrides = {}) {
   const config = loadEnv(overrides)
   const db = initializeDatabase(config, overrides.database)
@@ -53,10 +63,12 @@ export function createApp(overrides = {}) {
   app.locals.aiChatClient = overrides.aiChatClient ?? createSiliconFlowChatClient(config)
   app.locals.visualSearchAiChatClient =
     overrides.visualSearchAiChatClient ?? createSiliconFlowChatClient(createImageSearchAiConfig(config))
+  app.locals.visionChatClient =
+    overrides.visionChatClient ?? createSiliconFlowChatClient(createVisionAiConfig(config))
   app.locals.wechatOfficialAccountClient =
     overrides.wechatOfficialAccountClient ?? createWechatOfficialAccountClient(config)
 
-  app.use(express.json())
+  app.use(express.json({ limit: '4mb' }))
   app.use(apiCache)
   app.use('/uploads', express.static(config.uploadDir))
   app.use('/api/public', createPublicRouter())

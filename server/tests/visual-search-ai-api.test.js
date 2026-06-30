@@ -26,6 +26,9 @@ function createSeededApp(cleanups, overrides = {}) {
     imageSearchApiKey: 'test-image-search-key',
     imageSearchModel: 'image-search-test-model',
     imageSearchBaseUrl: 'https://image-search.example.test/v1',
+    visionApiKey: 'test-vision-key',
+    visionModel: 'vision-test-model',
+    visionBaseUrl: 'https://vision.example.test/v1',
     ...overrides
   })
 
@@ -165,5 +168,63 @@ describe('public visual search AI similarity api', () => {
       'toy-dog': 60,
       'food-dog': 5
     })
+  })
+
+  it('recognizes an uploaded product image with the compact vision model prompt', async () => {
+    const visionChatClient = vi.fn(async () => ({
+      content: [
+        '```json',
+        JSON.stringify({
+          labels: ['疯狂的小狗全价犬粮'],
+          keywords: ['狗粮', '小型犬'],
+          petType: 'dog',
+          categoryHints: ['food'],
+          displayLabels: ['鸡肉&鱼油']
+        }),
+        '```'
+      ].join('\n'),
+      model: 'vision-test-model',
+      usage: { prompt_tokens: 80, completion_tokens: 28, total_tokens: 108 }
+    }))
+    const { app } = createSeededApp(cleanups, { visionChatClient })
+
+    const response = await request(app)
+      .post('/api/public/visual-search/recognize')
+      .send({
+        imageDataUrl: 'data:image/png;base64,aGVsbG8='
+      })
+
+    expect(response.status).toBe(200)
+    expect(response.body.data).toEqual({
+      source: 'vision',
+      labels: ['疯狂的小狗全价犬粮'],
+      keywords: ['狗粮', '小型犬'],
+      petType: 'dog',
+      categoryHints: ['food'],
+      displayLabels: ['狗粮', '犬粮包装', '鸡肉&鱼油'],
+      model: 'vision-test-model',
+      usage: { prompt_tokens: 80, completion_tokens: 28, total_tokens: 108 }
+    })
+
+    expect(visionChatClient).toHaveBeenCalledOnce()
+    const payload = visionChatClient.mock.calls[0][0]
+    const promptText = payload.messages.map((message) => (
+      Array.isArray(message.content)
+        ? message.content.map((part) => part.text || '').join('\n')
+        : message.content
+    )).join('\n')
+
+    expect(payload.model).toBe('vision-test-model')
+    expect(payload.maxTokens).toBeLessThanOrEqual(220)
+    expect(payload.temperature).toBe(0)
+    expect(payload.responseFormat).toEqual({ type: 'json_object' })
+    expect(payload.thinking).toEqual({ type: 'disabled' })
+    expect(payload.messages[1].content[1]).toEqual({
+      type: 'image_url',
+      image_url: { url: 'data:image/png;base64,aGVsbG8=' }
+    })
+    expect(promptText).toContain('最多 3 个')
+    expect(promptText).not.toContain('三个可能的物品')
+    expect(promptText).not.toContain('分析过程')
   })
 })

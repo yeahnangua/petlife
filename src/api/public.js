@@ -35,6 +35,13 @@ export function sendAiConsultMessage(payload) {
   })
 }
 
+export function recognizeVisualSearchImage(payload) {
+  return request('/api/public/visual-search/recognize', {
+    method: 'POST',
+    body: payload
+  })
+}
+
 export function scoreVisualSearchProducts(payload) {
   return request('/api/public/visual-search/similarity', {
     method: 'POST',

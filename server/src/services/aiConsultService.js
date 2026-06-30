@@ -267,8 +267,8 @@ async function requestChatCompletionOnce(config, payload) {
         model: payload.model,
         messages: payload.messages,
         stream: false,
-        temperature: 0.35,
-        max_tokens: 900,
+        temperature: payload.temperature ?? 0.35,
+        max_tokens: payload.maxTokens ?? 900,
         response_format: payload.responseFormat,
         ...(payload.thinking ? { thinking: payload.thinking } : {})
       }),

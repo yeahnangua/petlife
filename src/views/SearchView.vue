@@ -5,7 +5,7 @@ import BottomSheet from '@/components/BottomSheet.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
-import { scoreVisualSearchProducts } from '@/api/public'
+import { recognizeVisualSearchImage, scoreVisualSearchProducts } from '@/api/public'
 import { buildProductImageSimilarities, loadImageElement, loadMobileNetModel, recognizeImageElement } from '@/lib/imageRecognition'
 import {
   loadVisualSearchHistory,
@@ -65,6 +65,26 @@ function logVisualSearchDebug(step, payload) {
 function getRecognitionDisplayLabels(recognition = {}) {
   const petLabel = recognition.petType === 'dog' ? '狗狗' : recognition.petType === 'cat' ? '猫咪' : ''
   return [...new Set([...(recognition.displayLabels || []), petLabel].filter(Boolean))].slice(0, 3)
+}
+
+function isImageDataUrl(value) {
+  return /^data:image\/(?:png|jpe?g|webp);base64,/i.test(value || '')
+}
+
+function mergeRecognitionResults(localRecognition = {}, visionRecognition = null) {
+  if (!visionRecognition) return localRecognition
+
+  return {
+    ...localRecognition,
+    source: visionRecognition.source || localRecognition.source,
+    labels: visionRecognition.labels?.length ? visionRecognition.labels : localRecognition.labels || [],
+    keywords: visionRecognition.keywords?.length ? visionRecognition.keywords : localRecognition.keywords || [],
+    petType: visionRecognition.petType || localRecognition.petType || '',
+    categoryHints: visionRecognition.categoryHints?.length ? visionRecognition.categoryHints : localRecognition.categoryHints || [],
+    displayLabels: visionRecognition.displayLabels?.length ? visionRecognition.displayLabels : localRecognition.displayLabels || [],
+    embedding: localRecognition.embedding || [],
+    predictions: localRecognition.predictions || []
+  }
 }
 
 onMounted(() => {
@@ -185,6 +205,23 @@ async function resolveHistoryImageUrl() {
   }
 }
 
+async function resolveVisionRecognition() {
+  const imageDataUrl = await resolveHistoryImageUrl()
+
+  if (!isImageDataUrl(imageDataUrl)) {
+    return null
+  }
+
+  try {
+    const result = await recognizeVisualSearchImage({ imageDataUrl })
+    logVisualSearchDebug('vision-recognition', result)
+    return result
+  } catch (error) {
+    logVisualSearchDebug('vision-error', error)
+    return null
+  }
+}
+
 async function saveSearchMatches(rankedMatches, historyId) {
   if (!rankedMatches.length) return
 
@@ -284,7 +321,21 @@ async function confirmVisualSearch() {
   aiSimilarityError.value = ''
 
   try {
-    const recognition = await recognizeImageElement(await resolveVisualSearchImageElement())
+    const imageElement = await resolveVisualSearchImageElement()
+    let localRecognitionError = null
+    const [localRecognition, visionRecognition] = await Promise.all([
+      recognizeImageElement(imageElement).catch((error) => {
+        localRecognitionError = error
+        return null
+      }),
+      resolveVisionRecognition()
+    ])
+    const recognition = mergeRecognitionResults(localRecognition || {}, visionRecognition)
+
+    if (!recognition.labels?.length && !recognition.displayLabels?.length && !recognition.categoryHints?.length) {
+      throw localRecognitionError || new Error('识图模型加载失败，请检查网络后重试')
+    }
+
     recognitionResult.value = recognition
     logVisualSearchDebug('recognition', recognition)
     selectedPetType.value = recognition.petType || selectedPetType.value

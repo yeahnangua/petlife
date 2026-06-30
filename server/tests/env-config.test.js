@@ -11,7 +11,11 @@ const originalEnv = {
   AI_TIMEOUT_MS: process.env.AI_TIMEOUT_MS,
   imagesearch_key: process.env.imagesearch_key,
   imagesearch_model: process.env.imagesearch_model,
-  imagesearch_baseurl: process.env.imagesearch_baseurl
+  imagesearch_baseurl: process.env.imagesearch_baseurl,
+  VISION_KEY: process.env.VISION_KEY,
+  VISION_MODEL: process.env.VISION_MODEL,
+  VISION_BASEURL: process.env.VISION_BASEURL,
+  VISION_TIMEOUT_MS: process.env.VISION_TIMEOUT_MS
 }
 
 function restoreEnvValue(name, value) {
@@ -64,6 +68,20 @@ describe('environment config', () => {
     expect(config.imageSearchModel).toBe('test-image-search-model')
     expect(config.imageSearchBaseUrl).toBe('https://image-search.example.test/v1')
     expect(config.imageSearchTimeoutMs).toBe(config.aiTimeoutMs)
+  })
+
+  it('loads compact vision model config from VISION env names', () => {
+    process.env.VISION_KEY = 'test-vision-key'
+    process.env.VISION_MODEL = 'test-vision-model'
+    process.env.VISION_BASEURL = 'https://vision.example.test/v1'
+    process.env.VISION_TIMEOUT_MS = '5000'
+
+    const config = loadEnv()
+
+    expect(config.visionApiKey).toBe('test-vision-key')
+    expect(config.visionModel).toBe('test-vision-model')
+    expect(config.visionBaseUrl).toBe('https://vision.example.test/v1')
+    expect(config.visionTimeoutMs).toBe(5000)
   })
 
   it('lets the project .env override stale startup environment values', () => {

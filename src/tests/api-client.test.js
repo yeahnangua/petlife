@@ -3,6 +3,7 @@ import {
   getCategories,
   getProductDetail,
   getProducts,
+  recognizeVisualSearchImage,
   sendAiConsultMessage,
   scoreVisualSearchProducts,
   getServiceDetail,
@@ -213,6 +214,36 @@ describe('frontend api client', () => {
     })
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/public/visual-search/similarity',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify(payload)
+      })
+    )
+  })
+
+  it('sends visual search image data to the backend vision recognizer', async () => {
+    const payload = {
+      imageDataUrl: 'data:image/png;base64,aGVsbG8='
+    }
+    fetchMock.mockResolvedValueOnce(createJsonResponse({
+      code: 0,
+      message: 'ok',
+      data: {
+        source: 'vision',
+        petType: 'dog',
+        categoryHints: ['food'],
+        displayLabels: ['狗粮']
+      }
+    }))
+
+    await expect(recognizeVisualSearchImage(payload)).resolves.toEqual({
+      source: 'vision',
+      petType: 'dog',
+      categoryHints: ['food'],
+      displayLabels: ['狗粮']
+    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/public/visual-search/recognize',
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify(payload)
