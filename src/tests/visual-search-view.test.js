@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { describe, expect, it, vi } from 'vitest'
 import { scoreVisualSearchProducts } from '@/api/public'
-import { buildProductImageSimilarities, loadImageElement, recognizeImageElement } from '@/lib/imageRecognition'
+import { buildProductImageSimilarities, loadImageElement, loadMobileNetModel, recognizeImageElement } from '@/lib/imageRecognition'
 import { useCatalogStore } from '@/stores/catalog'
 import SearchView from '@/views/SearchView.vue'
 
@@ -31,6 +31,7 @@ vi.mock('@/lib/imageRecognition', () => ({
     'p-004': 30
   }),
   loadImageElement: vi.fn().mockResolvedValue({ src: '/images/history-cat.png' }),
+  loadMobileNetModel: vi.fn().mockResolvedValue({}),
   recognizeImageElement: vi.fn().mockResolvedValue({
     source: 'mobilenet',
     labels: ['tabby cat', 'packet package'],
@@ -119,6 +120,15 @@ async function mountSearchView({ catalogProducts = defaultCatalogProducts } = {}
 }
 
 describe('SearchView visual search flow', () => {
+  it('preloads the MobileNet model when the search page opens', async () => {
+    vi.mocked(loadMobileNetModel).mockClear()
+    const wrapper = await mountSearchView()
+
+    expect(loadMobileNetModel).toHaveBeenCalledTimes(1)
+
+    wrapper.unmount()
+  })
+
   it('renders the visual search entry and action sheet choices', async () => {
     const wrapper = await mountSearchView()
 

@@ -83,7 +83,10 @@ export async function loadMobileNetModel() {
       alpha: 1,
       modelUrl: mobileNetModelUrl,
       inputRange: [0, 1]
-    }))
+    })).catch((error) => {
+      mobileNetModelPromise = null
+      throw error
+    })
   }
 
   return mobileNetModelPromise

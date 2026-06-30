@@ -64,6 +64,20 @@ describe('image recognition helpers', () => {
     })
   })
 
+  it('retries MobileNet loading after a failed preload', async () => {
+    vi.resetModules()
+    const mobilenet = await import('@tensorflow-models/mobilenet')
+    const callCount = vi.mocked(mobilenet.load).mock.calls.length
+    vi.mocked(mobilenet.load)
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ ready: true })
+    const { loadMobileNetModel: loadFreshMobileNetModel } = await import('@/lib/imageRecognition')
+
+    await expect(loadFreshMobileNetModel()).rejects.toThrow('network')
+    await expect(loadFreshMobileNetModel()).resolves.toEqual({ ready: true })
+    expect(mobilenet.load.mock.calls).toHaveLength(callCount + 2)
+  })
+
   it('extracts an embedding tensor and disposes it after reading data', async () => {
     const imageElement = document.createElement('img')
     const tensor = {

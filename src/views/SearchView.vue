@@ -6,7 +6,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
 import { scoreVisualSearchProducts } from '@/api/public'
-import { buildProductImageSimilarities, loadImageElement, recognizeImageElement } from '@/lib/imageRecognition'
+import { buildProductImageSimilarities, loadImageElement, loadMobileNetModel, recognizeImageElement } from '@/lib/imageRecognition'
 import {
   loadVisualSearchHistory,
   rankVisualSearchMatches,
@@ -53,6 +53,7 @@ const statusTitle = computed(() => {
 onMounted(() => {
   history.value = loadVisualSearchHistory()
   catalogStore.fetchVisualSearchProducts()
+  loadMobileNetModel().catch(() => {})
 })
 
 onBeforeUnmount(() => {
