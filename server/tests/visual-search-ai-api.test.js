@@ -165,7 +165,7 @@ describe('public visual search AI similarity api', () => {
 
     expect(response.status).toBe(200)
     expect(response.body.data.aiSimilarities).toMatchObject({
-      'toy-dog': 60,
+      'toy-dog': 85,
       'food-dog': 5
     })
   })

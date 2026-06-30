@@ -3,7 +3,7 @@ import { AppError } from '../utils/appError.js'
 const MAX_LABELS = 12
 const MAX_PRODUCTS = 120
 const MAX_TEXT_LENGTH = 240
-const MATCH_SCORE_FLOOR = 60
+const MATCH_SCORE_FLOOR = 85
 
 const categoryLabelMap = {
   food: '主粮',

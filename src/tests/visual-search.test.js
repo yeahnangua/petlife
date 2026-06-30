@@ -76,6 +76,47 @@ describe('visual search helpers', () => {
     expect(matches[0].labels).toEqual(expect.arrayContaining(['猫粮', '主粮包装']))
   })
 
+  it('fills remaining result slots after category matches before AI returns', () => {
+    const matches = rankVisualSearchMatches({
+      products,
+      petType: 'dog',
+      recognition: {
+        petType: 'dog',
+        categoryHints: ['food'],
+        displayLabels: ['狗粮', '犬粮包装']
+      },
+      imageSimilarities: {
+        'p-005': 40
+      },
+      limit: 6
+    })
+
+    expect(matches).toHaveLength(6)
+    expect(matches[0].product.id).toBe('p-005')
+    expect(matches[0].similarity).toBeGreaterThanOrEqual(85)
+    expect(matches[0].imageSimilarity).toBe(40)
+    expect(matches[0].recognitionSimilarity).toBeGreaterThanOrEqual(85)
+  })
+
+  it('treats all-pet food recognition as compatible with cat and dog food', () => {
+    const matches = rankVisualSearchMatches({
+      products,
+      recognition: {
+        petType: 'all',
+        categoryHints: ['food'],
+        labels: ['宠物干粮'],
+        keywords: ['主粮'],
+        displayLabels: ['宠物主粮', '主粮包装']
+      },
+      limit: 6
+    })
+
+    expect(matches).toHaveLength(6)
+    expect(matches.slice(0, 2).map((match) => match.product.id)).toEqual(['p-001', 'p-005'])
+    expect(matches[0].similarity).toBeGreaterThanOrEqual(80)
+    expect(matches[1].similarity).toBeGreaterThanOrEqual(80)
+  })
+
   it('does not include AI explanation text in visual search match reasons', () => {
     const matches = rankVisualSearchMatches({
       products,

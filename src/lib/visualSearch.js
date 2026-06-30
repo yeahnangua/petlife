@@ -20,6 +20,29 @@ const categoryLabelMap = {
   home: '居家'
 }
 
+const importantRecognitionTerms = [
+  '猫粮',
+  '狗粮',
+  '犬粮',
+  '毛绒',
+  '鱼',
+  '乌龟',
+  '除味',
+  '除臭',
+  '喷雾',
+  '沐浴露',
+  '鸡肉',
+  '鱼油',
+  '冻干',
+  '零食',
+  '猫砂',
+  '饮水机',
+  '胸背带',
+  '牵引'
+]
+
+const genericRecognitionTerms = new Set(['宠物', '商品', '用品', '包装', '主粮', '干粮', '颗粒', '食品', '玩具'])
+
 function productPetLabel(product) {
   if (product?.petType === 'dog') return '狗狗'
   if (product?.petType === 'all') return '猫犬通用'
@@ -49,19 +72,29 @@ function resolveSimilarity(values = {}, productId) {
   return Math.max(0, Math.min(100, Number(value)))
 }
 
-function combineSimilarity({ imageSimilarity, aiSimilarity, weights }) {
-  if (aiSimilarity === null && imageSimilarity === null) return 0
-  if (aiSimilarity === null) return imageSimilarity
-  if (imageSimilarity === null) return aiSimilarity
+function combineSimilarity({ imageSimilarity, aiSimilarity, recognitionSimilarity, weights }) {
+  const visualSimilarity = recognitionSimilarity === null
+    ? imageSimilarity
+    : Math.max(imageSimilarity ?? 0, recognitionSimilarity)
 
-  return Math.round((aiSimilarity * weights.ai) + (imageSimilarity * weights.image))
+  if (aiSimilarity !== null && visualSimilarity !== null) {
+    return Math.round((aiSimilarity * weights.ai) + (visualSimilarity * weights.image))
+  }
+
+  if (aiSimilarity !== null) return aiSimilarity
+  if (visualSimilarity !== null) return visualSimilarity
+  return 0
 }
 
-function buildScoreReason({ aiSimilarity, imageSimilarity }) {
+function buildScoreReason({ aiSimilarity, imageSimilarity, recognitionSimilarity }) {
   const parts = []
 
   if (aiSimilarity !== null) {
     parts.push(`AI ${aiSimilarity}%`)
+  }
+
+  if (recognitionSimilarity !== null) {
+    parts.push(`识别 ${recognitionSimilarity}%`)
   }
 
   if (imageSimilarity !== null) {
@@ -69,6 +102,64 @@ function buildScoreReason({ aiSimilarity, imageSimilarity }) {
   }
 
   return parts.length ? parts.join(' · ') : '相似度待评估'
+}
+
+function normalizeSearchText(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replaceAll('除臭', '除味')
+    .replaceAll('犬', '狗')
+    .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '')
+}
+
+function getRecognitionTerms(recognition = {}) {
+  const values = [
+    ...(recognition.displayLabels || []),
+    ...(recognition.labels || []),
+    ...(recognition.keywords || [])
+  ]
+  const normalizedValues = values.map(normalizeSearchText)
+  const importantTerms = importantRecognitionTerms
+    .map(normalizeSearchText)
+    .filter((term) => normalizedValues.some((value) => value.includes(term)))
+
+  return unique([...normalizedValues, ...importantTerms])
+    .filter((term) => term.length >= 2)
+}
+
+function isPetTypeCompatible(productPetType, activePetType) {
+  return !activePetType || activePetType === 'all' || productPetType === 'all' || productPetType === activePetType
+}
+
+function getProductSearchText(product) {
+  return normalizeSearchText([
+    product.title,
+    product.subtitle,
+    ...(product.tags || []),
+    ...(product.summary || []),
+    product.suitable,
+    categoryLabelMap[product.category],
+    productPetLabel(product)
+  ].filter(Boolean).join(' '))
+}
+
+function buildRecognitionSimilarity({ product, recognition, activePetType, categoryHints }) {
+  const categoryMatch = categoryHints.includes(product.category)
+  const text = getProductSearchText(product)
+  const textMatchCount = getRecognitionTerms(recognition)
+    .filter((term) => !genericRecognitionTerms.has(term))
+    .filter((term) => text.includes(term)).length
+
+  if (!categoryMatch && !textMatchCount) return null
+
+  const score = (
+    (isPetTypeCompatible(product.petType, activePetType) ? 25 : 0) +
+    (categoryMatch ? 55 : 0) +
+    (!categoryMatch && textMatchCount ? 50 : 0) +
+    Math.min(15, textMatchCount * 15)
+  )
+
+  return Math.min(95, Math.max(0, score))
 }
 
 export function rankVisualSearchMatches({
@@ -86,31 +177,45 @@ export function rankVisualSearchMatches({
   const categoryHints = Array.isArray(recognition.categoryHints) ? recognition.categoryHints : []
   const petMatches = products
     .filter((product) => product.stockStatus !== 'soldOut')
-    .filter((product) => product.petType === activePetType || product.petType === 'all')
-  const categoryMatches = categoryHints.length && !Object.keys(aiSimilarities).length
+    .filter((product) => isPetTypeCompatible(product.petType, activePetType))
+  const hasAiSimilarities = Object.keys(aiSimilarities).length > 0
+  const categoryMatches = categoryHints.length && !hasAiSimilarities
     ? petMatches.filter((product) => categoryHints.includes(product.category))
     : []
+  const categoryMatchIds = new Set(categoryMatches.map((product) => product.id))
+  const candidateProducts = categoryMatches.length
+    ? [...categoryMatches, ...petMatches.filter((product) => !categoryMatchIds.has(product.id))]
+    : petMatches
 
-  return (categoryMatches.length ? categoryMatches : petMatches)
+  return candidateProducts
     .map((product) => {
       const imageSimilarity = resolveSimilarity(imageSimilarities, product.id)
       const aiSimilarity = resolveSimilarity(aiSimilarities, product.id)
-      const similarity = combineSimilarity({ imageSimilarity, aiSimilarity, weights: resolvedWeights })
+      const recognitionSimilarity = buildRecognitionSimilarity({ product, recognition, activePetType, categoryHints })
+      const similarity = combineSimilarity({ imageSimilarity, aiSimilarity, recognitionSimilarity, weights: resolvedWeights })
       const label = categoryLabelMap[product.category] || '商品'
       const labels = unique([...recognitionLabels, productPetLabel(product), label]).slice(0, 5)
       const reasonPrefix = recognitionLabels.length || aiSimilarity !== null ? 'AI识别' : productPetLabel(product)
-      const scoreReason = buildScoreReason({ aiSimilarity, imageSimilarity })
+      const scoreReason = buildScoreReason({ aiSimilarity, imageSimilarity, recognitionSimilarity })
 
       return {
         product,
         similarity,
         imageSimilarity,
         aiSimilarity,
+        recognitionSimilarity,
+        isCategoryMatch: categoryMatchIds.has(product.id),
         labels,
         reason: `${reasonPrefix} · ${scoreReason} · 相似度 ${similarity}%`
       }
     })
-    .sort((left, right) => right.similarity - left.similarity)
+    .sort((left, right) => {
+      if (!hasAiSimilarities && left.isCategoryMatch !== right.isCategoryMatch) {
+        return left.isCategoryMatch ? -1 : 1
+      }
+
+      return right.similarity - left.similarity
+    })
     .slice(0, limit)
 }
 

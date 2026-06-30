@@ -259,7 +259,7 @@ async function resolveAiSimilarities(recognition, products) {
     return {
       aiSimilarities: {},
       labels: [],
-      errorMessage: 'AI相似度暂不可用，已按图片相似度展示。'
+      errorMessage: 'AI相似度暂不可用，已按识别和图片相似度展示。'
     }
   }
 }
@@ -538,6 +538,7 @@ function formatTime(value) {
             <h3>{{ match.product.title }}</h3>
             <div class="search__score-breakdown" aria-label="相似度构成">
               <span v-if="match.aiSimilarity !== null">AI相似度 {{ match.aiSimilarity }}%</span>
+              <span v-if="match.recognitionSimilarity !== null">识别相似度 {{ match.recognitionSimilarity }}%</span>
               <span v-if="match.imageSimilarity !== null">图片相似度 {{ match.imageSimilarity }}%</span>
             </div>
             <p>{{ match.reason }}</p>
