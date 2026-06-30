@@ -169,7 +169,9 @@ describe('SearchView visual search flow', () => {
     expect(scoreVisualSearchProducts).toHaveBeenCalledWith({
       recognition: expect.objectContaining({
         labels: ['tabby cat', 'packet package', 'pet food', 'dry kibble', 'cat snack', 'pet bowl'],
-        keywords: ['tabby', 'cat', 'packet', 'package', 'pet', 'food', 'dry', 'kibble', 'snack', 'bowl']
+        keywords: ['tabby', 'cat', 'packet', 'package', 'pet', 'food', 'dry', 'kibble', 'snack', 'bowl'],
+        petType: 'cat',
+        displayLabels: ['猫粮', '主粮包装']
       }),
       products: expect.arrayContaining([
         expect.objectContaining({
@@ -190,6 +192,35 @@ describe('SearchView visual search flow', () => {
     expect(wrapper.findAll('.search__tags span')).toHaveLength(3)
 
     wrapper.unmount()
+  })
+
+  it('logs visual search debug payloads when debug mode is enabled', async () => {
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => {})
+    localStorage.setItem('petlifeVisualSearchDebug', '1')
+    const wrapper = await mountSearchView()
+
+    try {
+      await wrapper.findAll('button').find((button) => button.text() === '使用示例图').trigger('click')
+      await wrapper.vm.$nextTick()
+      await wrapper.findAll('button').find((button) => button.text() === '确认识别').trigger('click')
+      await flushPending()
+      await wrapper.vm.$nextTick()
+
+      expect(consoleInfo).toHaveBeenCalledWith(
+        '[PetLife visual-search]',
+        'ai-request',
+        expect.objectContaining({
+          recognition: expect.objectContaining({
+            petType: 'cat',
+            displayLabels: ['猫粮', '主粮包装']
+          })
+        })
+      )
+    } finally {
+      wrapper.unmount()
+      localStorage.removeItem('petlifeVisualSearchDebug')
+      consoleInfo.mockRestore()
+    }
   })
 
   it('shows a visible fallback notice when AI similarity scoring fails', async () => {

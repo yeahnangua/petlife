@@ -62,7 +62,9 @@ describe('public visual search AI similarity api', () => {
         recognition: {
           labels: ['tabby cat', 'packet package'],
           keywords: ['tabby', 'cat', 'packet', 'package'],
-          categoryHints: ['food', 'clean']
+          petType: 'cat',
+          categoryHints: ['food', 'clean'],
+          displayLabels: ['猫粮', '主粮包装']
         },
         products: [
           {
@@ -103,6 +105,9 @@ describe('public visual search AI similarity api', () => {
     expect(payload.thinking).toEqual({ type: 'disabled' })
     expect(promptText).toContain('tabby cat')
     expect(promptText).toContain('packet package')
+    expect(promptText).toContain('"petType":"猫咪"')
+    expect(promptText).toContain('"displayLabels":["猫粮","主粮包装"]')
+    expect(promptText).toContain('明确为猫粮、狗粮或宠物主粮')
     expect(promptText).toContain('鲜肉全价猫粮')
     expect(promptText).toContain('低敏冷鲜配方')
     expect(promptText).toContain('猫粮')

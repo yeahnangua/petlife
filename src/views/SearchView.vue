@@ -50,6 +50,16 @@ const statusTitle = computed(() => {
   return '拍照搜商品'
 })
 
+function isVisualSearchDebugEnabled() {
+  return globalThis.localStorage?.getItem('petlifeVisualSearchDebug') === '1'
+}
+
+function logVisualSearchDebug(step, payload) {
+  if (isVisualSearchDebugEnabled()) {
+    console.info('[PetLife visual-search]', step, payload)
+  }
+}
+
 onMounted(() => {
   history.value = loadVisualSearchHistory()
   catalogStore.fetchVisualSearchProducts()
@@ -188,16 +198,25 @@ async function saveSearchMatches(rankedMatches, historyId) {
 }
 
 async function resolveAiSimilarities(recognition, products) {
+  const payload = {
+    recognition: {
+      labels: recognition.labels || [],
+      keywords: recognition.keywords || [],
+      petType: recognition.petType || '',
+      categoryHints: recognition.categoryHints || [],
+      displayLabels: recognition.displayLabels || []
+    },
+    products: products.map(toVisualSearchCandidate)
+  }
+
+  logVisualSearchDebug('ai-request', payload)
+
   try {
-    return await scoreVisualSearchProducts({
-      recognition: {
-        labels: recognition.labels || [],
-        keywords: recognition.keywords || [],
-        categoryHints: recognition.categoryHints || []
-      },
-      products: products.map(toVisualSearchCandidate)
-    })
-  } catch {
+    const result = await scoreVisualSearchProducts(payload)
+    logVisualSearchDebug('ai-response', result)
+    return result
+  } catch (error) {
+    logVisualSearchDebug('ai-error', error)
     return {
       aiSimilarities: {},
       labels: [],
@@ -265,10 +284,12 @@ async function confirmVisualSearch() {
   try {
     const recognition = await recognizeImageElement(await resolveVisualSearchImageElement())
     recognitionResult.value = recognition
+    logVisualSearchDebug('recognition', recognition)
     selectedPetType.value = recognition.petType || selectedPetType.value
     const products = await ensureVisualSearchProducts({ force: true })
     const aiSimilarityPromise = resolveAiSimilarities(recognition, products)
     const imageSimilarities = await buildProductImageSimilarities(products, recognition.embedding || [])
+    logVisualSearchDebug('image-similarities', imageSimilarities)
 
     if (searchId !== activeVisualSearchId.value) {
       return
@@ -281,6 +302,7 @@ async function confirmVisualSearch() {
     })
 
     matches.value = rankedMatches
+    logVisualSearchDebug('ranked-before-ai', rankedMatches)
     visualSearchStatus.value = rankedMatches.length ? 'success' : 'empty'
 
     if (rankedMatches.length) {
@@ -305,6 +327,7 @@ async function confirmVisualSearch() {
           aiResult
         })
         matches.value = aiRankedMatches
+        logVisualSearchDebug('ranked-after-ai', aiRankedMatches)
         saveSearchMatches(aiRankedMatches, historyId)
       })
     } else {

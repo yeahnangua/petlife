@@ -25,6 +25,7 @@ const SYSTEM_PROMPT = [
   '你是 PetLife 宠物商城的以图搜商品相似度评估器。',
   '根据图片识别标签和商品目录，判断每个商品与查询图片的语义相似度。',
   '重点比较商品标题、副标题、后台标签、分类和适用宠物，不要只做字面匹配。',
+  '当图片识别展示标签明确为猫粮、狗粮或宠物主粮时，相同宠物类型且分类为主粮的商品不能给极低相似度。',
   '必须用中文输出展示标签。',
   '不要在输出中保留英文识别标签、英文关键词或内部枚举值，需要先翻译成中文。',
   '不要解释判断过程，不要输出任何说明文字。',
@@ -82,7 +83,9 @@ function normalizeRecognition(value = {}) {
   return {
     labels: normalizeStringArray(value.labels),
     keywords: normalizeStringArray(value.keywords),
-    categoryHints: normalizeStringArray(value.categoryHints)
+    petType: trimText(value.petType, 40),
+    categoryHints: normalizeStringArray(value.categoryHints),
+    displayLabels: normalizeStringArray(value.displayLabels, { maxItems: 5, maxLength: 40 })
   }
 }
 
@@ -121,6 +124,7 @@ function normalizeProducts(value) {
 function toPromptRecognition(recognition) {
   return {
     ...recognition,
+    petType: translatePetType(recognition.petType),
     categoryHints: recognition.categoryHints.map(translateCategory)
   }
 }
