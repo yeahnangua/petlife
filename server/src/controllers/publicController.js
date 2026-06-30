@@ -9,8 +9,40 @@ import {
   getStores
 } from '../services/catalogService.js'
 
+const mobileNetModelBaseUrl = 'https://storage.googleapis.com/tfjs-models/savedmodel/mobilenet_v2_1.0_224'
+const mobileNetModelAssets = new Set([
+  'model.json',
+  'group1-shard1of4',
+  'group1-shard2of4',
+  'group1-shard3of4',
+  'group1-shard4of4'
+])
+const modelAssetCache = 'public, max-age=86400, s-maxage=31536000, immutable'
+
 function getDb(req) {
   return req.app.locals.db
+}
+
+export async function getMobileNetModelAsset(req, res, next) {
+  try {
+    const asset = req.params.asset
+    if (!mobileNetModelAssets.has(asset)) {
+      next()
+      return
+    }
+
+    const upstream = await fetch(`${mobileNetModelBaseUrl}/${asset}`)
+    if (!upstream.ok) {
+      res.status(502).send('model asset unavailable')
+      return
+    }
+
+    res.set('Cache-Control', modelAssetCache)
+    res.type(asset === 'model.json' ? 'application/json' : 'application/octet-stream')
+    res.send(Buffer.from(await upstream.arrayBuffer()))
+  } catch (error) {
+    next(error)
+  }
 }
 
 export function listCategories(req, res, next) {

@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { createAiConsult } from '../controllers/aiConsultController.js'
 import { scoreVisualSearch } from '../controllers/visualSearchController.js'
 import {
+  getMobileNetModelAsset,
   getProduct,
   getService,
   listCategories,
@@ -15,6 +16,7 @@ export function createPublicRouter() {
   const router = Router()
 
   router.get('/categories', listCategories)
+  router.get('/models/mobilenet-v2/:asset', getMobileNetModelAsset)
   router.get('/products', listProducts)
   router.get('/products/:id', getProduct)
   router.get('/services', listServices)

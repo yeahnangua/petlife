@@ -1,5 +1,6 @@
 let mobileNetModelPromise = null
 const productEmbeddingCache = new Map()
+const mobileNetModelUrl = '/api/public/models/mobilenet-v2/model.json'
 
 const petKeywordMap = {
   cat: ['cat', 'kitten', 'feline', 'tabby', 'persian', 'siamese', 'egyptian'],
@@ -77,7 +78,12 @@ export async function loadMobileNetModel() {
     mobileNetModelPromise = Promise.all([
       import('@tensorflow/tfjs'),
       import('@tensorflow-models/mobilenet')
-    ]).then(([, mobilenet]) => mobilenet.load({ version: 2, alpha: 0.75 }))
+    ]).then(([, mobilenet]) => mobilenet.load({
+      version: 2,
+      alpha: 1,
+      modelUrl: mobileNetModelUrl,
+      inputRange: [0, 1]
+    }))
   }
 
   return mobileNetModelPromise

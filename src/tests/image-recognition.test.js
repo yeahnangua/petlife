@@ -1,11 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
+import { load as loadMobilenet } from '@tensorflow-models/mobilenet'
 import {
   buildProductImageSimilarities,
   cosineSimilarity,
   extractImageEmbedding,
+  loadMobileNetModel,
   normalizeRecognitionPredictions,
   recognizeImageElement
 } from '@/lib/imageRecognition'
+
+vi.mock('@tensorflow/tfjs', () => ({}))
+
+vi.mock('@tensorflow-models/mobilenet', () => ({
+  load: vi.fn().mockResolvedValue({})
+}))
 
 describe('image recognition helpers', () => {
   it('normalizes MobileNet predictions into search labels and hints', () => {
@@ -43,6 +51,17 @@ describe('image recognition helpers', () => {
     expect(result.petType).toBe('dog')
     expect(result.labels).toEqual(['labrador retriever'])
     expect(result.embedding).toEqual([0.25, 0.5, 0.75])
+  })
+
+  it('loads MobileNet from the public backend model proxy', async () => {
+    await loadMobileNetModel()
+
+    expect(loadMobilenet).toHaveBeenCalledWith({
+      version: 2,
+      alpha: 1,
+      modelUrl: '/api/public/models/mobilenet-v2/model.json',
+      inputRange: [0, 1]
+    })
   })
 
   it('extracts an embedding tensor and disposes it after reading data', async () => {
