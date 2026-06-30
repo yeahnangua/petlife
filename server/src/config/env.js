@@ -49,7 +49,6 @@ export function loadEnv(overrides = {}) {
     dbPath: resolve(serverRoot, overrides.dbPath ?? env.DB_PATH ?? './data/petlife.sqlite'),
     adminKey: overrides.adminKey ?? env.ADMIN_KEY ?? 'petlife-admin-demo',
     uploadDir: resolve(serverRoot, overrides.uploadDir ?? env.UPLOAD_DIR ?? './uploads'),
-    mobileNetModelDir: resolve(serverRoot, overrides.mobileNetModelDir ?? env.MOBILENET_MODEL_DIR ?? './models/mobilenet-v2'),
     baseUrl: overrides.baseUrl ?? env.BASE_URL ?? `http://127.0.0.1:${Number(env.PORT ?? 8787)}`,
     mobileAppUrl: overrides.mobileAppUrl ?? env.MOBILE_APP_URL ?? 'http://127.0.0.1:5173/',
     wechatOfficialAccountAppId:

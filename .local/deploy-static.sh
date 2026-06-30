@@ -4,7 +4,6 @@ set -Eeuo pipefail
 SERVER="root@8.136.33.158"
 REMOTE_MOBILE_DIR="/srv/petlife/mobile"
 REMOTE_ADMIN_DIR="/srv/petlife/admin"
-REMOTE_MODEL_DIR="/srv/petlife/server/models/mobilenet-v2"
 CADDYFILE="/etc/caddy/Caddyfile"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -33,16 +32,13 @@ log "Building admin site"
 npm run build:admin
 
 log "Preparing remote directories"
-ssh "$SERVER" "mkdir -p '$REMOTE_MOBILE_DIR' '$REMOTE_ADMIN_DIR' '$REMOTE_MODEL_DIR'"
+ssh "$SERVER" "mkdir -p '$REMOTE_MOBILE_DIR' '$REMOTE_ADMIN_DIR'"
 
 log "Uploading mobile dist to $SERVER:$REMOTE_MOBILE_DIR"
 rsync -az --delete --progress "$ROOT_DIR/dist/" "$SERVER:$REMOTE_MOBILE_DIR/"
 
 log "Uploading admin dist to $SERVER:$REMOTE_ADMIN_DIR"
 rsync -az --delete --progress "$ROOT_DIR/admin/dist/" "$SERVER:$REMOTE_ADMIN_DIR/"
-
-log "Uploading MobileNet model assets to $SERVER:$REMOTE_MODEL_DIR"
-rsync -az --delete --progress "$ROOT_DIR/server/models/mobilenet-v2/" "$SERVER:$REMOTE_MODEL_DIR/"
 
 log "Validating Caddy config"
 ssh "$SERVER" "caddy validate --config '$CADDYFILE'"

@@ -15,8 +15,6 @@ import { createWechatRouter } from './routes/wechat.js'
 import { createSiliconFlowChatClient } from './services/aiConsultService.js'
 import { createWechatOfficialAccountClient } from './services/wechatOfficialAccountClient.js'
 
-const modelAssetCache = 'public, max-age=86400, s-maxage=31536000, immutable'
-
 function initializeDatabase(config, existingDatabase) {
   if (existingDatabase) {
     return existingDatabase
@@ -61,9 +59,6 @@ export function createApp(overrides = {}) {
   app.use(express.json())
   app.use(apiCache)
   app.use('/uploads', express.static(config.uploadDir))
-  app.use('/api/public/models/mobilenet-v2', express.static(config.mobileNetModelDir, {
-    setHeaders: (res) => res.setHeader('Cache-Control', modelAssetCache)
-  }))
   app.use('/api/public', createPublicRouter())
   app.use('/api/auth', createAuthRouter())
   app.use('/api/user', createUserRouter())

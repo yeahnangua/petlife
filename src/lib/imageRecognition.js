@@ -1,6 +1,6 @@
 let mobileNetModelPromise = null
 const productEmbeddingCache = new Map()
-const mobileNetModelUrl = '/api/public/models/mobilenet-v2/model.json'
+const mobileNetModelUrl = '/assets/mobilenet-v2/model.json.bin'
 
 const petKeywordMap = {
   cat: ['cat', 'kitten', 'feline', 'tabby', 'persian', 'siamese', 'egyptian'],

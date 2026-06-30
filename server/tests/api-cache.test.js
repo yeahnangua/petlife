@@ -1,5 +1,5 @@
 import request from 'supertest'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 import { createDatabase } from '../src/db/index.js'
 import { migrate } from '../src/db/migrate.js'
@@ -32,7 +32,6 @@ describe('api cache headers', () => {
   const cleanups = []
 
   afterEach(() => {
-    vi.unstubAllGlobals()
     while (cleanups.length > 0) {
       cleanups.pop()()
     }
@@ -58,20 +57,6 @@ describe('api cache headers', () => {
     expect(response.headers['cache-control']).toBe(
       'public, max-age=10, s-maxage=30, stale-while-revalidate=10'
     )
-  })
-
-  it('serves MobileNet model assets from local files through a long public cache', async () => {
-    const fetchMock = vi.fn().mockRejectedValue(new Error('should not fetch upstream model assets'))
-    vi.stubGlobal('fetch', fetchMock)
-    const { app } = createSeededApp(cleanups)
-
-    const response = await request(app).get('/api/public/models/mobilenet-v2/model.json')
-
-    expect(response.status).toBe(200)
-    expect(response.text).toContain('"weightsManifest"')
-    expect(response.headers['content-type']).toContain('application/json')
-    expect(response.headers['cache-control']).toBe('public, max-age=86400, s-maxage=31536000, immutable')
-    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('does not cache user, admin, auth, or write APIs', async () => {

@@ -59,7 +59,7 @@ describe('image recognition helpers', () => {
     expect(loadMobilenet).toHaveBeenCalledWith({
       version: 2,
       alpha: 1,
-      modelUrl: '/api/public/models/mobilenet-v2/model.json',
+      modelUrl: '/assets/mobilenet-v2/model.json.bin',
       inputRange: [0, 1]
     })
   })
