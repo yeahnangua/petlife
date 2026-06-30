@@ -107,7 +107,7 @@ describe('public visual search AI similarity api', () => {
     expect(promptText).toContain('packet package')
     expect(promptText).toContain('"petType":"猫咪"')
     expect(promptText).toContain('"displayLabels":["猫粮","主粮包装"]')
-    expect(promptText).toContain('明确为猫粮、狗粮或宠物主粮')
+    expect(promptText).toContain('识别结果的展示标签、分类提示或适用宠物与商品明显一致')
     expect(promptText).toContain('鲜肉全价猫粮')
     expect(promptText).toContain('低敏冷鲜配方')
     expect(promptText).toContain('猫粮')
@@ -118,5 +118,52 @@ describe('public visual search AI similarity api', () => {
     expect(promptText).not.toContain('"category":"food"')
     expect(promptText).not.toContain('reason')
     expect(promptText).not.toContain('原因')
+  })
+
+  it('keeps obvious category and pet matches out of extremely low AI scores', async () => {
+    const visualSearchAiChatClient = vi.fn(async () => ({
+      content: JSON.stringify({
+        labels: ['宠物玩具'],
+        items: [
+          { id: 'toy-dog', aiSimilarity: 5 },
+          { id: 'food-dog', aiSimilarity: 5 }
+        ]
+      }),
+      model: 'deepseek-test-model',
+      usage: null
+    }))
+    const { app } = createSeededApp(cleanups, { visualSearchAiChatClient })
+
+    const response = await request(app)
+      .post('/api/public/visual-search/similarity')
+      .send({
+        recognition: {
+          petType: 'dog',
+          categoryHints: ['toy'],
+          displayLabels: ['宠物玩具']
+        },
+        products: [
+          {
+            id: 'toy-dog',
+            title: '耐咬洁齿棒',
+            tags: ['狗玩具'],
+            petType: 'dog',
+            category: 'toy'
+          },
+          {
+            id: 'food-dog',
+            title: '低敏全犬种狗粮',
+            tags: ['狗粮'],
+            petType: 'dog',
+            category: 'food'
+          }
+        ]
+      })
+
+    expect(response.status).toBe(200)
+    expect(response.body.data.aiSimilarities).toMatchObject({
+      'toy-dog': 60,
+      'food-dog': 5
+    })
   })
 })

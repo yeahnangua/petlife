@@ -3,6 +3,7 @@ import { AppError } from '../utils/appError.js'
 const MAX_LABELS = 12
 const MAX_PRODUCTS = 120
 const MAX_TEXT_LENGTH = 240
+const MATCH_SCORE_FLOOR = 60
 
 const categoryLabelMap = {
   food: '主粮',
@@ -25,7 +26,7 @@ const SYSTEM_PROMPT = [
   '你是 PetLife 宠物商城的以图搜商品相似度评估器。',
   '根据图片识别标签和商品目录，判断每个商品与查询图片的语义相似度。',
   '重点比较商品标题、副标题、后台标签、分类和适用宠物，不要只做字面匹配。',
-  '当图片识别展示标签明确为猫粮、狗粮或宠物主粮时，相同宠物类型且分类为主粮的商品不能给极低相似度。',
+  '当识别结果的展示标签、分类提示或适用宠物与商品明显一致时，不能给极低相似度。',
   '必须用中文输出展示标签。',
   '不要在输出中保留英文识别标签、英文关键词或内部枚举值，需要先翻译成中文。',
   '不要解释判断过程，不要输出任何说明文字。',
@@ -137,6 +138,19 @@ function toPromptProduct(product) {
   }
 }
 
+function isPetTypeMatch(product, recognition) {
+  return !recognition.petType || !product.petType || product.petType === 'all' || product.petType === recognition.petType
+}
+
+function normalizeAiSimilarity(score, product, recognition) {
+  if (score === null) return null
+  if (recognition.categoryHints.includes(product.category) && isPetTypeMatch(product, recognition)) {
+    return Math.max(score, MATCH_SCORE_FLOOR)
+  }
+
+  return score
+}
+
 function buildMessages({ recognition, products }) {
   return [
     { role: 'system', content: SYSTEM_PROMPT },
@@ -153,7 +167,7 @@ function buildMessages({ recognition, products }) {
   ]
 }
 
-function parseStructuredContent(content, products) {
+function parseStructuredContent(content, products, recognition) {
   let parsed = null
 
   try {
@@ -162,7 +176,7 @@ function parseStructuredContent(content, products) {
     parsed = null
   }
 
-  const productIds = new Set(products.map((product) => product.id))
+  const productsById = new Map(products.map((product) => [product.id, product]))
   const aiSimilarities = {}
 
   if (Array.isArray(parsed?.items)) {
@@ -170,11 +184,12 @@ function parseStructuredContent(content, products) {
       const id = trimText(item?.id, 80)
       const score = clampScore(item?.aiSimilarity ?? item?.similarity ?? item?.score)
 
-      if (!productIds.has(id) || score === null) {
+      const product = productsById.get(id)
+      if (!product || score === null) {
         return
       }
 
-      aiSimilarities[id] = score
+      aiSimilarities[id] = normalizeAiSimilarity(score, product, recognition)
     })
   }
 
@@ -198,7 +213,7 @@ export async function scoreVisualSearchSimilarity({ config, chatClient, body = {
     responseFormat: { type: 'json_object' },
     thinking: { type: 'disabled' }
   })
-  const structured = parseStructuredContent(result.content, products)
+  const structured = parseStructuredContent(result.content, products, recognition)
 
   return {
     ...structured,

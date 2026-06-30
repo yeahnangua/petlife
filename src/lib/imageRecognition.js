@@ -18,6 +18,16 @@ const categoryKeywordMap = {
   home: ['fountain', 'water', 'bowl', 'dispenser']
 }
 
+const categoryDisplayLabelMap = {
+  snack: '宠物零食',
+  litter: '猫砂',
+  toy: '宠物玩具',
+  clean: '洗护用品',
+  travel: '出行用品',
+  care: '营养保健',
+  home: '居家用品'
+}
+
 const foodPackageKeywords = ['package', 'packet', 'pouch', 'carton', 'bag', 'sack', 'box', 'can', 'tin']
 
 function unique(values) {
@@ -57,11 +67,15 @@ function inferCategoryHints(keywords = []) {
 }
 
 function inferDisplayLabels({ keywords = [], petType = '', categoryHints = [] } = {}) {
-  if (!categoryHints.includes('food')) return []
+  const petFoodLabel = categoryHints.includes('food')
+    ? petType === 'dog' ? '狗粮' : petType === 'cat' ? '猫粮' : '宠物主粮'
+    : ''
+  const packageLabel = categoryHints.includes('food') && keywords.some((keyword) => foodPackageKeywords.includes(keyword))
+    ? '主粮包装'
+    : ''
+  const categoryLabels = categoryHints.map((category) => categoryDisplayLabelMap[category])
 
-  const petFoodLabel = petType === 'dog' ? '狗粮' : petType === 'cat' ? '猫粮' : '宠物主粮'
-  const packageLabel = keywords.some((keyword) => foodPackageKeywords.includes(keyword)) ? '主粮包装' : ''
-  return unique([petFoodLabel, packageLabel])
+  return unique([petFoodLabel, packageLabel, ...categoryLabels])
 }
 
 export function normalizeRecognitionPredictions(predictions = []) {
