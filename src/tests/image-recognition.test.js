@@ -53,6 +53,22 @@ describe('image recognition helpers', () => {
     expect(result.embedding).toEqual([0.25, 0.5, 0.75])
   })
 
+  it('uses ten predictions by default for visual search recognition', async () => {
+    const imageElement = document.createElement('img')
+    const classify = vi.fn().mockResolvedValue([
+      { className: 'Labrador retriever', probability: 0.9 }
+    ])
+    const infer = vi.fn().mockReturnValue({
+      data: vi.fn().mockResolvedValue(new Float32Array([0.25, 0.5, 0.75])),
+      dispose: vi.fn()
+    })
+    const modelLoader = vi.fn().mockResolvedValue({ classify, infer })
+
+    await recognizeImageElement(imageElement, { modelLoader })
+
+    expect(classify).toHaveBeenCalledWith(imageElement, 10)
+  })
+
   it('loads MobileNet from the public backend model proxy', async () => {
     await loadMobileNetModel()
 

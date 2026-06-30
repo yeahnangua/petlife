@@ -34,14 +34,18 @@ vi.mock('@/lib/imageRecognition', () => ({
   loadMobileNetModel: vi.fn().mockResolvedValue({}),
   recognizeImageElement: vi.fn().mockResolvedValue({
     source: 'mobilenet',
-    labels: ['tabby cat', 'packet package'],
-    keywords: ['tabby', 'cat', 'packet', 'package'],
+    labels: ['tabby cat', 'packet package', 'pet food', 'dry kibble', 'cat snack', 'pet bowl'],
+    keywords: ['tabby', 'cat', 'packet', 'package', 'pet', 'food', 'dry', 'kibble', 'snack', 'bowl'],
     petType: 'cat',
     categoryHints: ['food'],
     embedding: [1, 0, 0],
     predictions: [
       { label: 'tabby cat', score: 0.82 },
-      { label: 'packet package', score: 0.64 }
+      { label: 'packet package', score: 0.64 },
+      { label: 'pet food', score: 0.61 },
+      { label: 'dry kibble', score: 0.57 },
+      { label: 'cat snack', score: 0.49 },
+      { label: 'pet bowl', score: 0.45 }
     ]
   })
 }))
@@ -163,8 +167,8 @@ describe('SearchView visual search flow', () => {
     )
     expect(scoreVisualSearchProducts).toHaveBeenCalledWith({
       recognition: expect.objectContaining({
-        labels: ['tabby cat', 'packet package'],
-        keywords: ['tabby', 'cat', 'packet', 'package']
+        labels: ['tabby cat', 'packet package', 'pet food', 'dry kibble', 'cat snack', 'pet bowl'],
+        keywords: ['tabby', 'cat', 'packet', 'package', 'pet', 'food', 'dry', 'kibble', 'snack', 'bowl']
       }),
       products: expect.arrayContaining([
         expect.objectContaining({
@@ -181,6 +185,7 @@ describe('SearchView visual search flow', () => {
     expect(wrapper.text()).toContain('AI相似度 96%')
     expect(wrapper.text()).toContain('图片相似度 94%')
     expect(wrapper.text()).not.toContain('tabby cat')
+    expect(wrapper.findAll('.search__tags span')).toHaveLength(3)
 
     wrapper.unmount()
   })

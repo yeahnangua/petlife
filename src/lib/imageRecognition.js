@@ -173,7 +173,7 @@ export async function buildProductImageSimilarities(
   return Object.fromEntries(entries.filter(Boolean))
 }
 
-export async function recognizeImageElement(imageElement, { modelLoader = loadMobileNetModel, topK = 5 } = {}) {
+export async function recognizeImageElement(imageElement, { modelLoader = loadMobileNetModel, topK = 10 } = {}) {
   if (!imageElement) {
     throw new Error('请先选择一张图片')
   }
