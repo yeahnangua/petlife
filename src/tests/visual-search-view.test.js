@@ -195,6 +195,82 @@ describe('SearchView visual search flow', () => {
     wrapper.unmount()
   })
 
+  it('shows MobileNet matches before slow backend vision recognition finishes', async () => {
+    const originalCreateObjectURL = URL.createObjectURL
+    const originalRevokeObjectURL = URL.revokeObjectURL
+    const visionResult = createDeferred()
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn(() => 'blob:preview-cat')
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn()
+    })
+    vi.mocked(recognizeImageElement).mockClear()
+    vi.mocked(recognizeVisualSearchImage).mockReturnValueOnce(visionResult.promise)
+    vi.mocked(scoreVisualSearchProducts).mockClear()
+
+    try {
+      const wrapper = await mountSearchView()
+      const input = wrapper.find('.search__file')
+      const file = new File(['cat food bytes'], 'cat-food.png', { type: 'image/png' })
+
+      Object.defineProperty(input.element, 'files', {
+        configurable: true,
+        value: [file]
+      })
+      input.element.dispatchEvent(new Event('change'))
+      await flushPending()
+      await wrapper.vm.$nextTick()
+      await wrapper.findAll('button').find((button) => button.text() === '确认识别').trigger('click')
+      await flushPending()
+      await flushPending()
+      await wrapper.vm.$nextTick()
+
+      expect(recognizeVisualSearchImage).toHaveBeenCalledTimes(1)
+      expect(vi.mocked(recognizeImageElement).mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(recognizeVisualSearchImage).mock.invocationCallOrder[0]
+      )
+      expect(scoreVisualSearchProducts).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain('找到')
+      expect(wrapper.text()).toContain('图片相似度 94%')
+      expect(wrapper.text()).toContain('云端识别和AI相似度正在补充')
+
+      visionResult.resolve({
+        source: 'vision',
+        labels: ['鲜肉全价猫粮'],
+        keywords: ['猫粮'],
+        petType: 'cat',
+        categoryHints: ['food'],
+        displayLabels: ['猫粮', '主粮包装']
+      })
+      await flushPending()
+      await wrapper.vm.$nextTick()
+
+      expect(scoreVisualSearchProducts).toHaveBeenCalledWith({
+        recognition: expect.objectContaining({
+          labels: ['鲜肉全价猫粮'],
+          petType: 'cat',
+          categoryHints: ['food'],
+          displayLabels: ['猫粮', '主粮包装']
+        }),
+        products: expect.any(Array)
+      })
+
+      wrapper.unmount()
+    } finally {
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        value: originalCreateObjectURL
+      })
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        value: originalRevokeObjectURL
+      })
+    }
+  })
+
   it('uses backend vision recognition for uploaded image data when available', async () => {
     const originalCreateObjectURL = URL.createObjectURL
     const originalRevokeObjectURL = URL.revokeObjectURL
@@ -367,7 +443,7 @@ describe('SearchView visual search flow', () => {
     await flushPending()
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.text()).toContain('AI正在分析')
+    expect(wrapper.text()).toContain('云端识别和AI相似度正在补充')
     expect(wrapper.find('.search__ai-spinner').exists()).toBe(true)
     expect(wrapper.text()).toContain('图片相似度 94%')
     expect(wrapper.text()).not.toContain('AI相似度 96%')

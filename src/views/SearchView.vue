@@ -67,6 +67,10 @@ function getRecognitionDisplayLabels(recognition = {}) {
   return [...new Set([...(recognition.displayLabels || []), petLabel].filter(Boolean))].slice(0, 3)
 }
 
+function hasRecognitionEvidence(recognition = {}) {
+  return Boolean(recognition.labels?.length || recognition.displayLabels?.length || recognition.categoryHints?.length)
+}
+
 function isImageDataUrl(value) {
   return /^data:image\/(?:png|jpe?g|webp);base64,/i.test(value || '')
 }
@@ -314,25 +318,42 @@ async function confirmVisualSearch() {
   activeVisualSearchId.value += 1
   const searchId = activeVisualSearchId.value
   const historyId = `vs-${Date.now()}`
+  let visionRecognitionPromise = null
 
   visualSearchStatus.value = 'recognizing'
   recognitionError.value = ''
   aiSimilarityStatus.value = 'idle'
   aiSimilarityError.value = ''
 
+  const getVisionRecognition = () => {
+    if (!visionRecognitionPromise) {
+      visionRecognitionPromise = resolveVisionRecognition()
+    }
+    return visionRecognitionPromise
+  }
+
   try {
     const imageElement = await resolveVisualSearchImageElement()
+    let recognition = null
     let localRecognitionError = null
-    const [localRecognition, visionRecognition] = await Promise.all([
-      recognizeImageElement(imageElement).catch((error) => {
-        localRecognitionError = error
-        return null
-      }),
-      resolveVisionRecognition()
-    ])
-    const recognition = mergeRecognitionResults(localRecognition || {}, visionRecognition)
 
-    if (!recognition.labels?.length && !recognition.displayLabels?.length && !recognition.categoryHints?.length) {
+    try {
+      recognition = await recognizeImageElement(imageElement)
+    } catch (error) {
+      localRecognitionError = error
+    }
+
+    if (searchId !== activeVisualSearchId.value) {
+      return
+    }
+
+    if (!hasRecognitionEvidence(recognition)) {
+      recognition = mergeRecognitionResults(recognition || {}, await getVisionRecognition())
+    } else {
+      getVisionRecognition()
+    }
+
+    if (!hasRecognitionEvidence(recognition)) {
       throw localRecognitionError || new Error('识图模型加载失败，请检查网络后重试')
     }
 
@@ -340,7 +361,6 @@ async function confirmVisualSearch() {
     logVisualSearchDebug('recognition', recognition)
     selectedPetType.value = recognition.petType || selectedPetType.value
     const products = await ensureVisualSearchProducts({ force: true })
-    const aiSimilarityPromise = resolveAiSimilarities(recognition, products)
     const imageSimilarities = await buildProductImageSimilarities(products, recognition.embedding || [])
     logVisualSearchDebug('image-similarities', imageSimilarities)
 
@@ -361,7 +381,28 @@ async function confirmVisualSearch() {
     if (rankedMatches.length) {
       aiSimilarityStatus.value = 'analyzing'
       saveSearchMatches(rankedMatches, historyId)
-      aiSimilarityPromise.then((aiResult) => {
+
+      getVisionRecognition().then(async (visionRecognition) => {
+        if (searchId !== activeVisualSearchId.value || visualSearchStatus.value !== 'success') {
+          return
+        }
+
+        const refinedRecognition = mergeRecognitionResults(recognition, visionRecognition)
+        recognitionResult.value = refinedRecognition
+        selectedPetType.value = refinedRecognition.petType || selectedPetType.value
+        logVisualSearchDebug('recognition-refined', refinedRecognition)
+
+        const visionRankedMatches = buildRankedMatches({
+          products,
+          recognition: refinedRecognition,
+          imageSimilarities
+        })
+        matches.value = visionRankedMatches
+        logVisualSearchDebug('ranked-after-vision', visionRankedMatches)
+        saveSearchMatches(visionRankedMatches, historyId)
+
+        const aiResult = await resolveAiSimilarities(refinedRecognition, products)
+
         if (searchId !== activeVisualSearchId.value || visualSearchStatus.value !== 'success') {
           return
         }
@@ -382,6 +423,13 @@ async function confirmVisualSearch() {
         matches.value = aiRankedMatches
         logVisualSearchDebug('ranked-after-ai', aiRankedMatches)
         saveSearchMatches(aiRankedMatches, historyId)
+      }).catch(() => {
+        if (searchId !== activeVisualSearchId.value || visualSearchStatus.value !== 'success') {
+          return
+        }
+
+        aiSimilarityStatus.value = 'error'
+        aiSimilarityError.value = 'AI相似度暂不可用，已按识别和图片相似度展示。'
       })
     } else {
       aiSimilarityStatus.value = 'idle'
@@ -509,7 +557,7 @@ function formatTime(value) {
     <section v-if="visualSearchStatus === 'recognizing'" class="search__loading">
       <span class="search__spinner" />
       <strong>正在识别商品特征</strong>
-      <p>MobileNet 正在分析图片标签，并对比商品主图相似度。</p>
+      <p>MobileNet 正在快速分析，先给你展示一版相似商品。</p>
     </section>
 
     <section v-if="visualSearchStatus === 'success'" class="search__results">
@@ -522,7 +570,7 @@ function formatTime(value) {
           </div>
           <p v-if="aiSimilarityStatus === 'analyzing'" class="search__ai-warning">
             <span class="search__ai-spinner" aria-hidden="true" />
-            <span>AI正在分析，稍后会按 AI 相似度重新排序。</span>
+            <span>云端识别和AI相似度正在补充，结果会继续变准。</span>
           </p>
           <p v-else-if="aiSimilarityError" class="search__ai-warning">{{ aiSimilarityError }}</p>
         </div>
@@ -790,9 +838,9 @@ function formatTime(value) {
 }
 
 .search__spinner {
-  width: 46px;
-  height: 46px;
-  border: 3px solid var(--color-primary-tint);
+  width: 64px;
+  height: 64px;
+  border: 4px solid var(--color-primary-tint);
   border-top-color: var(--color-primary);
   border-radius: var(--radius-full);
   animation: search-spin 0.8s linear infinite;
@@ -847,13 +895,13 @@ function formatTime(value) {
   gap: 6px;
   margin: var(--space-2) 0 0;
   color: var(--color-text-soft);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   line-height: var(--leading-snug);
 }
 
 .search__ai-spinner {
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   flex: 0 0 auto;
   border: 2px solid color-mix(in srgb, var(--color-primary) 24%, transparent);
   border-top-color: var(--color-primary);
