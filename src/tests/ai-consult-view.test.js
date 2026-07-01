@@ -112,6 +112,14 @@ describe('AiConsultView', () => {
     expect(wrapper.find('[data-test="consult-product-card"]').exists()).toBe(false)
   })
 
+  it('keeps the intro and quick questions inside the scrollable chat area', async () => {
+    const { wrapper } = await mountAiConsult()
+    const messages = wrapper.get('.consult__messages')
+
+    expect(messages.find('.consult__hero').exists()).toBe(true)
+    expect(messages.find('.consult__quick').exists()).toBe(true)
+  })
+
   it('loads and renders product context when productId is present', async () => {
     const { wrapper, catalogStore } = await mountAiConsult('/ai-consult?productId=p-001')
 

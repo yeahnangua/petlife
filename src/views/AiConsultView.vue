@@ -258,63 +258,63 @@ function animateLatestRecommendation() {
 
 <template>
   <div ref="motionRoot" class="consult">
-    <section class="consult__hero page-pad">
-      <div class="consult__assistant">
-        <span class="consult__avatar">
-          <IconSvg name="chat" :size="24" :stroke="1.9" />
-        </span>
-        <div>
-          <p class="consult__status">PetLife AI · 在线</p>
-          <h1 class="consult__title font-display">AI 售前咨询</h1>
-          <p class="consult__copy">告诉我宠物情况、预算和想解决的问题，先帮你把商品范围缩小。</p>
-        </div>
-      </div>
-    </section>
-
     <div class="consult__body page-pad">
-      <section v-if="catalogStore.loading.productDetail && productId" class="consult__product-loading">
-        <SkeletonBlock variant="card" />
-      </section>
-
-      <section v-else-if="product" class="consult__product surface-card" data-test="consult-product-card">
-        <img :src="product.cover" :alt="product.title" class="consult__product-cover" />
-        <div class="consult__product-info">
-          <span class="consult__product-label">正在咨询</span>
-          <h2>{{ product.title }}</h2>
-          <p>{{ productHint }}</p>
-          <PriceText :value="product.memberPrice ?? product.price" size="md" />
-        </div>
-      </section>
-
-      <section class="consult__quick">
-        <div class="consult__quick-head">
-          <p class="consult__section-label">快捷问题</p>
-          <button
-            v-if="messages.length"
-            type="button"
-            class="consult__reset"
-            data-test="consult-reset"
-            @click="resetChat"
-          >
-            重置聊天
-          </button>
-        </div>
-        <div class="consult__chips">
-          <button
-            v-for="(question, index) in quickQuestions"
-            :key="question"
-            type="button"
-            class="consult__chip"
-            :data-test="`quick-question-${index}`"
-            :disabled="sending"
-            @click="sendMessage(question)"
-          >
-            {{ question }}
-          </button>
-        </div>
-      </section>
-
       <section class="consult__messages" aria-live="polite">
+        <section class="consult__hero">
+          <div class="consult__assistant">
+            <span class="consult__avatar">
+              <IconSvg name="chat" :size="24" :stroke="1.9" />
+            </span>
+            <div>
+              <p class="consult__status">PetLife AI · 在线</p>
+              <h1 class="consult__title font-display">AI 售前咨询</h1>
+              <p class="consult__copy">告诉我宠物情况、预算和想解决的问题，先帮你把商品范围缩小。</p>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="catalogStore.loading.productDetail && productId" class="consult__product-loading">
+          <SkeletonBlock variant="card" />
+        </section>
+
+        <section v-else-if="product" class="consult__product surface-card" data-test="consult-product-card">
+          <img :src="product.cover" :alt="product.title" class="consult__product-cover" />
+          <div class="consult__product-info">
+            <span class="consult__product-label">正在咨询</span>
+            <h2>{{ product.title }}</h2>
+            <p>{{ productHint }}</p>
+            <PriceText :value="product.memberPrice ?? product.price" size="md" />
+          </div>
+        </section>
+
+        <section class="consult__quick">
+          <div class="consult__quick-head">
+            <p class="consult__section-label">快捷问题</p>
+            <button
+              v-if="messages.length"
+              type="button"
+              class="consult__reset"
+              data-test="consult-reset"
+              @click="resetChat"
+            >
+              重置聊天
+            </button>
+          </div>
+          <div class="consult__chips">
+            <button
+              v-for="(question, index) in quickQuestions"
+              :key="question"
+              type="button"
+              class="consult__chip"
+              :data-test="`quick-question-${index}`"
+              :disabled="sending"
+              @click="sendMessage(question)"
+            >
+              {{ question }}
+            </button>
+          </div>
+        </section>
+
         <article class="consult__message consult__message--assistant">
           <span class="consult__message-avatar">
             <IconSvg name="service" :size="16" :stroke="1.9" />
@@ -394,13 +394,13 @@ function animateLatestRecommendation() {
 <style scoped>
 .consult {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
   overflow: hidden;
 }
 
 .consult__hero {
-  padding-top: var(--space-4);
+  padding-top: 0;
 }
 
 .consult__assistant {
@@ -447,8 +447,6 @@ function animateLatestRecommendation() {
 
 .consult__body {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  gap: var(--space-3);
   min-height: 0;
   padding-top: var(--space-4);
 }
@@ -544,7 +542,6 @@ function animateLatestRecommendation() {
 
 .consult__messages {
   display: grid;
-  grid-row: -2 / -1;
   gap: var(--space-3);
   align-content: start;
   min-height: 0;
