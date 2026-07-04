@@ -1,0 +1,356 @@
+{
+  "deck_name": "PetLife_宠物生活馆系统设计与实现_PPT",
+  "language": "Chinese",
+  "goal": "将《PetLife 宠物生活馆系统设计与实现》论文内容压缩为约 10 页毕业答辩/项目汇报 PPT，突出移动端微商城、到店服务预约、后台管理和 AI 辅助购物能力。",
+  "deck_context": {
+    "source_summary": "PetLife 是面向宠物生活馆场景的微商城系统，覆盖用户端商品浏览、购物车、订单结算、服务预约、宠物档案，以及后台商品、服务、门店、时段、优惠券、订单和预约管理。系统使用 Vue 3 构建用户端和后台端，Express 提供 public/user/admin 分组接口，SQLite 承载课程项目演示数据，并加入 AI 导购客服、AI 拍照搜商品、后台 AI 自动生成商品信息等功能。",
+    "core_claim": "系统通过购物、预约、后台运营和 AI 辅助能力，把宠物生活馆的线上消费与线下服务组织成一个可演示、可验证、可扩展的业务闭环。",
+    "canonical_terms": [
+      "用户端 Vue 应用",
+      "后台 Vue 应用",
+      "Express 服务端",
+      "SQLite 数据库",
+      "public/user/admin 接口分组",
+      "商品购买流程",
+      "服务预约流程",
+      "AI 导购客服",
+      "AI 拍照搜商品",
+      "后台 AI 商品信息生成"
+    ]
+  },
+  "selected_image_backend": "built-in image tool",
+  "max_concurrent_slides": 6,
+  "sample_generation_method": {
+    "backend_used": "built-in image tool",
+    "tool_name": "image_gen",
+    "mode": "generate",
+    "model_config": "built-in default; model, size, and quality are not exposed by the native tool",
+    "prompt_source": "Approved sample prompt for Slide 8, preserved in sample_generation_method.approved_sample_prompt and regenerated into prompts/slide_08.json.",
+    "size": "16:9 full-slide landscape PowerPoint image",
+    "quality": "built-in default",
+    "approved_sample_path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/origin_image/slide_08.png",
+    "input_context_preparation": "The parent inspected local screenshots with view_image before generation. For image-dependent slides, source screenshots must be passed as strict input assets; the approved sample slide is passed as style-only reference.",
+    "handoff_rule": "Use this same backend/tool/mode; return a blocker if unavailable. Do not switch to local drawing, HTML/SVG/canvas screenshots, Pillow, python-pptx, or manual compositing for final slide images.",
+    "approved_sample_prompt": "Create a 16:9 full-slide PowerPoint image in Chinese, clean professional style. Slide 8 title: AI 导购客服. Subtitle: 从用户问题到商品推荐的闭环. Layout: left side large title, subtitle, three key point rows with simple icons, and a bottom takeaway callout; right side a phone mockup containing the provided AI consult screenshot. Add three small callouts pointing to the screenshot: 快捷问题, 对话式推荐, 商品卡片. Exact key points: 1. 快捷问题降低输入成本; 2. 对话内容结合宠物情况与预算; 3. 推荐结果回到真实商品目录. Takeaway text: AI 只做辅助建议，交易数据仍由后端校验。 Preserve the screenshot content as a strict input asset, keep all Chinese text readable, no watermark, no slide number."
+  },
+  "style": {
+    "name": "清爽专业风",
+    "visual_direction": "clean modern professional deck, calm technical presentation, structured evidence-driven layout, readable pragmatic visual system, light background with crisp hierarchy",
+    "color_palette": "warm white #FFFFFF / light gray #F8FAFC / very pale blue #F6F9FF backgrounds; professional blue #2563EB or slate blue #334155; calm teal #0F766E or muted cyan #0891B2; soft amber #F59E0B for highlights; slate gray #475569 and light border #E2E8F0",
+    "typography": "clear bold sans-serif Chinese headings, clean sans-serif body text, strong hierarchy, mostly left aligned, exact readable Chinese text without garbled characters",
+    "texture_and_finish": "flat workplace report style, subtle shadows, purposeful cards, architecture blocks, process arrows, evidence callouts, no decorative clutter",
+    "deck_consistency": "same palette, typography, icon language, spacing, and formal thesis defense mood across all slides"
+  },
+  "approved_style_reference": {
+    "path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/origin_image/slide_08.png",
+    "role": "approved sample slide style reference",
+    "fidelity": "match style, palette, typography, callout style, and cleanliness only; do not copy layout or content unless the slide asks for it"
+  },
+  "slides": [
+    {
+      "number": 1,
+      "title": "PetLife 宠物生活馆系统设计与实现",
+      "role": "cover",
+      "intent": "建立毕业答辩主题和系统能力边界，用一个清爽的首屏把微商城、服务预约、AI 辅助和后台管理四类能力放在同一品牌下。",
+      "key_points": [
+        "移动端微商城 + 到店服务预约 + AI 辅助购物",
+        "Vue 3 / Express / SQLite",
+        "面向宠物生活馆的一体化业务闭环"
+      ],
+      "local_context": {
+        "required_background": "封面需要强调这是一套课程项目/论文系统，不是营销官网。PetLife 的核心是把商品购买、服务预约和后台运营串成闭环，并加入 AI 辅助能力。日期使用 2026 年 7 月。"
+      },
+      "layout": {
+        "composition": "left side large title and subtitle, bottom-left tech stack badges, right side clean dashboard-style collage with four capability tiles: 商品, 预约, AI, 后台",
+        "relationship_to_previous_slide": "opening slide"
+      },
+      "visual_elements": {
+        "main_visual": "professional product-system cover, abstract mobile app and admin dashboard panels, simple line icons for pet shop, cart, calendar, AI chat, and database",
+        "supporting_elements": "small connected nodes or thin arrows showing closed loop from browse to order to booking to management"
+      },
+      "constraints": [
+        "No cute sticker style; keep it suitable for thesis defense.",
+        "Use exact title text.",
+        "No watermark, no unrelated logo, no slide number."
+      ]
+    },
+    {
+      "number": 2,
+      "title": "选题背景与目标",
+      "role": "context / problem",
+      "intent": "先交代为什么要做这个系统，再把问题落到可实现的三个目标：买商品、约服务、管运营。",
+      "key_points": [
+        "养宠消费从单次购物扩展到连续服务",
+        "小型门店面临商品、预约、库存、订单同步问题",
+        "系统目标：购物、预约和后台运营闭环"
+      ],
+      "local_context": {
+        "required_background": "宠物生活馆不仅卖商品，也提供洗护、美容、寄养等服务。论文选题的动机是解决小型门店多端数据割裂、订单与预约难同步、用户决策链路长的问题。"
+      },
+      "layout": {
+        "composition": "left column titled 现实问题 with three issue cards; right column titled 系统目标 with three connected goal cards; a thin arrow in the middle from problem to solution",
+        "relationship_to_previous_slide": "new layout after cover"
+      },
+      "visual_elements": {
+        "main_visual": "problem-to-goal diagram",
+        "supporting_elements": "icons: shopping bag, calendar clock, inventory box, admin dashboard; amber highlights for pain points and teal/blue highlights for goals"
+      },
+      "constraints": [
+        "Render all key points as readable Chinese.",
+        "Keep medium density; do not crowd the slide.",
+        "No watermark, no unrelated logo, no slide number."
+      ]
+    },
+    {
+      "number": 3,
+      "title": "用户角色与核心需求",
+      "role": "comparison",
+      "intent": "用角色视角说明系统需求来源，帮助评委快速看到用户端和后台端分别解决什么问题。",
+      "key_points": [
+        "普通用户：浏览商品和服务",
+        "购物用户：规格选择、购物车、结算",
+        "预约用户：宠物档案、门店、日期、时段",
+        "管理员：维护商品、服务、优惠券、订单和预约"
+      ],
+      "local_context": {
+        "required_background": "四类角色不是独立账号体系，而是从业务行为拆分出的需求视角。普通用户偏浏览，购物用户偏交易，预约用户偏线下服务，管理员负责运营数据维护和履约管理。"
+      },
+      "layout": {
+        "composition": "four role cards across the center, each with icon and three short requirement chips; bottom row shows a requirement mapping line from 用户端 to 后台端",
+        "relationship_to_previous_slide": "comparison layout"
+      },
+      "visual_elements": {
+        "main_visual": "role-to-need matrix",
+        "supporting_elements": "simple avatar icons, cart icon, pet profile icon, admin icon, connected line showing front-office/back-office collaboration"
+      },
+      "constraints": [
+        "Use compact but readable Chinese labels.",
+        "Do not use long paragraphs.",
+        "No watermark, no unrelated logo, no slide number."
+      ]
+    },
+    {
+      "number": 4,
+      "title": "系统总体架构",
+      "role": "architecture",
+      "intent": "用重新绘制的架构图替代旧论文配图，清楚说明两端前端、后端接口、数据库和 AI/上传能力的协作关系。",
+      "key_points": [
+        "用户端 Vue 应用与后台 Vue 应用分工协作",
+        "Express 服务端按 public / user / admin 分组提供接口",
+        "SQLite 承载业务数据，上传和 AI 能力经后端代理校验"
+      ],
+      "local_context": {
+        "required_background": "架构需要体现浏览器端有两个 Vue 应用：用户端和后台端；中间是 Express API 服务；接口分为 public、user、admin；底层是 SQLite 数据库、uploads 文件资源和 AI 服务代理。不要使用旧版论文配图，要重新画。"
+      },
+      "layout": {
+        "composition": "center architecture diagram with three horizontal layers: 前端应用, Express API, 数据与外部能力; right side has a concise takeaway panel",
+        "relationship_to_previous_slide": "technical architecture layout"
+      },
+      "visual_elements": {
+        "main_visual": "clean layered system architecture diagram",
+        "supporting_elements": "blocks labeled 用户端 Vue, 后台 Vue, public/user/admin API, SQLite, uploads, AI 代理; arrows show request flow and validation boundaries"
+      },
+      "constraints": [
+        "Do not use any old screenshots or old diagrams.",
+        "All labels must be readable and exact.",
+        "No watermark, no unrelated logo, no slide number."
+      ]
+    },
+    {
+      "number": 5,
+      "title": "数据库与业务数据设计",
+      "role": "concept explanation",
+      "intent": "把数据库从表名堆砌改成业务域模型，强调订单和预约快照如何保证后续履约可追溯。",
+      "key_points": [
+        "用户、地址、宠物、商品、服务、门店、时段、购物车、订单、预约、优惠券围绕业务闭环建模",
+        "订单和预约保留关键快照，避免后续商品或服务修改影响历史记录",
+        "SQLite 适合课程项目本地演示与快速验证"
+      ],
+      "local_context": {
+        "required_background": "数据设计需要分成用户域、商品域、服务预约域、交易域、运营域。重点不是展示完整 ER 图，而是解释业务闭环和快照机制。"
+      },
+      "layout": {
+        "composition": "center circular data-domain map around 业务闭环; bottom band explains 快照机制 with before/after mini cards",
+        "relationship_to_previous_slide": "concept diagram following architecture"
+      },
+      "visual_elements": {
+        "main_visual": "business data domain map",
+        "supporting_elements": "colored domain groups, database cylinder, snapshot stamp, small arrows from 商品/服务 to 订单/预约快照"
+      },
+      "constraints": [
+        "Avoid dense unreadable ER tables.",
+        "Use exact terms for major data entities.",
+        "No watermark, no unrelated logo, no slide number."
+      ]
+    },
+    {
+      "number": 6,
+      "title": "核心业务流程",
+      "role": "process",
+      "intent": "用双泳道展示两个最重要的闭环流程：商品购买和服务预约，并把后端事务一致性放在共同的底层保障上。",
+      "key_points": [
+        "商品购买：筛选、详情、规格、购物车、地址、优惠券、订单创建",
+        "服务预约：宠物档案、门店、日期、时段、容量校验",
+        "订单和预约都由后端事务保证一致性"
+      ],
+      "local_context": {
+        "required_background": "流程图需要重新绘制，不使用旧版流程图。上泳道是商品购买，下泳道是服务预约。两个流程最后都回到后端事务和数据落库。"
+      },
+      "layout": {
+        "composition": "two horizontal swimlanes with seven steps on top for 商品购买 and five steps below for 服务预约; shared bottom foundation bar labeled 后端事务与一致性校验",
+        "relationship_to_previous_slide": "process layout"
+      },
+      "visual_elements": {
+        "main_visual": "dual swimlane workflow",
+        "supporting_elements": "step nodes, arrows, small icons for filter, detail, cart, address, coupon, order, pet profile, store, calendar, capacity check"
+      },
+      "constraints": [
+        "Do not use any old flow chart image.",
+        "Keep each step label short and readable.",
+        "No watermark, no unrelated logo, no slide number."
+      ]
+    },
+    {
+      "number": 7,
+      "title": "用户端首页与商品详情",
+      "role": "UI evidence",
+      "intent": "用两张当前截图证明用户端核心页面已经落地，首页负责分流，详情页支持购买决策。",
+      "key_points": [
+        "首页承担品牌展示、宠物类型切换、快捷入口、AI 购物助手入口和底部导航",
+        "商品详情页展示图片、标签、价格、会员价、评分与购买入口",
+        "从首页分流到详情决策，形成商品浏览与转化链路"
+      ],
+      "required_images": [
+        {
+          "path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/assets/screenshots/petlife-mobile-home-current.png",
+          "role": "strict input asset: current mobile home page screenshot",
+          "fidelity": "preserve actual UI content, bottom navigation, AI shopping assistant entrance, category icons, and hero area; keep the screenshot readable"
+        },
+        {
+          "path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/assets/screenshots/petlife-mobile-product-detail-current.png",
+          "role": "strict input asset: current mobile product detail screenshot captured after animation ended",
+          "fidelity": "preserve actual UI content, product photo, tags, price, rating, AI consult badge, cart and buy buttons; keep the screenshot readable"
+        }
+      ],
+      "local_context": {
+        "required_background": "这页必须使用最新截图，不要使用旧版论文图片。第二张商品详情截图是等待页面动画结束 5 秒后重新截取的版本。"
+      },
+      "layout": {
+        "composition": "two tall phone screenshots side by side in the center/right area; left side title and three compact evidence bullets; callouts point to 首页分流 and 详情决策",
+        "relationship_to_previous_slide": "UI evidence layout"
+      },
+      "visual_elements": {
+        "main_visual": "two real mobile screenshots framed as phones",
+        "supporting_elements": "callout labels: 首页分流, AI 入口, 详情决策, 购买入口; clean connector lines matching sample slide style"
+      },
+      "constraints": [
+        "The two screenshots are strict input assets, not redraws.",
+        "Keep screenshot content recognizable and readable.",
+        "No watermark, no unrelated logo, no slide number."
+      ]
+    },
+    {
+      "number": 8,
+      "title": "AI 导购客服",
+      "role": "AI feature evidence",
+      "intent": "展示用户端 AI 售前咨询如何从快捷问题进入对话，并把推荐结果回到真实商品目录。",
+      "key_points": [
+        "快捷问题降低输入成本",
+        "对话内容结合宠物情况与预算",
+        "推荐结果回到真实商品目录"
+      ],
+      "required_images": [
+        {
+          "path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/assets/screenshots/petlife-mobile-ai-consult-current.png",
+          "role": "strict input asset: current AI consult mobile screenshot",
+          "fidelity": "preserve chat content, quick questions, recommended product card, and input bar; keep the screenshot readable"
+        }
+      ],
+      "local_context": {
+        "required_background": "本页已经作为样张生成并由用户确认，最终应复用 origin_image/slide_08.png，不要重新生成。"
+      },
+      "layout": {
+        "composition": "approved sample layout: left title and three key point rows, right phone screenshot with callouts, bottom takeaway callout",
+        "relationship_to_previous_slide": "approved repeated style reference"
+      },
+      "visual_elements": {
+        "main_visual": "AI consult screenshot inside phone frame",
+        "supporting_elements": "callout labels: 快捷问题, 对话式推荐, 商品卡片; takeaway: AI 只做辅助建议，交易数据仍由后端校验。"
+      },
+      "constraints": [
+        "Reuse the approved sample image at origin_image/slide_08.png.",
+        "Do not regenerate unless the final QA finds a severe issue.",
+        "No watermark, no unrelated logo, no slide number."
+      ],
+      "sample_approved": true
+    },
+    {
+      "number": 9,
+      "title": "AI 拍照搜商品",
+      "role": "AI feature evidence",
+      "intent": "展示图片识别与相似商品推荐页面，突出识别标签、相似度和推荐理由如何帮助用户从图片进入商品列表。",
+      "key_points": [
+        "示例图或上传图识别后展示相似商品",
+        "结果页展示识别标签、相似度和推荐理由",
+        "结合本地识别、图片相似度和 AI 相似度进行排序说明"
+      ],
+      "required_images": [
+        {
+          "path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/assets/screenshots/petlife-mobile-ai-visual-search-current.png",
+          "role": "strict input asset: current AI visual product search mobile screenshot",
+          "fidelity": "preserve recognition tags, product grid, similarity badges, AI similarity, image similarity, and recommendation reasons; keep the screenshot readable"
+        }
+      ],
+      "local_context": {
+        "required_background": "这页是 AI 重点功能之一，必须使用当前截图，突出 拍照搜商品、识别标签、相似商品、AI 相似度、图片相似度、推荐理由。"
+      },
+      "layout": {
+        "composition": "large phone screenshot on left or center; right side has three stacked explanation cards: 识别输入, 相似度计算, 推荐理由; small callouts point into screenshot",
+        "relationship_to_previous_slide": "sibling AI evidence slide; keep same style but avoid copying slide 8 layout exactly"
+      },
+      "visual_elements": {
+        "main_visual": "AI visual search screenshot as real phone evidence",
+        "supporting_elements": "callout labels: 识别标签, AI 相似度, 图片相似度, 推荐理由; thin connector lines and small blue/teal metric chips"
+      },
+      "constraints": [
+        "The screenshot is a strict input asset, not a redraw.",
+        "Keep screenshot content recognizable and readable.",
+        "No watermark, no unrelated logo, no slide number."
+      ]
+    },
+    {
+      "number": 10,
+      "title": "后台 AI 商品信息生成与测试总结",
+      "role": "implementation evidence / summary",
+      "intent": "用后台当前截图收束 AI 管理能力，并用测试覆盖清单证明系统实现不是停留在界面演示。",
+      "key_points": [
+        "后台商品表单提供 AI 生成介绍和 AI 生成规格入口",
+        "管理员可维护分类、商品、服务、门店、时段、优惠券、订单与预约",
+        "Vitest、Vue Test Utils、Supertest 覆盖前端页面、后端 API、订单事务、预约容量、后台管理和 AI 输出校验"
+      ],
+      "required_images": [
+        {
+          "path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/assets/screenshots/petlife-admin-ai-product-draft-current.png",
+          "role": "strict input asset: current admin AI product draft screenshot",
+          "fidelity": "preserve AI introduction generation area, generated tags, summary, applicable description, and AI specification entry; keep the screenshot readable"
+        }
+      ],
+      "local_context": {
+        "required_background": "这页是收尾页，需要同时展示后台 AI 自动生成商品信息和测试总结。后台截图来自当前系统，不要使用旧版图片。测试总结包含前端页面、后端 API、订单事务、预约容量、后台管理和 AI 输出校验。"
+      },
+      "layout": {
+        "composition": "wide admin screenshot as the main evidence band across the top or left; right/bottom summary area with testing coverage checklist and final conclusion strip",
+        "relationship_to_previous_slide": "final implementation evidence and summary"
+      },
+      "visual_elements": {
+        "main_visual": "admin dashboard screenshot with AI generation form highlighted",
+        "supporting_elements": "callouts: AI 生成介绍, AI 生成规格, 标签/摘要/适用描述; checklist badges: 前端页面, 后端 API, 订单事务, 预约容量, 后台管理, AI 输出校验; final conclusion: 业务闭环完整，可完成课程项目演示"
+      },
+      "constraints": [
+        "The admin screenshot is a strict input asset, not a redraw.",
+        "Keep screenshot content recognizable and readable.",
+        "No watermark, no unrelated logo, no slide number."
+      ]
+    }
+  ]
+}

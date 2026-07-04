@@ -1,0 +1,44 @@
+{
+  "slide": 4,
+  "title": "系统总体架构",
+  "prompt": "# Codex PPT Slide Image Prompt\n\n## Canvas\n{\n  \"type\": \"16:9 full-slide PowerPoint image\",\n  \"language\": \"Chinese\",\n  \"slide_number\": 4,\n  \"render_slide_number\": false\n}\n\n## Deck Goal\n将《PetLife 宠物生活馆系统设计与实现》论文内容压缩为约 10 页毕业答辩/项目汇报 PPT，突出移动端微商城、到店服务预约、后台管理和 AI 辅助购物能力。\n\n## Required Background\n{\n  \"deck_context\": {\n    \"source_summary\": \"PetLife 是面向宠物生活馆场景的微商城系统，覆盖用户端商品浏览、购物车、订单结算、服务预约、宠物档案，以及后台商品、服务、门店、时段、优惠券、订单和预约管理。系统使用 Vue 3 构建用户端和后台端，Express 提供 public/user/admin 分组接口，SQLite 承载课程项目演示数据，并加入 AI 导购客服、AI 拍照搜商品、后台 AI 自动生成商品信息等功能。\",\n    \"core_claim\": \"系统通过购物、预约、后台运营和 AI 辅助能力，把宠物生活馆的线上消费与线下服务组织成一个可演示、可验证、可扩展的业务闭环。\",\n    \"canonical_terms\": [\n      \"用户端 Vue 应用\",\n      \"后台 Vue 应用\",\n      \"Express 服务端\",\n      \"SQLite 数据库\",\n      \"public/user/admin 接口分组\",\n      \"商品购买流程\",\n      \"服务预约流程\",\n      \"AI 导购客服\",\n      \"AI 拍照搜商品\",\n      \"后台 AI 商品信息生成\"\n    ]\n  },\n  \"slide_local_context\": {\n    \"required_background\": \"架构需要体现浏览器端有两个 Vue 应用：用户端和后台端；中间是 Express API 服务；接口分为 public、user、admin；底层是 SQLite 数据库、uploads 文件资源和 AI 服务代理。不要使用旧版论文配图，要重新画。\"\n  }\n}\n\n## Global Style\n{\n  \"name\": \"清爽专业风\",\n  \"visual_direction\": \"clean modern professional deck, calm technical presentation, structured evidence-driven layout, readable pragmatic visual system, light background with crisp hierarchy\",\n  \"color_palette\": \"warm white #FFFFFF / light gray #F8FAFC / very pale blue #F6F9FF backgrounds; professional blue #2563EB or slate blue #334155; calm teal #0F766E or muted cyan #0891B2; soft amber #F59E0B for highlights; slate gray #475569 and light border #E2E8F0\",\n  \"typography\": \"clear bold sans-serif Chinese headings, clean sans-serif body text, strong hierarchy, mostly left aligned, exact readable Chinese text without garbled characters\",\n  \"texture_and_finish\": \"flat workplace report style, subtle shadows, purposeful cards, architecture blocks, process arrows, evidence callouts, no decorative clutter\",\n  \"deck_consistency\": \"same palette, typography, icon language, spacing, and formal thesis defense mood across all slides\"\n}\n\n## Input Images\n\n- Image 1: /Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/origin_image/slide_08.png — approved sample slide style reference; match style, palette, typography, callout style, and cleanliness only; do not copy layout or content unless the slide asks for it\n\n\n## Slide\n{\n  \"number\": 4,\n  \"title\": \"系统总体架构\",\n  \"role\": \"architecture\",\n  \"intent\": \"用重新绘制的架构图替代旧论文配图，清楚说明两端前端、后端接口、数据库和 AI/上传能力的协作关系。\"\n}\n\n## Text\n{\n  \"title\": \"系统总体架构\",\n  \"key_points\": [\n    \"用户端 Vue 应用与后台 Vue 应用分工协作\",\n    \"Express 服务端按 public / user / admin 分组提供接口\",\n    \"SQLite 承载业务数据，上传和 AI 能力经后端代理校验\"\n  ],\n  \"speaker_focus\": null\n}\n\n## Layout\n{\n  \"composition\": \"center architecture diagram with three horizontal layers: 前端应用, Express API, 数据与外部能力; right side has a concise takeaway panel\",\n  \"relationship_to_previous_slide\": \"technical architecture layout\"\n}\n\n## Visual Elements\n{\n  \"main_visual\": \"clean layered system architecture diagram\",\n  \"supporting_elements\": \"blocks labeled 用户端 Vue, 后台 Vue, public/user/admin API, SQLite, uploads, AI 代理; arrows show request flow and validation boundaries\"\n}\n\n## Constraints\n[\n  \"Do not use any old screenshots or old diagrams.\",\n  \"All labels must be readable and exact.\",\n  \"No watermark, no unrelated logo, no slide number.\"\n]\n\n## Style Reference Rule\nUse Image 1 as the approved sample-slide style reference. Match its palette, typography mood, density, texture, and overall visual identity. Do not copy its exact layout unless this slide's layout explicitly asks for it.\n\n## Input Image Handling Rules\nFor any input image marked as a strict input asset, include it visibly and preserve its content. Do not redraw, replace, relabel, or invent a similar figure. Scale and crop only as needed for composition while keeping the important labels, arrows, data, and relationships recognizable.\n\n## Universal Constraints\n- The final image itself must contain the title and key points.\n- Render Chinese text exactly and legibly; avoid garbled characters.\n- Keep the confirmed deck style consistent while varying layout by slide role.\n- No watermark, unrelated logo, or extra slide number.\n",
+  "out": "slide_04.png",
+  "input_images": [
+    {
+      "path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/origin_image/slide_08.png",
+      "role": "approved sample slide style reference",
+      "fidelity": "match style, palette, typography, callout style, and cleanliness only; do not copy layout or content unless the slide asks for it"
+    }
+  ],
+  "requires_context_images": true,
+  "expected_backend": "built-in image tool",
+  "sample_generation_method": {
+    "backend_used": "built-in image tool",
+    "tool_name": "image_gen",
+    "mode": "generate",
+    "model_config": "built-in default; model, size, and quality are not exposed by the native tool",
+    "prompt_source": "Approved sample prompt for Slide 8, preserved in sample_generation_method.approved_sample_prompt and regenerated into prompts/slide_08.json.",
+    "size": "16:9 full-slide landscape PowerPoint image",
+    "quality": "built-in default",
+    "approved_sample_path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/origin_image/slide_08.png",
+    "input_context_preparation": "The parent inspected local screenshots with view_image before generation. For image-dependent slides, source screenshots must be passed as strict input assets; the approved sample slide is passed as style-only reference.",
+    "handoff_rule": "Use this same backend/tool/mode; return a blocker if unavailable. Do not switch to local drawing, HTML/SVG/canvas screenshots, Pillow, python-pptx, or manual compositing for final slide images.",
+    "approved_sample_prompt": "Create a 16:9 full-slide PowerPoint image in Chinese, clean professional style. Slide 8 title: AI 导购客服. Subtitle: 从用户问题到商品推荐的闭环. Layout: left side large title, subtitle, three key point rows with simple icons, and a bottom takeaway callout; right side a phone mockup containing the provided AI consult screenshot. Add three small callouts pointing to the screenshot: 快捷问题, 对话式推荐, 商品卡片. Exact key points: 1. 快捷问题降低输入成本; 2. 对话内容结合宠物情况与预算; 3. 推荐结果回到真实商品目录. Takeaway text: AI 只做辅助建议，交易数据仍由后端校验。 Preserve the screenshot content as a strict input asset, keep all Chinese text readable, no watermark, no slide number."
+  },
+  "generation_contract": {
+    "must_use_selected_image_backend": true,
+    "must_match_sample_generation_method": true,
+    "forbidden_final_image_methods": [
+      "local drawing/rendering scripts",
+      "Pillow-generated slides",
+      "SVG/HTML/CSS/canvas screenshots",
+      "python-pptx/PptxGenJS/native PPT layout screenshots",
+      "manually composited text/image overlays"
+    ],
+    "must_return": [
+      "backend_used",
+      "selected_source",
+      "qa_note"
+    ]
+  }
+}
