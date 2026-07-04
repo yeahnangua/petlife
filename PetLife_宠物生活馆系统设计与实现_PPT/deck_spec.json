@@ -58,14 +58,21 @@
         "面向宠物生活馆的一体化业务闭环"
       ],
       "local_context": {
-        "required_background": "封面需要强调这是一套课程项目/论文系统，不是营销官网。PetLife 的核心是把商品购买、服务预约和后台运营串成闭环，并加入 AI 辅助能力。日期使用 2026 年 7 月。"
+        "required_background": "封面需要强调这是一套课程项目/论文系统，不是营销官网。PetLife 的核心是把商品购买、服务预约和后台运营串成闭环，并加入 AI 辅助能力。封面右侧手机主视觉必须使用当前真实用户端首页截图，不要生成虚构商城首页。日期使用 2026 年 7 月。"
       },
+      "required_images": [
+        {
+          "path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/assets/screenshots/petlife-mobile-home-current.png",
+          "role": "strict input asset: current real mobile home page screenshot for the cover phone mockup",
+          "fidelity": "preserve the actual PetLife logo, dark green hero card, category icons, AI shopping assistant entry, and bottom navigation; do not replace it with a fake mall homepage"
+        }
+      ],
       "layout": {
-        "composition": "left side large title and subtitle, bottom-left tech stack badges, right side clean dashboard-style collage with four capability tiles: 商品, 预约, AI, 后台",
+        "composition": "left side large title and subtitle, bottom-left tech stack badges, right side real mobile home screenshot inside a phone mockup with concise capability callouts",
         "relationship_to_previous_slide": "opening slide"
       },
       "visual_elements": {
-        "main_visual": "professional product-system cover, abstract mobile app and admin dashboard panels, simple line icons for pet shop, cart, calendar, AI chat, and database",
+        "main_visual": "professional product-system cover with the real PetLife mobile home screenshot as the central phone visual",
         "supporting_elements": "small connected nodes or thin arrows showing closed loop from browse to order to booking to management"
       },
       "constraints": [

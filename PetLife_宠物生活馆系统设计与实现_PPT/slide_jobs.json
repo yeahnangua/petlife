@@ -28,6 +28,11 @@
           "path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/origin_image/slide_08.png",
           "role": "approved sample slide style reference",
           "fidelity": "match style, palette, typography, callout style, and cleanliness only; do not copy layout or content unless the slide asks for it"
+        },
+        {
+          "path": "/Users/txw/zhuanYeShiXun/作业5/小组微商城项目/petlife/PetLife_宠物生活馆系统设计与实现_PPT/assets/screenshots/petlife-mobile-home-current.png",
+          "role": "strict input asset: current real mobile home page screenshot for the cover phone mockup",
+          "fidelity": "preserve the actual PetLife logo, dark green hero card, category icons, AI shopping assistant entry, and bottom navigation; do not replace it with a fake mall homepage"
         }
       ],
       "requires_context_images": true,
@@ -40,20 +45,20 @@
         "dispatched_at": "2026-07-04T14:17:03Z"
       },
       "result": {
-        "agent_id": "019f2d7d-4457-72a2-a5e5-70cd474d90fc",
+        "agent_id": "parent-repair-slide-01",
         "backend_used": "built-in image tool",
-        "selected_source": "/Users/txw/.codex/generated_images/019f2d7d-4457-72a2-a5e5-70cd474d90fc/ig_0192b6cbbf7427c1016a49161aa754819b92d5da66645fe1ba.png",
-        "selected_source_sha256": "ece2e510eae4d4264958dc29f9bac8aee7ef5944fab3a26bf59ef5eaa6220e2c",
+        "selected_source": "/Users/txw/.codex/generated_images/019f2d3c-a6bd-78b2-a2a9-b25aa4b8759c/ig_0e9c1b61adc87816016a49238cd5d88199bd1c8b6187c81aa5.png",
+        "selected_source_sha256": "6340a56aff6a6e55cae8bb31782bab471875f1d42eb950e77cf588a746e8700a",
         "final_image": "origin_image/slide_01.png",
-        "final_image_sha256": "ece2e510eae4d4264958dc29f9bac8aee7ef5944fab3a26bf59ef5eaa6220e2c",
+        "final_image_sha256": "6340a56aff6a6e55cae8bb31782bab471875f1d42eb950e77cf588a746e8700a",
         "expected_backend": "built-in image tool",
         "expected_backend_labels": [
           "built-in image tool",
           "image_gen"
         ],
         "sample_generation_method_matched": true,
-        "qa_note": "Chinese text is readable; style is consistent with the approved sample; no overlap, truncation, watermark, or slide number.",
-        "recorded_at": "2026-07-04T14:21:22Z"
+        "qa_note": "Repaired cover: central phone now uses the real PetLife mobile home screenshot; Chinese text is readable and style remains consistent.",
+        "recorded_at": "2026-07-04T15:21:35Z"
       },
       "blocker": null
     },
@@ -425,5 +430,5 @@
       "blocker": null
     }
   ],
-  "updated_at": "2026-07-04T14:54:41Z"
+  "updated_at": "2026-07-04T15:21:35Z"
 }
