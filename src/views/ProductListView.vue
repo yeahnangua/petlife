@@ -1,16 +1,18 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import ChipSwitch from '@/components/ChipSwitch.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import IconSvg from '@/components/IconSvg.vue'
+import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
 import { useCatalogStore } from '@/stores/catalog'
 
 const route = useRoute()
 const router = useRouter()
 const catalogStore = useCatalogStore()
+const motionRoot = ref(null)
 
 const petOptions = [
   { value: 'cat', label: '猫咪' },
@@ -40,8 +42,29 @@ const activePet = computed({
 const activeCategory = computed(() => route.query.category || '')
 const currentPage = computed(() => Number(route.query.page || 1))
 const activeCategoryId = computed(() => catalogStore.resolveCategoryId(activeCategory.value, activePet.value))
+const productListKey = computed(() => catalogStore.productList.map((product) => product.id).join(','))
 
 const filterChips = computed(() => catalogStore.categoriesByPetType(activePet.value))
+
+useGsapMotion(
+  motionRoot,
+  ({ gsap }) => {
+    gsap.timeline({ defaults: { ease: 'power3.out' } })
+      .from('.plist__head', { autoAlpha: 0, y: 16, duration: 0.42 })
+      .from('.plist__filter', { autoAlpha: 0, y: 12, scale: 0.9, duration: 0.28, stagger: 0.035 }, '-=0.18')
+      .from('.plist__grid > *', {
+        autoAlpha: 0,
+        y: 28,
+        scale: 0.94,
+        rotationX: 8,
+        duration: 0.5,
+        stagger: { each: 0.06, from: 'start' },
+        ease: 'back.out(1.25)'
+      }, '-=0.08')
+  }
+)
+
+watch(productListKey, animateProductGrid, { flush: 'post' })
 
 watch(
   [activePet, activeCategoryId, currentPage],
@@ -63,10 +86,27 @@ function setCategory(value) {
 function goToPage(page) {
   replaceQuery({ page })
 }
+
+async function animateProductGrid() {
+  if (!motionRoot.value || import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return
+  }
+
+  await nextTick()
+  gsap.from(motionRoot.value.querySelectorAll('.plist__grid > *'), {
+    autoAlpha: 0,
+    y: 24,
+    scale: 0.95,
+    duration: 0.42,
+    stagger: 0.05,
+    ease: 'power3.out',
+    overwrite: true
+  })
+}
 </script>
 
 <template>
-  <div class="plist page-pad">
+  <div ref="motionRoot" class="plist page-pad">
     <section class="plist__head">
       <div>
         <p class="plist__eyebrow">精选目录</p>

@@ -5,8 +5,8 @@ import BottomSheet from '@/components/BottomSheet.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
-import { products } from '@/mocks'
-import { buildProductImageSimilarities, recognizeImageElement } from '@/lib/imageRecognition'
+import { recognizeVisualSearchImage, scoreVisualSearchProducts } from '@/api/public'
+import { buildProductImageSimilarities, loadImageElement, loadMobileNetModel, recognizeImageElement } from '@/lib/imageRecognition'
 import {
   loadVisualSearchHistory,
   rankVisualSearchMatches,
@@ -15,8 +15,10 @@ import {
   toggleVisualSearchFavorite,
   upsertVisualSearchHistory
 } from '@/lib/visualSearch'
+import { useCatalogStore } from '@/stores/catalog'
 
 const router = useRouter()
+const catalogStore = useCatalogStore()
 
 const searchKeyword = ref('')
 const visualSearchStatus = ref('idle')
@@ -29,10 +31,16 @@ const selectedImageName = ref('cat-food-package.jpg')
 const selectedPetType = ref('cat')
 const recognitionResult = ref(null)
 const recognitionError = ref('')
+const aiSimilarityStatus = ref('idle')
+const aiSimilarityError = ref('')
 const matches = ref([])
 const history = ref([])
+const activeVisualSearchId = ref(0)
+const historyImageUrlPromise = ref(null)
 
 const labels = computed(() => {
+  const recognitionLabels = getRecognitionDisplayLabels(recognitionResult.value)
+  if (recognitionLabels.length) return recognitionLabels
   if (!matches.value.length) return ['宠物用品', '相似商品']
   return [...new Set(matches.value.flatMap((item) => item.labels))].slice(0, 3)
 })
@@ -44,11 +52,53 @@ const statusTitle = computed(() => {
   return '拍照搜商品'
 })
 
+function isVisualSearchDebugEnabled() {
+  return globalThis.localStorage?.getItem('petlifeVisualSearchDebug') === '1'
+}
+
+function logVisualSearchDebug(step, payload) {
+  if (isVisualSearchDebugEnabled()) {
+    console.info('[PetLife visual-search]', step, payload)
+  }
+}
+
+function getRecognitionDisplayLabels(recognition = {}) {
+  const petLabel = recognition.petType === 'dog' ? '狗狗' : recognition.petType === 'cat' ? '猫咪' : ''
+  return [...new Set([...(recognition.displayLabels || []), petLabel].filter(Boolean))].slice(0, 3)
+}
+
+function hasRecognitionEvidence(recognition = {}) {
+  return Boolean(recognition.labels?.length || recognition.displayLabels?.length || recognition.categoryHints?.length)
+}
+
+function isImageDataUrl(value) {
+  return /^data:image\/(?:png|jpe?g|webp);base64,/i.test(value || '')
+}
+
+function mergeRecognitionResults(localRecognition = {}, visionRecognition = null) {
+  if (!visionRecognition) return localRecognition
+
+  return {
+    ...localRecognition,
+    source: visionRecognition.source || localRecognition.source,
+    labels: visionRecognition.labels?.length ? visionRecognition.labels : localRecognition.labels || [],
+    keywords: visionRecognition.keywords?.length ? visionRecognition.keywords : localRecognition.keywords || [],
+    petType: visionRecognition.petType || localRecognition.petType || '',
+    categoryHints: visionRecognition.categoryHints?.length ? visionRecognition.categoryHints : localRecognition.categoryHints || [],
+    displayLabels: visionRecognition.displayLabels?.length ? visionRecognition.displayLabels : localRecognition.displayLabels || [],
+    embedding: localRecognition.embedding || [],
+    predictions: localRecognition.predictions || []
+  }
+}
+
 onMounted(() => {
   history.value = loadVisualSearchHistory()
+  catalogStore.fetchVisualSearchProducts()
+  loadMobileNetModel().catch(() => {})
 })
 
 onBeforeUnmount(() => {
+  activeVisualSearchId.value += 1
   revokePreview()
 })
 
@@ -73,20 +123,170 @@ function chooseAlbum() {
   }
 }
 
-function useDemoImage() {
+async function ensureVisualSearchProducts({ force = false } = {}) {
+  if (catalogStore.visualSearchProducts.length && !force) {
+    return catalogStore.visualSearchProducts
+  }
+
+  const loadedProducts = await catalogStore.fetchVisualSearchProducts({ force })
+  const products = loadedProducts.length ? loadedProducts : catalogStore.visualSearchProducts
+
+  if (!products.length) {
+    throw new Error(catalogStore.error.visualSearch || '商品目录加载失败，请稍后重试。')
+  }
+
+  return products
+}
+
+async function useDemoImage() {
   showActionSheet.value = false
   revokePreview()
   selectedPetType.value = 'cat'
   selectedImageName.value = 'cat-food-package.jpg'
   recognitionResult.value = null
   recognitionError.value = ''
-  previewUrl.value = products[0]?.cover || ''
-  visualSearchStatus.value = 'preview'
+  aiSimilarityStatus.value = 'idle'
+  aiSimilarityError.value = ''
+  historyImageUrlPromise.value = null
+  activeVisualSearchId.value += 1
+
+  try {
+    const products = await ensureVisualSearchProducts()
+    previewUrl.value = products[0]?.cover || ''
+    historyImageUrlPromise.value = previewUrl.value ? Promise.resolve(previewUrl.value) : null
+    visualSearchStatus.value = previewUrl.value ? 'preview' : 'empty'
+  } catch (error) {
+    previewUrl.value = ''
+    historyImageUrlPromise.value = null
+    recognitionError.value = error instanceof Error ? error.message : '商品目录加载失败，请稍后重试。'
+    visualSearchStatus.value = 'error'
+  }
 }
 
 function openHistory() {
   showActionSheet.value = false
   showHistory.value = true
+}
+
+function toVisualSearchCandidate(product) {
+  return {
+    id: product.id,
+    title: product.title,
+    subtitle: product.subtitle,
+    tags: product.tags || [],
+    category: product.category,
+    petType: product.petType
+  }
+}
+
+function buildRankedMatches({
+  products,
+  recognition,
+  imageSimilarities,
+  aiResult = {}
+}) {
+  return rankVisualSearchMatches({
+    products,
+    petType: selectedPetType.value,
+    imageName: selectedImageName.value,
+    recognition,
+    imageSimilarities,
+    aiSimilarities: aiResult.aiSimilarities || {},
+    limit: 6
+  })
+}
+
+async function resolveHistoryImageUrl() {
+  const imageUrlPromise = historyImageUrlPromise.value
+  if (!imageUrlPromise) {
+    return previewUrl.value
+  }
+
+  try {
+    return (await imageUrlPromise) || previewUrl.value
+  } catch {
+    return previewUrl.value
+  }
+}
+
+async function resolveVisionRecognition() {
+  const imageDataUrl = await resolveHistoryImageUrl()
+
+  if (!isImageDataUrl(imageDataUrl)) {
+    return null
+  }
+
+  try {
+    const result = await recognizeVisualSearchImage({ imageDataUrl })
+    logVisualSearchDebug('vision-recognition', result)
+    return result
+  } catch (error) {
+    logVisualSearchDebug('vision-error', error)
+    return null
+  }
+}
+
+async function saveSearchMatches(rankedMatches, historyId) {
+  if (!rankedMatches.length) return
+
+  const imageUrl = await resolveHistoryImageUrl()
+  history.value = upsertVisualSearchHistory(history.value, {
+    id: historyId,
+    imageUrl,
+    labels: labels.value,
+    matches: rankedMatches,
+    searchedAt: new Date().toISOString()
+  })
+  saveVisualSearchHistory(history.value)
+}
+
+async function resolveAiSimilarities(recognition, products) {
+  const payload = {
+    recognition: {
+      labels: recognition.labels || [],
+      keywords: recognition.keywords || [],
+      petType: recognition.petType || '',
+      categoryHints: recognition.categoryHints || [],
+      displayLabels: recognition.displayLabels || []
+    },
+    products: products.map(toVisualSearchCandidate)
+  }
+
+  logVisualSearchDebug('ai-request', payload)
+
+  try {
+    const result = await scoreVisualSearchProducts(payload)
+    logVisualSearchDebug('ai-response', result)
+    return result
+  } catch (error) {
+    logVisualSearchDebug('ai-error', error)
+    return {
+      aiSimilarities: {},
+      labels: [],
+      errorMessage: 'AI相似度暂不可用，已按识别和图片相似度展示。'
+    }
+  }
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '')
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+
+async function resolveVisualSearchImageElement() {
+  if (previewImageRef.value) {
+    return previewImageRef.value
+  }
+
+  if (previewUrl.value) {
+    return loadImageElement(previewUrl.value)
+  }
+
+  return null
 }
 
 function handleFileSelect(event) {
@@ -104,41 +304,135 @@ function handleFileSelect(event) {
   selectedPetType.value = /dog|犬|狗/.test(file.name.toLowerCase()) ? 'dog' : 'cat'
   recognitionResult.value = null
   recognitionError.value = ''
-  previewUrl.value = URL.createObjectURL(file)
+  aiSimilarityStatus.value = 'idle'
+  aiSimilarityError.value = ''
+  activeVisualSearchId.value += 1
+  const objectUrl = URL.createObjectURL(file)
+  previewUrl.value = objectUrl
+  historyImageUrlPromise.value = readFileAsDataUrl(file).catch(() => objectUrl)
   visualSearchStatus.value = 'preview'
   event.target.value = ''
 }
 
 async function confirmVisualSearch() {
+  activeVisualSearchId.value += 1
+  const searchId = activeVisualSearchId.value
+  const historyId = `vs-${Date.now()}`
+  let visionRecognitionPromise = null
+
   visualSearchStatus.value = 'recognizing'
   recognitionError.value = ''
+  aiSimilarityStatus.value = 'idle'
+  aiSimilarityError.value = ''
+
+  const getVisionRecognition = () => {
+    if (!visionRecognitionPromise) {
+      visionRecognitionPromise = resolveVisionRecognition()
+    }
+    return visionRecognitionPromise
+  }
 
   try {
-    const recognition = await recognizeImageElement(previewImageRef.value)
-    recognitionResult.value = recognition
-    selectedPetType.value = recognition.petType || selectedPetType.value
-    const imageSimilarities = await buildProductImageSimilarities(products, recognition.embedding || [])
+    const imageElement = await resolveVisualSearchImageElement()
+    let recognition = null
+    let localRecognitionError = null
 
-    const rankedMatches = rankVisualSearchMatches({
+    try {
+      recognition = await recognizeImageElement(imageElement)
+    } catch (error) {
+      localRecognitionError = error
+    }
+
+    if (searchId !== activeVisualSearchId.value) {
+      return
+    }
+
+    if (!hasRecognitionEvidence(recognition)) {
+      recognition = mergeRecognitionResults(recognition || {}, await getVisionRecognition())
+    } else {
+      getVisionRecognition()
+    }
+
+    if (!hasRecognitionEvidence(recognition)) {
+      throw localRecognitionError || new Error('识图模型加载失败，请检查网络后重试')
+    }
+
+    recognitionResult.value = recognition
+    logVisualSearchDebug('recognition', recognition)
+    selectedPetType.value = recognition.petType || selectedPetType.value
+    const products = await ensureVisualSearchProducts({ force: true })
+    const imageSimilarities = await buildProductImageSimilarities(products, recognition.embedding || [])
+    logVisualSearchDebug('image-similarities', imageSimilarities)
+
+    if (searchId !== activeVisualSearchId.value) {
+      return
+    }
+
+    const rankedMatches = buildRankedMatches({
       products,
-      petType: selectedPetType.value,
-      imageName: selectedImageName.value,
       recognition,
-      imageSimilarities,
-      limit: 6
+      imageSimilarities
     })
 
     matches.value = rankedMatches
+    logVisualSearchDebug('ranked-before-ai', rankedMatches)
     visualSearchStatus.value = rankedMatches.length ? 'success' : 'empty'
 
     if (rankedMatches.length) {
-      history.value = upsertVisualSearchHistory(history.value, {
-        imageUrl: previewUrl.value,
-        labels: labels.value,
-        matches: rankedMatches,
-        searchedAt: new Date().toISOString()
+      aiSimilarityStatus.value = 'analyzing'
+      saveSearchMatches(rankedMatches, historyId)
+
+      getVisionRecognition().then(async (visionRecognition) => {
+        if (searchId !== activeVisualSearchId.value || visualSearchStatus.value !== 'success') {
+          return
+        }
+
+        const refinedRecognition = mergeRecognitionResults(recognition, visionRecognition)
+        recognitionResult.value = refinedRecognition
+        selectedPetType.value = refinedRecognition.petType || selectedPetType.value
+        logVisualSearchDebug('recognition-refined', refinedRecognition)
+
+        const visionRankedMatches = buildRankedMatches({
+          products,
+          recognition: refinedRecognition,
+          imageSimilarities
+        })
+        matches.value = visionRankedMatches
+        logVisualSearchDebug('ranked-after-vision', visionRankedMatches)
+        saveSearchMatches(visionRankedMatches, historyId)
+
+        const aiResult = await resolveAiSimilarities(refinedRecognition, products)
+
+        if (searchId !== activeVisualSearchId.value || visualSearchStatus.value !== 'success') {
+          return
+        }
+
+        aiSimilarityStatus.value = aiResult.errorMessage ? 'error' : 'done'
+        aiSimilarityError.value = aiResult.errorMessage || ''
+
+        if (aiResult.errorMessage) {
+          return
+        }
+
+        const aiRankedMatches = buildRankedMatches({
+          products,
+          recognition,
+          imageSimilarities,
+          aiResult
+        })
+        matches.value = aiRankedMatches
+        logVisualSearchDebug('ranked-after-ai', aiRankedMatches)
+        saveSearchMatches(aiRankedMatches, historyId)
+      }).catch(() => {
+        if (searchId !== activeVisualSearchId.value || visualSearchStatus.value !== 'success') {
+          return
+        }
+
+        aiSimilarityStatus.value = 'error'
+        aiSimilarityError.value = 'AI相似度暂不可用，已按识别和图片相似度展示。'
       })
-      saveVisualSearchHistory(history.value)
+    } else {
+      aiSimilarityStatus.value = 'idle'
     }
   } catch (error) {
     matches.value = []
@@ -150,6 +444,7 @@ async function confirmVisualSearch() {
 function rerunHistory(item) {
   showHistory.value = false
   previewUrl.value = item.thumbUrl
+  historyImageUrlPromise.value = item.thumbUrl ? Promise.resolve(item.thumbUrl) : null
   selectedImageName.value = `${item.labels.join('-')}.jpg`
   selectedPetType.value = item.labels.some((label) => label.includes('狗')) ? 'dog' : 'cat'
   confirmVisualSearch()
@@ -175,8 +470,12 @@ function resetVisualSearch() {
   previewUrl.value = ''
   recognitionResult.value = null
   recognitionError.value = ''
+  aiSimilarityStatus.value = 'idle'
+  aiSimilarityError.value = ''
+  historyImageUrlPromise.value = null
   matches.value = []
   visualSearchStatus.value = 'idle'
+  activeVisualSearchId.value += 1
 }
 
 function revokePreview() {
@@ -258,7 +557,7 @@ function formatTime(value) {
     <section v-if="visualSearchStatus === 'recognizing'" class="search__loading">
       <span class="search__spinner" />
       <strong>正在识别商品特征</strong>
-      <p>MobileNet 正在分析图片标签，并对比商品主图相似度。</p>
+      <p>MobileNet 正在快速分析，先给你展示一版相似商品。</p>
     </section>
 
     <section v-if="visualSearchStatus === 'success'" class="search__results">
@@ -269,6 +568,11 @@ function formatTime(value) {
           <div class="search__tags">
             <span v-for="label in labels" :key="label">{{ label }}</span>
           </div>
+          <p v-if="aiSimilarityStatus === 'analyzing'" class="search__ai-warning">
+            <span class="search__ai-spinner" aria-hidden="true" />
+            <span>云端识别和AI相似度正在补充，结果会继续变准。</span>
+          </p>
+          <p v-else-if="aiSimilarityError" class="search__ai-warning">{{ aiSimilarityError }}</p>
         </div>
       </header>
 
@@ -280,6 +584,11 @@ function formatTime(value) {
           </div>
           <div class="search__card-body">
             <h3>{{ match.product.title }}</h3>
+            <div class="search__score-breakdown" aria-label="相似度构成">
+              <span v-if="match.aiSimilarity !== null">AI相似度 {{ match.aiSimilarity }}%</span>
+              <span v-if="match.recognitionSimilarity !== null">识别相似度 {{ match.recognitionSimilarity }}%</span>
+              <span v-if="match.imageSimilarity !== null">图片相似度 {{ match.imageSimilarity }}%</span>
+            </div>
             <p>{{ match.reason }}</p>
             <PriceText :value="match.product.memberPrice" :original="match.product.originalPrice" size="sm" />
           </div>
@@ -529,9 +838,9 @@ function formatTime(value) {
 }
 
 .search__spinner {
-  width: 46px;
-  height: 46px;
-  border: 3px solid var(--color-primary-tint);
+  width: 64px;
+  height: 64px;
+  border: 4px solid var(--color-primary-tint);
   border-top-color: var(--color-primary);
   border-radius: var(--radius-full);
   animation: search-spin 0.8s linear infinite;
@@ -580,6 +889,32 @@ function formatTime(value) {
   font-weight: var(--weight-semibold);
 }
 
+.search__result-head .search__ai-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-soft);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+}
+
+.search__ai-spinner {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  border: 2px solid color-mix(in srgb, var(--color-primary) 24%, transparent);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: search-ai-spin 0.75s linear infinite;
+}
+
+@keyframes search-ai-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .search__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -625,6 +960,22 @@ function formatTime(value) {
 
 .search__card-body h3 {
   font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+}
+
+.search__score-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.search__score-breakdown span {
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+  font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-snug);
 }

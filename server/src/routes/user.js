@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { attachDemoUser } from '../middleware/attachDemoUser.js'
+import { requireUserAuth } from '../middleware/requireUserAuth.js'
 import { uploadImage } from '../middleware/uploadImage.js'
 import { createAddress, deleteAddress, listUserAddresses, updateAddress } from '../controllers/userAddressController.js'
 import {
@@ -15,6 +15,7 @@ import {
   removeCartItem,
   updateCartItem
 } from '../controllers/userCartController.js'
+import { listUserCouponsController } from '../controllers/userCouponController.js'
 import {
   cancelOrder,
   createOrder,
@@ -28,7 +29,7 @@ import { uploadUserImageFile } from '../controllers/userUploadController.js'
 export function createUserRouter() {
   const router = Router()
 
-  router.use(attachDemoUser)
+  router.use(requireUserAuth)
   router.post('/uploads/images', uploadImage, uploadUserImageFile)
   router.get('/profile', getUserProfile)
   router.put('/profile', updateUserProfile)
@@ -45,6 +46,7 @@ export function createUserRouter() {
   router.put('/cart/items/:id', updateCartItem)
   router.delete('/cart/items/:id', removeCartItem)
   router.delete('/cart/invalid-items', clearInvalidCartItems)
+  router.get('/coupons', listUserCouponsController)
   router.post('/orders', createOrder)
   router.get('/orders', listUserOrders)
   router.get('/orders/:id', getUserOrder)

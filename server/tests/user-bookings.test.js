@@ -4,6 +4,7 @@ import { createApp } from '../src/app.js'
 import { createDatabase } from '../src/db/index.js'
 import { migrate } from '../src/db/migrate.js'
 import { seed } from '../src/db/seed.js'
+import { createDemoUserAuthHeader } from './helpers/auth.js'
 import { createTestContext } from './helpers/createTestContext.js'
 
 function createSeededApp(cleanups) {
@@ -23,7 +24,11 @@ function createSeededApp(cleanups) {
     database: db
   })
 
-  return { app, db }
+  return { app, db, ctx, authHeader: createDemoUserAuthHeader(db) }
+}
+
+function withAdminKey(ctx, builder) {
+  return builder.set('x-admin-key', ctx.adminKey)
 }
 
 describe('user booking apis', () => {
@@ -36,9 +41,9 @@ describe('user booking apis', () => {
   })
 
   it('creates a booking for a valid pet, service, store, slot, and date', async () => {
-    const { app, db } = createSeededApp(cleanups)
+    const { app, db, authHeader } = createSeededApp(cleanups)
 
-    const createResponse = await request(app).post('/api/user/bookings').send({
+    const createResponse = await request(app).post('/api/user/bookings').set(authHeader).send({
       pet_id: 'pet_001',
       service_id: 's-001',
       store_id: 'store-1',
@@ -74,10 +79,84 @@ describe('user booking apis', () => {
     })
   })
 
-  it('returns 409 when the target slot is already full', async () => {
-    const { app, db } = createSeededApp(cleanups)
+  it('applies a valid service coupon when creating a booking and marks it used', async () => {
+    const { app, db, ctx, authHeader } = createSeededApp(cleanups)
 
-    const createResponse = await request(app).post('/api/user/bookings').send({
+    const createCampaignResponse = await withAdminKey(
+      ctx,
+      request(app).post('/api/admin/coupon-campaigns').send({
+        name: '洗护服务券',
+        description: '预约服务满 99 减 20',
+        discount_amount: 20,
+        min_order_amount: 99,
+        total_limit: 100,
+        target_type: 'service',
+        valid_from: '2026-06-01 00:00:00',
+        valid_to: '2026-12-31 23:59:59'
+      })
+    )
+    const campaignId = createCampaignResponse.body.data.item.id
+    const issueResponse = await withAdminKey(
+      ctx,
+      request(app).post(`/api/admin/coupon-campaigns/${campaignId}/issue`).send({
+        user_id: 'u_demo_001'
+      })
+    )
+    const couponId = issueResponse.body.data.item.id
+
+    const createResponse = await request(app).post('/api/user/bookings').set(authHeader).send({
+      pet_id: 'pet_001',
+      service_id: 's-001',
+      store_id: 'store-1',
+      time_slot_id: 't-1',
+      booking_date: '2026-04-22',
+      contact_phone: '13527882788',
+      coupon_id: couponId,
+      note: '使用预约服务券'
+    })
+
+    expect(createResponse.status).toBe(201)
+    expect(createResponse.body.data.booking).toMatchObject({
+      service_price_snapshot: 108,
+      subtotal_amount: 108,
+      discount_amount: 20,
+      payable_amount: 88,
+      coupon_id: couponId,
+      coupon_name_snapshot: '洗护服务券'
+    })
+
+    const coupon = db
+      .prepare('SELECT status, used_order_id FROM user_coupons WHERE id = ?')
+      .get(couponId)
+
+    expect(coupon).toEqual({
+      status: 'used',
+      used_order_id: createResponse.body.data.booking.id
+    })
+  })
+
+  it('rejects a product-only coupon when creating a booking', async () => {
+    const { app, authHeader } = createSeededApp(cleanups)
+
+    const createResponse = await request(app).post('/api/user/bookings').set(authHeader).send({
+      pet_id: 'pet_001',
+      service_id: 's-001',
+      store_id: 'store-1',
+      time_slot_id: 't-1',
+      booking_date: '2026-04-22',
+      contact_phone: '13527882788',
+      coupon_id: 'uc_demo_001',
+      note: '错误券类型测试'
+    })
+
+    expect(createResponse.status).toBe(409)
+    expect(createResponse.body.message).toBe('coupon target is not supported')
+  })
+
+  it('returns 409 when the target slot is already full', async () => {
+    const { app, db, authHeader } = createSeededApp(cleanups)
+
+    const createResponse = await request(app).post('/api/user/bookings').set(authHeader).send({
       pet_id: 'pet_002',
       service_id: 's-001',
       store_id: 'store-1',
@@ -93,9 +172,9 @@ describe('user booking apis', () => {
   })
 
   it('lists bookings and returns booking detail snapshots', async () => {
-    const { app } = createSeededApp(cleanups)
+    const { app, authHeader } = createSeededApp(cleanups)
 
-    const listResponse = await request(app).get('/api/user/bookings')
+    const listResponse = await request(app).get('/api/user/bookings').set(authHeader)
 
     expect(listResponse.status).toBe(200)
     expect(listResponse.body.data.list).toHaveLength(1)
@@ -111,7 +190,7 @@ describe('user booking apis', () => {
       status_label: '已完成'
     })
 
-    const detailResponse = await request(app).get('/api/user/bookings/booking_001')
+    const detailResponse = await request(app).get('/api/user/bookings/booking_001').set(authHeader)
 
     expect(detailResponse.status).toBe(200)
     expect(detailResponse.body.data.booking).toMatchObject({
@@ -126,9 +205,9 @@ describe('user booking apis', () => {
   })
 
   it('cancels a pending booking and marks it as cancelled', async () => {
-    const { app } = createSeededApp(cleanups)
+    const { app, authHeader } = createSeededApp(cleanups)
 
-    const createResponse = await request(app).post('/api/user/bookings').send({
+    const createResponse = await request(app).post('/api/user/bookings').set(authHeader).send({
       pet_id: 'pet_001',
       service_id: 's-001',
       store_id: 'store-2',
@@ -140,17 +219,17 @@ describe('user booking apis', () => {
 
     expect(createResponse.status).toBe(201)
 
-    const cancelResponse = await request(app).post(
-      `/api/user/bookings/${createResponse.body.data.booking.id}/cancel`
-    )
+    const cancelResponse = await request(app)
+      .post(`/api/user/bookings/${createResponse.body.data.booking.id}/cancel`)
+      .set(authHeader)
 
     expect(cancelResponse.status).toBe(200)
     expect(cancelResponse.body.data.booking.status).toBe('cancelled')
     expect(cancelResponse.body.data.booking.status_label).toBe('已取消')
 
-    const detailResponse = await request(app).get(
-      `/api/user/bookings/${createResponse.body.data.booking.id}`
-    )
+    const detailResponse = await request(app)
+      .get(`/api/user/bookings/${createResponse.body.data.booking.id}`)
+      .set(authHeader)
 
     expect(detailResponse.status).toBe(200)
     expect(detailResponse.body.data.booking.status).toBe('cancelled')

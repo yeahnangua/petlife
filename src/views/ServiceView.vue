@@ -1,11 +1,12 @@
 <script setup>
-import { computed, nextTick, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import ServiceCard from '@/components/ServiceCard.vue'
 import ChipSwitch from '@/components/ChipSwitch.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import IconSvg from '@/components/IconSvg.vue'
+import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
 import { useDragScroll } from '@/composables/useDragScroll'
 import { serviceCategories } from '@/content/catalog'
 import { useCatalogStore } from '@/stores/catalog'
@@ -15,6 +16,10 @@ const route = useRoute()
 const router = useRouter()
 const catalogStore = useCatalogStore()
 const profileStore = useProfileStore()
+const motionRoot = ref(null)
+const serviceIntroComplete = ref(false)
+const serviceIntroPending = ref(false)
+let pendingServiceResults = false
 
 const petOptions = [
   { value: 'cat', label: '猫咪' },
@@ -57,6 +62,12 @@ const activeCategory = computed({
 
 const currentPage = computed(() => Number(route.query.page || 1))
 const isInitialServiceLoad = computed(() => catalogStore.loading.services && catalogStore.serviceList.length === 0)
+const serviceListKey = computed(() => [
+  activePet.value,
+  activeCategory.value,
+  currentPage.value,
+  catalogStore.serviceList.map((serviceItem) => serviceItem.id).join(',')
+].join(':'))
 const {
   scroller: categoryScroller,
   isDragging: isDraggingCategories,
@@ -65,6 +76,61 @@ const {
   endDrag: endCategoryDrag,
   blockClickAfterDrag: blockCategoryClickAfterDrag
 } = useDragScroll()
+
+useGsapMotion(
+  motionRoot,
+  ({ gsap }) => {
+    serviceIntroComplete.value = false
+    serviceIntroPending.value = true
+
+    const serviceItems = gsap.utils.toArray('.service__list > *')
+    if (serviceItems.length) {
+      gsap.set(serviceItems, { autoAlpha: 0, y: 24, scale: 0.96 })
+    }
+
+    const pager = gsap.utils.toArray('.service__pager')
+
+    function releaseServiceCards() {
+      const currentServiceItems = gsap.utils.toArray('.service__list > *')
+      const shouldAnimatePendingResults = pendingServiceResults
+        && currentServiceItems.some((item) => !serviceItems.includes(item))
+
+      serviceIntroComplete.value = true
+      serviceIntroPending.value = false
+      pendingServiceResults = false
+
+      if (shouldAnimatePendingResults) {
+        animateServiceResults()
+      }
+    }
+
+    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+
+    tl
+      .from('.service__head', { autoAlpha: 0, y: 18, duration: 0.45 })
+      .from('.service__guarantee-item', { autoAlpha: 0, y: 10, scale: 0.92, duration: 0.3, stagger: 0.05 }, '-=0.16')
+      .from('.service__categories', { autoAlpha: 0, y: 12, scale: 0.97, duration: 0.34 }, '-=0.14')
+      .call(releaseServiceCards, null, '<0.14')
+
+    if (serviceItems.length) {
+      tl.to(serviceItems, {
+        autoAlpha: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.48,
+        stagger: 0.06,
+        ease: 'back.out(1.18)',
+        clearProps: 'transform,opacity,visibility'
+      }, '<0.02')
+    }
+
+    if (pager.length) {
+      tl.from(pager, { autoAlpha: 0, y: 16, scale: 0.96, duration: 0.35 }, '-=0.18')
+    }
+  }
+)
+
+watch(serviceListKey, animateServiceResults, { flush: 'post' })
 
 watch(
   [activePet, activeCategory, currentPage],
@@ -89,10 +155,45 @@ watch(activeCategory, () => {
 function goToPage(page) {
   replaceQuery({ page })
 }
+
+async function animateServiceResults() {
+  if (!motionRoot.value || import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return
+  }
+
+  await nextTick()
+  const serviceItems = motionRoot.value.querySelectorAll('.service__list > *')
+  if (!serviceItems.length) return
+
+  if (!serviceIntroComplete.value) {
+    pendingServiceResults = true
+    gsap.set(serviceItems, { autoAlpha: 0, y: 24, scale: 0.96 })
+    return
+  }
+
+  gsap.fromTo(
+    serviceItems,
+    { autoAlpha: 0, y: 24, scale: 0.96 },
+    {
+      autoAlpha: 1,
+      y: 0,
+      scale: 1,
+      duration: 0.44,
+      stagger: 0.06,
+      ease: 'power3.out',
+      overwrite: true,
+      clearProps: 'transform,opacity,visibility'
+    }
+  )
+}
 </script>
 
 <template>
-  <div class="service">
+  <div
+    ref="motionRoot"
+    class="service"
+    :class="{ 'service--intro-pending': serviceIntroPending }"
+  >
     <!-- 头部 -->
     <header class="service__head page-pad">
       <div class="service__head-row">
@@ -255,6 +356,14 @@ function goToPage(page) {
   font-weight: var(--weight-medium);
 }
 
+.service__head,
+.service__guarantee-item,
+.service__categories,
+.service__list > *,
+.service__pager {
+  will-change: transform, opacity;
+}
+
 .service__body {
   display: grid;
   gap: var(--space-4);
@@ -349,5 +458,11 @@ function goToPage(page) {
 .service__pager-info strong {
   color: var(--color-text);
   font-size: var(--text-lg);
+}
+
+.service--intro-pending .service__list > * {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(24px) scale(0.96);
 }
 </style>

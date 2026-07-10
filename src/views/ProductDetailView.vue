@@ -8,6 +8,7 @@ import PriceText from '@/components/PriceText.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import { useToast } from '@/composables/useToast'
+import { useGsapMotion } from '@/composables/useGsapMotion'
 import { useCartStore } from '@/stores/cart'
 import { useCatalogStore } from '@/stores/catalog'
 
@@ -33,6 +34,7 @@ const sheetOpen = ref(false)
 const pendingAction = ref('')
 const activeSlide = ref(0)
 const sliderEl = ref(null)
+const motionRoot = ref(null)
 
 watch(
   () => route.params.id,
@@ -72,6 +74,35 @@ const selectedSpecLabel = computed(() => {
 })
 
 const soldOut = computed(() => product.value?.stockStatus === 'soldOut')
+
+useGsapMotion(
+  motionRoot,
+  ({ gsap }) => {
+    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+    tl
+      .from('.detail__slider-wrap', { autoAlpha: 0, y: -22, scale: 1.035, duration: 0.62 })
+      .from('.detail__summary', { autoAlpha: 0, y: 30, scale: 0.96, duration: 0.58 }, '-=0.26')
+      .from('.detail__tags > *, .detail__title, .detail__subtitle, .detail__price-row, .detail__stats', {
+        autoAlpha: 0,
+        y: 14,
+        duration: 0.38,
+        stagger: 0.045
+      }, '-=0.28')
+      .from('.detail__spec-entry, .detail__notes', { autoAlpha: 0, duration: 0.28 }, '+=0.04')
+      .from('.detail__action-bar', { autoAlpha: 0, y: 28, scale: 0.96, duration: 0.48 }, '-=0.18')
+      .from('.detail__ai-consult', { autoAlpha: 0, x: 18, scale: 0.82, duration: 0.42, ease: 'back.out(1.8)' }, '-=0.28')
+
+    gsap.to('.detail__ai-consult', {
+      y: -4,
+      duration: 1.4,
+      repeat: -1,
+      yoyo: true,
+      ease: 'sine.inOut'
+    })
+
+  },
+  [product, relatedProducts]
+)
 
 function chooseSpec(group, option) {
   selectedSpecs[group] = option
@@ -122,6 +153,11 @@ function handleAction(action) {
   }
 }
 
+function openAiConsult() {
+  if (!product.value) return
+  router.push({ path: '/ai-consult', query: { productId: product.value.id } })
+}
+
 async function confirmSheet() {
   if (!isSelectionComplete.value) return
 
@@ -143,7 +179,7 @@ async function confirmSheet() {
     <SkeletonBlock variant="text" :lines="3" />
   </div>
 
-  <div v-else-if="product" class="detail">
+  <div v-else-if="product" ref="motionRoot" class="detail">
     <!-- 通栏轮播 -->
     <section class="detail__slider-wrap">
       <div ref="sliderEl" class="detail__slider hide-scroll" @scroll.passive="onSlideScroll">
@@ -243,6 +279,11 @@ async function confirmSheet() {
       </button>
     </div>
 
+    <button type="button" class="detail__ai-consult" data-test="detail-ai-consult" @click="openAiConsult">
+      <IconSvg name="chat" :size="18" :stroke="2" />
+      <span>AI咨询</span>
+    </button>
+
     <!-- 规格选择弹层 -->
     <BottomSheet :open="sheetOpen" title="选择规格" @close="sheetOpen = false">
       <div class="sheet-product">
@@ -294,6 +335,10 @@ async function confirmSheet() {
 <style scoped>
 .detail {
   padding-bottom: calc(var(--shell-bottom-offset) + var(--action-bar-height) + var(--space-8));
+}
+
+.detail .anim-fade-up {
+  animation: none;
 }
 
 .detail__loading,
@@ -369,7 +414,7 @@ async function confirmSheet() {
 /* ---------- 内容 ---------- */
 .detail__content {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
   margin-top: calc(-1 * var(--space-5));
   position: relative;
 }
@@ -650,6 +695,31 @@ async function confirmSheet() {
 .detail__buy-btn {
   flex: 1.25;
   min-height: 46px;
+}
+
+.detail__ai-consult {
+  position: fixed;
+  right: max(var(--space-4), calc((100vw - var(--mobile-max)) / 2 + var(--space-4)));
+  bottom: calc(var(--shell-bottom-offset) + var(--action-bar-height) + var(--space-6));
+  z-index: calc(var(--z-sticky) + 1);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid rgba(217, 113, 78, 0.28);
+  border-radius: var(--radius-full);
+  background: var(--color-coral);
+  color: #fff;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  box-shadow: 0 10px 24px rgba(217, 113, 78, 0.28);
+  transition: transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur-base) var(--ease-out);
+}
+
+.detail__ai-consult:active {
+  transform: scale(0.94);
+  box-shadow: 0 6px 14px rgba(217, 113, 78, 0.22);
 }
 
 /* ---------- 规格弹层 ---------- */

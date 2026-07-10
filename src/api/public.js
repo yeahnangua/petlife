@@ -27,3 +27,24 @@ export function getStores() {
 export function getStoreSlots(storeId, params = {}) {
   return request(withQuery(`/api/public/stores/${storeId}/slots`, params))
 }
+
+export function sendAiConsultMessage(payload) {
+  return request('/api/public/ai-consult', {
+    method: 'POST',
+    body: payload
+  })
+}
+
+export function recognizeVisualSearchImage(payload) {
+  return request('/api/public/visual-search/recognize', {
+    method: 'POST',
+    body: payload
+  })
+}
+
+export function scoreVisualSearchProducts(payload) {
+  return request('/api/public/visual-search/similarity', {
+    method: 'POST',
+    body: payload
+  })
+}
