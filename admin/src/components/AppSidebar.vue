@@ -7,7 +7,8 @@ const menuItems = [
   { label: '门店', to: '/stores' },
   { label: '时段', to: '/time-slots' },
   { label: '订单', to: '/orders' },
-  { label: '预约', to: '/bookings' }
+  { label: '预约', to: '/bookings' },
+  { label: '优惠券', to: '/coupons' }
 ]
 </script>
 
@@ -23,7 +24,7 @@ const menuItems = [
         :key="item.to"
         :to="item.to"
         class="app-sidebar__link"
-        active-class="is-active"
+        exact-active-class="is-active"
       >
         {{ item.label }}
       </RouterLink>
@@ -33,6 +34,8 @@ const menuItems = [
 
 <style scoped>
 .app-sidebar {
+  align-self: start;
+  align-content: start;
   display: grid;
   gap: 24px;
   padding: 24px 20px;
@@ -53,14 +56,28 @@ const menuItems = [
 
 .app-sidebar__nav {
   display: grid;
+  align-content: start;
   gap: 8px;
 }
 
 .app-sidebar__link {
+  height: 70px;
+  display: flex;
+  align-items: center;
   padding: 12px 14px;
   border-radius: 14px;
+  box-sizing: border-box;
   color: inherit;
+  line-height: 1.2;
   text-decoration: none;
+  transition:
+    background 0.18s ease,
+    transform 0.18s ease;
+}
+
+.app-sidebar__link:hover {
+  background: rgba(255, 248, 240, 0.1);
+  transform: translateX(2px);
 }
 
 .app-sidebar__link.is-active {

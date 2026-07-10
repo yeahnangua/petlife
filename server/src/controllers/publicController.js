@@ -1,4 +1,3 @@
-import { success } from '../utils/apiResponse.js'
 import {
   getCategories,
   getProductDetail,
@@ -8,6 +7,7 @@ import {
   getStoreSlots,
   getStores
 } from '../services/catalogService.js'
+import { success } from '../utils/apiResponse.js'
 
 function getDb(req) {
   return req.app.locals.db

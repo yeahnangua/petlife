@@ -12,61 +12,153 @@ describe('visual search helpers', () => {
     const matches = rankVisualSearchMatches({
       products,
       petType: 'cat',
-      imageName: 'cat-food-package.jpg',
+      imageSimilarities: {
+        'p-001': 90,
+        'p-002': 50,
+        'p-004': 20
+      },
+      aiSimilarities: {
+        'p-001': 96,
+        'p-002': 70,
+        'p-004': 30
+      },
       limit: 3
     })
 
     expect(matches).toHaveLength(3)
     expect(matches[0].product.petType).toBe('cat')
     expect(matches[0].similarity).toBeGreaterThan(matches[2].similarity)
-    expect(matches[0].reason).toContain('猫咪')
+    expect(matches[0].aiSimilarity).toBe(96)
+    expect(matches[0].labels).toContain('猫咪')
     expect(matches.every((match) => match.product.stockStatus !== 'soldOut')).toBe(true)
   })
 
-  it('uses recognition keywords and category hints when ranking matches', () => {
+  it('uses AI display labels instead of raw English recognition labels', () => {
+    const matches = rankVisualSearchMatches({
+      products,
+      petType: 'cat',
+      recognition: {
+        labels: ['tabby cat', 'packet package'],
+        displayLabels: ['猫咪', '主粮包装']
+      },
+      aiSimilarities: {
+        'p-001': 92
+      },
+      imageSimilarities: {
+        'p-001': 70
+      },
+      limit: 1
+    })
+
+    expect(matches[0].labels).toEqual(expect.arrayContaining(['猫咪', '主粮包装']))
+    expect(matches[0].labels).not.toContain('tabby cat')
+    expect(matches[0].labels).not.toContain('packet package')
+    expect(matches[0].reason).toContain('AI识别')
+  })
+
+  it('keeps food package searches on main-food products when image similarity is noisy', () => {
+    const matches = rankVisualSearchMatches({
+      products,
+      petType: 'cat',
+      recognition: {
+        petType: 'cat',
+        categoryHints: ['food'],
+        displayLabels: ['猫粮', '主粮包装']
+      },
+      imageSimilarities: {
+        'p-001': 60,
+        'p-007': 99
+      },
+      limit: 1
+    })
+
+    expect(matches[0].product.id).toBe('p-001')
+    expect(matches[0].labels).toEqual(expect.arrayContaining(['猫粮', '主粮包装']))
+  })
+
+  it('fills remaining result slots after category matches before AI returns', () => {
     const matches = rankVisualSearchMatches({
       products,
       petType: 'dog',
-      imageName: 'uploaded-photo.jpg',
       recognition: {
-        labels: ['tennis ball', 'rubber toy'],
-        keywords: ['tennis', 'ball', 'rubber', 'toy'],
-        categoryHints: ['toy']
+        petType: 'dog',
+        categoryHints: ['food'],
+        displayLabels: ['狗粮', '犬粮包装']
+      },
+      imageSimilarities: {
+        'p-005': 40
+      },
+      limit: 6
+    })
+
+    expect(matches).toHaveLength(6)
+    expect(matches[0].product.id).toBe('p-005')
+    expect(matches[0].similarity).toBeGreaterThanOrEqual(85)
+    expect(matches[0].imageSimilarity).toBe(40)
+    expect(matches[0].recognitionSimilarity).toBeGreaterThanOrEqual(85)
+  })
+
+  it('treats all-pet food recognition as compatible with cat and dog food', () => {
+    const matches = rankVisualSearchMatches({
+      products,
+      recognition: {
+        petType: 'all',
+        categoryHints: ['food'],
+        labels: ['宠物干粮'],
+        keywords: ['主粮'],
+        displayLabels: ['宠物主粮', '主粮包装']
+      },
+      limit: 6
+    })
+
+    expect(matches).toHaveLength(6)
+    expect(matches.slice(0, 2).map((match) => match.product.id)).toEqual(['p-001', 'p-005'])
+    expect(matches[0].similarity).toBeGreaterThanOrEqual(80)
+    expect(matches[1].similarity).toBeGreaterThanOrEqual(80)
+  })
+
+  it('does not include AI explanation text in visual search match reasons', () => {
+    const matches = rankVisualSearchMatches({
+      products,
+      petType: 'cat',
+      aiSimilarities: {
+        'p-001': 92
+      },
+      aiReasons: {
+        'p-001': '识别标签和猫粮主粮高度相关'
+      },
+      limit: 1
+    })
+
+    expect(matches[0].reason).toContain('AI 92%')
+    expect(matches[0].reason).not.toContain('识别标签和猫粮主粮高度相关')
+  })
+
+  it('combines image similarity and AI similarity with AI weighted higher by default', () => {
+    const matches = rankVisualSearchMatches({
+      products,
+      petType: 'dog',
+      recognition: {
+        displayLabels: ['耐咬玩具']
+      },
+      imageSimilarities: {
+        'p-005': 96,
+        'p-006': 40
+      },
+      aiSimilarities: {
+        'p-005': 20,
+        'p-006': 90
       },
       limit: 2
     })
 
     expect(matches[0].product.id).toBe('p-006')
-    expect(matches[0].labels).toEqual(expect.arrayContaining(['狗狗', '玩具']))
-    expect(matches[0].reason).toContain('AI识别')
-  })
-
-  it('combines image similarity and tag similarity with configurable weights', () => {
-    const matches = rankVisualSearchMatches({
-      products,
-      petType: 'dog',
-      imageName: 'uploaded-photo.jpg',
-      recognition: {
-        labels: ['rubber toy'],
-        keywords: ['rubber', 'toy'],
-        categoryHints: ['toy']
-      },
-      imageSimilarities: {
-        'p-005': 96,
-        'p-006': 50
-      },
-      weights: {
-        image: 0.8,
-        tag: 0.2
-      },
-      limit: 2
-    })
-
-    expect(matches[0].product.id).toBe('p-005')
-    expect(matches[0].imageSimilarity).toBe(96)
-    expect(matches[0].tagSimilarity).toBeLessThan(matches[1].tagSimilarity)
-    expect(matches[0].reason).toContain('图片 96%')
-    expect(matches[0].reason).toContain('标签')
+    expect(matches[0].similarity).toBe(70)
+    expect(matches[0].imageSimilarity).toBe(40)
+    expect(matches[0].aiSimilarity).toBe(90)
+    expect(matches[0].tagSimilarity).toBeUndefined()
+    expect(matches[0].reason).toContain('AI 90%')
+    expect(matches[0].reason).toContain('图片 40%')
   })
 
   it('prepends a new history record and limits history to twenty items', () => {

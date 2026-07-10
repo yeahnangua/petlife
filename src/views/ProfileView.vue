@@ -4,9 +4,11 @@ import { useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useProfileStore } from '@/stores/profile'
 
 const router = useRouter()
+const authStore = useAuthStore()
 const profileStore = useProfileStore()
 
 onMounted(async () => {
@@ -15,6 +17,7 @@ onMounted(async () => {
 
 const profile = computed(() => profileStore.profile)
 const selectedPet = computed(() => profileStore.selectedPet)
+const profileLevel = computed(() => profile.value?.level?.replace(/^PetLife\s*[· ]\s*/, '') || '')
 
 const shortcuts = [
   { label: '我的订单', icon: 'order', to: '/orders', tone: 'sage' },
@@ -27,6 +30,14 @@ const functions = [
   { label: '收货地址', icon: 'location', to: '/addresses' },
   { label: '编辑资料', icon: 'edit', to: { path: '/profile/edit', query: { redirect: '/profile' } } }
 ]
+
+async function handleLogout() {
+  try {
+    await authStore.logout()
+  } finally {
+    router.replace('/login')
+  }
+}
 </script>
 
 <template>
@@ -47,7 +58,7 @@ const functions = [
               <p class="me__meta">{{ profile.phone }}</p>
               <span class="me__level">
                 <IconSvg name="star" :size="11" :stroke="2.2" />
-                {{ profile.level }} · 入会于 {{ profile.joinDate }}
+                {{ profileLevel }} · 入会于 {{ profile.joinDate }}
               </span>
             </div>
             <button
@@ -113,7 +124,7 @@ const functions = [
         </section>
 
         <!-- 积分与权益 -->
-        <section class="me__points surface-card" @click="router.push('/member')">
+        <section class="me__points surface-card" @click="router.push('/coupons')">
           <div class="me__points-info">
             <p class="me__pet-eyebrow">积分与权益</p>
             <h3 class="me__points-value font-display">{{ profile.points }} <small>积分</small></h3>
@@ -135,6 +146,16 @@ const functions = [
           >
             <IconSvg :name="item.icon" :size="17" :stroke="1.7" class="me__function-icon" />
             <span>{{ item.label }}</span>
+            <IconSvg name="arrow-right" :size="14" :stroke="2" class="me__function-arrow" />
+          </button>
+          <button
+            type="button"
+            class="me__function me__function--logout"
+            data-test="profile-logout"
+            @click="handleLogout"
+          >
+            <IconSvg name="logout" :size="17" :stroke="1.7" class="me__function-icon" />
+            <span>退出登录</span>
             <IconSvg name="arrow-right" :size="14" :stroke="2" class="me__function-arrow" />
           </button>
         </section>
@@ -430,6 +451,14 @@ const functions = [
 
 .me__function-icon {
   color: var(--color-primary);
+}
+
+.me__function--logout {
+  color: var(--color-danger);
+}
+
+.me__function--logout .me__function-icon {
+  color: var(--color-danger);
 }
 
 .me__function span {

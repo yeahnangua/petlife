@@ -1,11 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
+import { load as loadMobilenet } from '@tensorflow-models/mobilenet'
 import {
   buildProductImageSimilarities,
   cosineSimilarity,
   extractImageEmbedding,
+  loadMobileNetModel,
   normalizeRecognitionPredictions,
   recognizeImageElement
 } from '@/lib/imageRecognition'
+
+vi.mock('@tensorflow/tfjs', () => ({}))
+
+vi.mock('@tensorflow-models/mobilenet', () => ({
+  load: vi.fn().mockResolvedValue({})
+}))
 
 describe('image recognition helpers', () => {
   it('normalizes MobileNet predictions into search labels and hints', () => {
@@ -22,6 +30,28 @@ describe('image recognition helpers', () => {
     expect(result.labels).toEqual(['tabby cat', 'packet package', 'tennis ball'])
     expect(result.keywords).toEqual(expect.arrayContaining(['tabby', 'cat', 'packet', 'package', 'tennis', 'ball']))
     expect(result.categoryHints).toEqual(expect.arrayContaining(['food', 'toy']))
+  })
+
+  it('adds pet food display labels for package photos with a pet on the bag', () => {
+    const result = normalizeRecognitionPredictions([
+      { className: 'Egyptian cat', probability: 0.87 },
+      { className: 'carton, package', probability: 0.62 }
+    ])
+
+    expect(result.petType).toBe('cat')
+    expect(result.categoryHints).toContain('food')
+    expect(result.displayLabels).toEqual(['猫粮', '主粮包装'])
+  })
+
+  it('adds display labels for non-food category hints', () => {
+    const result = normalizeRecognitionPredictions([
+      { className: 'Labrador retriever', probability: 0.87 },
+      { className: 'rubber ball', probability: 0.62 }
+    ])
+
+    expect(result.petType).toBe('dog')
+    expect(result.categoryHints).toContain('toy')
+    expect(result.displayLabels).toEqual(['宠物玩具'])
   })
 
   it('loads a model and classifies the provided image element', async () => {
@@ -43,6 +73,47 @@ describe('image recognition helpers', () => {
     expect(result.petType).toBe('dog')
     expect(result.labels).toEqual(['labrador retriever'])
     expect(result.embedding).toEqual([0.25, 0.5, 0.75])
+  })
+
+  it('uses ten predictions by default for visual search recognition', async () => {
+    const imageElement = document.createElement('img')
+    const classify = vi.fn().mockResolvedValue([
+      { className: 'Labrador retriever', probability: 0.9 }
+    ])
+    const infer = vi.fn().mockReturnValue({
+      data: vi.fn().mockResolvedValue(new Float32Array([0.25, 0.5, 0.75])),
+      dispose: vi.fn()
+    })
+    const modelLoader = vi.fn().mockResolvedValue({ classify, infer })
+
+    await recognizeImageElement(imageElement, { modelLoader })
+
+    expect(classify).toHaveBeenCalledWith(imageElement, 10)
+  })
+
+  it('loads MobileNet from the public backend model proxy', async () => {
+    await loadMobileNetModel()
+
+    expect(loadMobilenet).toHaveBeenCalledWith({
+      version: 2,
+      alpha: 1,
+      modelUrl: '/assets/mobilenet-v2/model.json.bin',
+      inputRange: [0, 1]
+    })
+  })
+
+  it('retries MobileNet loading after a failed preload', async () => {
+    vi.resetModules()
+    const mobilenet = await import('@tensorflow-models/mobilenet')
+    const callCount = vi.mocked(mobilenet.load).mock.calls.length
+    vi.mocked(mobilenet.load)
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ ready: true })
+    const { loadMobileNetModel: loadFreshMobileNetModel } = await import('@/lib/imageRecognition')
+
+    await expect(loadFreshMobileNetModel()).rejects.toThrow('network')
+    await expect(loadFreshMobileNetModel()).resolves.toEqual({ ready: true })
+    expect(mobilenet.load.mock.calls).toHaveLength(callCount + 2)
   })
 
   it('extracts an embedding tensor and disposes it after reading data', async () => {

@@ -21,6 +21,10 @@ export function adaptOrder(order = {}) {
   const items = Array.isArray(order.items) ? order.items.map(adaptOrderItem) : []
   const rawTotalAmount = order.total_amount ?? order.totalAmount ?? 0
   const amountBreakdown = getPersistedProductOrderBreakdown(rawTotalAmount)
+  const subtotalAmount = order.subtotal_amount ?? amountBreakdown.subtotal
+  const shippingAmount = order.shipping_fee ?? amountBreakdown.shipping
+  const discountAmount = order.discount_amount ?? 0
+  const payableAmount = order.payable_amount ?? amountBreakdown.payable
 
   return {
     id: order.id,
@@ -30,9 +34,12 @@ export function adaptOrder(order = {}) {
     statusLabel: order.status_label,
     createdAt: order.created_at,
     totalAmount: rawTotalAmount,
-    subtotalAmount: amountBreakdown.subtotal,
-    shippingAmount: amountBreakdown.shipping,
-    payableAmount: amountBreakdown.payable,
+    subtotalAmount,
+    shippingAmount,
+    discountAmount,
+    payableAmount,
+    couponId: order.coupon_id || '',
+    couponName: order.coupon_name_snapshot || '',
     itemCount: order.item_count ?? items.reduce((sum, item) => sum + (item.quantity || 0), 0),
     address: formatAddress(order),
     remark: order.remark,
@@ -41,6 +48,10 @@ export function adaptOrder(order = {}) {
 }
 
 export function adaptBooking(booking = {}) {
+  const subtotalAmount = booking.subtotal_amount ?? booking.service_price_snapshot ?? 0
+  const discountAmount = booking.discount_amount ?? 0
+  const payableAmount = booking.payable_amount ?? Math.max(subtotalAmount - discountAmount, 0)
+
   return {
     id: booking.id,
     kind: 'service',
@@ -48,7 +59,12 @@ export function adaptBooking(booking = {}) {
     status: booking.status,
     statusLabel: booking.status_label,
     createdAt: booking.created_at,
-    totalAmount: booking.service_price_snapshot,
+    totalAmount: payableAmount,
+    subtotalAmount,
+    discountAmount,
+    payableAmount,
+    couponId: booking.coupon_id || '',
+    couponName: booking.coupon_name_snapshot || '',
     service: {
       title: booking.service_title_snapshot,
       cover: booking.service_cover_snapshot

@@ -3,12 +3,17 @@ import express from 'express'
 import { loadEnv } from './config/env.js'
 import { createDatabase } from './db/index.js'
 import { migrate } from './db/migrate.js'
-import { seed } from './db/seed.js'
+import { ensureDemoCoupons, seed } from './db/seed.js'
+import { apiCache } from './middleware/apiCache.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import { notFound } from './middleware/notFound.js'
+import { createAuthRouter } from './routes/auth.js'
 import { createAdminRouter } from './routes/admin.js'
 import { createPublicRouter } from './routes/public.js'
 import { createUserRouter } from './routes/user.js'
+import { createWechatRouter } from './routes/wechat.js'
+import { createSiliconFlowChatClient } from './services/aiConsultService.js'
+import { createWechatOfficialAccountClient } from './services/wechatOfficialAccountClient.js'
 
 function initializeDatabase(config, existingDatabase) {
   if (existingDatabase) {
@@ -22,8 +27,28 @@ function initializeDatabase(config, existingDatabase) {
   if (userCount === 0) {
     seed(db)
   }
+  ensureDemoCoupons(db)
 
   return db
+}
+
+function createImageSearchAiConfig(config) {
+  return {
+    ...config,
+    aiApiKey: config.imageSearchApiKey,
+    aiBaseUrl: config.imageSearchBaseUrl,
+    aiTimeoutMs: config.imageSearchTimeoutMs
+  }
+}
+
+function createVisionAiConfig(config) {
+  return {
+    ...config,
+    aiApiKey: config.visionApiKey,
+    aiModel: config.visionModel,
+    aiBaseUrl: config.visionBaseUrl,
+    aiTimeoutMs: config.visionTimeoutMs
+  }
 }
 
 export function createApp(overrides = {}) {
@@ -35,12 +60,22 @@ export function createApp(overrides = {}) {
   const app = express()
   app.locals.config = config
   app.locals.db = db
+  app.locals.aiChatClient = overrides.aiChatClient ?? createSiliconFlowChatClient(config)
+  app.locals.visualSearchAiChatClient =
+    overrides.visualSearchAiChatClient ?? createSiliconFlowChatClient(createImageSearchAiConfig(config))
+  app.locals.visionChatClient =
+    overrides.visionChatClient ?? createSiliconFlowChatClient(createVisionAiConfig(config))
+  app.locals.wechatOfficialAccountClient =
+    overrides.wechatOfficialAccountClient ?? createWechatOfficialAccountClient(config)
 
-  app.use(express.json())
+  app.use(express.json({ limit: '4mb' }))
+  app.use(apiCache)
   app.use('/uploads', express.static(config.uploadDir))
   app.use('/api/public', createPublicRouter())
+  app.use('/api/auth', createAuthRouter())
   app.use('/api/user', createUserRouter())
   app.use('/api/admin', createAdminRouter())
+  app.use('/api/wechat', createWechatRouter())
   app.use(notFound)
   app.use(errorHandler)
 
