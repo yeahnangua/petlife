@@ -5,7 +5,17 @@ import { describe, expect, it } from 'vitest'
 import App from '@/App.vue'
 
 function makeRouter(routes) {
-  return createRouter({ history: createWebHashHistory(), routes })
+  const shellRoutes = ['/', '/category', '/service', '/orders', '/profile']
+    .filter((path) => !routes.some((route) => route.path === path))
+    .map((path) => ({ path, component: { template: '<section />' } }))
+
+  return createRouter({
+    history: createWebHashHistory(),
+    routes: [
+      ...routes,
+      ...shellRoutes
+    ]
+  })
 }
 
 async function mountApp(routes, path) {
@@ -34,6 +44,19 @@ describe('app shell', () => {
     expect(wrapper.find('.top-bar').exists()).toBe(true)
     expect(wrapper.find('.top-bar').text()).toContain('商品详情')
     expect(wrapper.find('.app').attributes('style')).toContain('--shell-bottom-offset: var(--safe-bottom)')
+  })
+
+  it('shows the AI customer service page as a secondary route', async () => {
+    const wrapper = await mountApp(
+      [{ path: '/ai-consult', component: { template: '<section>consult</section>' }, meta: { title: 'AI客服', lockViewport: true } }],
+      '/ai-consult'
+    )
+
+    expect(wrapper.find('.tab-bar').exists()).toBe(false)
+    expect(wrapper.find('.top-bar').exists()).toBe(true)
+    expect(wrapper.find('.top-bar').text()).toContain('AI客服')
+    expect(wrapper.find('.app').attributes('style')).toContain('--shell-bottom-offset: var(--safe-bottom)')
+    expect(wrapper.find('.app__viewport').classes()).toContain('app__viewport--locked')
   })
 
   it('keeps the current page component mounted when only route query changes', async () => {

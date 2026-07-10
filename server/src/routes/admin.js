@@ -12,18 +12,28 @@ import {
   updateCategory
 } from '../controllers/adminCategoryController.js'
 import {
+  createCouponCampaign,
+  issueCoupon,
+  listCouponCampaigns,
+  listIssuedCoupons,
+  updateCouponCampaign,
+  updateUserCoupon
+} from '../controllers/adminCouponController.js'
+import {
   getAdminOrder,
   listAdminOrders,
   updateAdminOrder
 } from '../controllers/adminOrderController.js'
 import {
   createProduct,
+  createProductAiDraft,
   deleteProduct,
   listAdminProducts,
   updateProduct
 } from '../controllers/adminProductController.js'
 import {
   createService,
+  createServiceAiDraft,
   deleteService,
   listAdminServices,
   updateService
@@ -56,11 +66,13 @@ export function createAdminRouter() {
   router.delete('/categories/:id', deleteCategory)
 
   router.get('/products', listAdminProducts)
+  router.post('/products/ai-draft', createProductAiDraft)
   router.post('/products', createProduct)
   router.put('/products/:id', updateProduct)
   router.delete('/products/:id', deleteProduct)
 
   router.get('/services', listAdminServices)
+  router.post('/services/ai-draft', createServiceAiDraft)
   router.post('/services', createService)
   router.put('/services/:id', updateService)
   router.delete('/services/:id', deleteService)
@@ -74,6 +86,13 @@ export function createAdminRouter() {
   router.post('/time-slots', createTimeSlot)
   router.put('/time-slots/:id', updateTimeSlot)
   router.delete('/time-slots/:id', deleteTimeSlot)
+
+  router.get('/coupon-campaigns', listCouponCampaigns)
+  router.post('/coupon-campaigns', createCouponCampaign)
+  router.put('/coupon-campaigns/:id', updateCouponCampaign)
+  router.post('/coupon-campaigns/:id/issue', issueCoupon)
+  router.get('/user-coupons', listIssuedCoupons)
+  router.put('/user-coupons/:id', updateUserCoupon)
 
   router.get('/orders', listAdminOrders)
   router.get('/orders/:id', getAdminOrder)

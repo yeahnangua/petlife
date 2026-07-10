@@ -1,5 +1,6 @@
 let mobileNetModelPromise = null
 const productEmbeddingCache = new Map()
+const mobileNetModelUrl = '/assets/mobilenet-v2/model.json.bin'
 
 const petKeywordMap = {
   cat: ['cat', 'kitten', 'feline', 'tabby', 'persian', 'siamese', 'egyptian'],
@@ -7,7 +8,7 @@ const petKeywordMap = {
 }
 
 const categoryKeywordMap = {
-  food: ['food', 'kibble', 'package', 'packet', 'pouch', 'carton', 'can', 'tin', 'bowl'],
+  food: ['food', 'kibble', 'package', 'packet', 'pouch', 'carton', 'bag', 'sack', 'box', 'can', 'tin', 'bowl'],
   snack: ['snack', 'treat', 'meat', 'jerky'],
   litter: ['litter', 'sand', 'tray'],
   toy: ['toy', 'ball', 'rubber', 'stick', 'teddy', 'frisbee'],
@@ -16,6 +17,18 @@ const categoryKeywordMap = {
   care: ['supplement', 'medicine', 'tube', 'health'],
   home: ['fountain', 'water', 'bowl', 'dispenser']
 }
+
+const categoryDisplayLabelMap = {
+  snack: '宠物零食',
+  litter: '猫砂',
+  toy: '宠物玩具',
+  clean: '洗护用品',
+  travel: '出行用品',
+  care: '营养保健',
+  home: '居家用品'
+}
+
+const foodPackageKeywords = ['package', 'packet', 'pouch', 'carton', 'bag', 'sack', 'box', 'can', 'tin']
 
 function unique(values) {
   return [...new Set(values.filter(Boolean))]
@@ -53,6 +66,18 @@ function inferCategoryHints(keywords = []) {
     .map(([category]) => category)
 }
 
+function inferDisplayLabels({ keywords = [], petType = '', categoryHints = [] } = {}) {
+  const petFoodLabel = categoryHints.includes('food')
+    ? petType === 'dog' ? '狗粮' : petType === 'cat' ? '猫粮' : '宠物主粮'
+    : ''
+  const packageLabel = categoryHints.includes('food') && keywords.some((keyword) => foodPackageKeywords.includes(keyword))
+    ? '主粮包装'
+    : ''
+  const categoryLabels = categoryHints.map((category) => categoryDisplayLabelMap[category])
+
+  return unique([petFoodLabel, packageLabel, ...categoryLabels])
+}
+
 export function normalizeRecognitionPredictions(predictions = []) {
   const normalizedPredictions = predictions.map((prediction) => ({
     label: normalizeLabel(prediction.className || prediction.label),
@@ -61,14 +86,17 @@ export function normalizeRecognitionPredictions(predictions = []) {
 
   const labels = unique(normalizedPredictions.map((prediction) => prediction.label))
   const keywords = tokenize(labels)
+  const petType = inferPetType(keywords)
+  const categoryHints = inferCategoryHints(keywords)
 
   return {
     source: 'mobilenet',
     predictions: normalizedPredictions,
     labels,
     keywords,
-    petType: inferPetType(keywords),
-    categoryHints: inferCategoryHints(keywords)
+    petType,
+    categoryHints,
+    displayLabels: inferDisplayLabels({ keywords, petType, categoryHints })
   }
 }
 
@@ -77,7 +105,15 @@ export async function loadMobileNetModel() {
     mobileNetModelPromise = Promise.all([
       import('@tensorflow/tfjs'),
       import('@tensorflow-models/mobilenet')
-    ]).then(([, mobilenet]) => mobilenet.load({ version: 2, alpha: 0.75 }))
+    ]).then(([, mobilenet]) => mobilenet.load({
+      version: 2,
+      alpha: 1,
+      modelUrl: mobileNetModelUrl,
+      inputRange: [0, 1]
+    })).catch((error) => {
+      mobileNetModelPromise = null
+      throw error
+    })
   }
 
   return mobileNetModelPromise
@@ -164,7 +200,7 @@ export async function buildProductImageSimilarities(
   return Object.fromEntries(entries.filter(Boolean))
 }
 
-export async function recognizeImageElement(imageElement, { modelLoader = loadMobileNetModel, topK = 5 } = {}) {
+export async function recognizeImageElement(imageElement, { modelLoader = loadMobileNetModel, topK = 10 } = {}) {
   if (!imageElement) {
     throw new Error('请先选择一张图片')
   }

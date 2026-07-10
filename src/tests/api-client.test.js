@@ -3,6 +3,9 @@ import {
   getCategories,
   getProductDetail,
   getProducts,
+  recognizeVisualSearchImage,
+  sendAiConsultMessage,
+  scoreVisualSearchProducts,
   getServiceDetail,
   getServices,
   getStoreSlots,
@@ -24,6 +27,7 @@ import {
   getBookingDetail,
   getBookings,
   getCart,
+  getCoupons,
   getOrderDetail,
   getOrders,
   getPets,
@@ -128,6 +132,123 @@ describe('frontend api client', () => {
       '/api/public/stores',
       '/api/public/stores/store-1/slots?date=2026-04-22&serviceId=s-001'
     ])
+  })
+
+  it('sends AI consultation messages to the public backend proxy', async () => {
+    const payload = {
+      message: '适合三个月幼猫吗',
+      messages: [{ role: 'user', content: '适合三个月幼猫吗' }],
+      productId: 'p-001'
+    }
+    fetchMock.mockResolvedValueOnce(createJsonResponse({
+      code: 0,
+      message: 'ok',
+      data: {
+        reply: '建议先看幼猫配方。',
+        recommendations: [
+          {
+            id: 'p-001',
+            title: '鲜肉全价猫粮',
+            cover: '/images/products/cat-food.svg',
+            memberPrice: 248,
+            price: 268,
+            tagline: '最推荐'
+          }
+        ],
+        model: 'deepseek-test-model'
+      }
+    }))
+
+    await expect(sendAiConsultMessage(payload)).resolves.toEqual({
+      reply: '建议先看幼猫配方。',
+      recommendations: [
+        {
+          id: 'p-001',
+          title: '鲜肉全价猫粮',
+          cover: '/images/products/cat-food.svg',
+          memberPrice: 248,
+          price: 268,
+          tagline: '最推荐'
+        }
+      ],
+      model: 'deepseek-test-model'
+    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/public/ai-consult',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify(payload)
+      })
+    )
+  })
+
+  it('sends visual search candidates to the public AI similarity proxy', async () => {
+    const payload = {
+      recognition: {
+        labels: ['packet package'],
+        keywords: ['packet', 'package']
+      },
+      products: [
+        {
+          id: 'p-001',
+          title: '鲜肉全价猫粮',
+          subtitle: '低敏冷鲜配方',
+          tags: ['猫粮', '主粮']
+        }
+      ]
+    }
+    fetchMock.mockResolvedValueOnce(createJsonResponse({
+      code: 0,
+      message: 'ok',
+      data: {
+        aiSimilarities: { 'p-001': 92 },
+        labels: ['主粮包装'],
+        model: 'deepseek-test-model'
+      }
+    }))
+
+    await expect(scoreVisualSearchProducts(payload)).resolves.toEqual({
+      aiSimilarities: { 'p-001': 92 },
+      labels: ['主粮包装'],
+      model: 'deepseek-test-model'
+    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/public/visual-search/similarity',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify(payload)
+      })
+    )
+  })
+
+  it('sends visual search image data to the backend vision recognizer', async () => {
+    const payload = {
+      imageDataUrl: 'data:image/png;base64,aGVsbG8='
+    }
+    fetchMock.mockResolvedValueOnce(createJsonResponse({
+      code: 0,
+      message: 'ok',
+      data: {
+        source: 'vision',
+        petType: 'dog',
+        categoryHints: ['food'],
+        displayLabels: ['狗粮']
+      }
+    }))
+
+    await expect(recognizeVisualSearchImage(payload)).resolves.toEqual({
+      source: 'vision',
+      petType: 'dog',
+      categoryHints: ['food'],
+      displayLabels: ['狗粮']
+    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/public/visual-search/recognize',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify(payload)
+      })
+    )
   })
 
   it('sends json payloads for user api mutations and uses the correct verbs', async () => {
@@ -251,6 +372,19 @@ describe('frontend api client', () => {
       body: JSON.stringify(bookingPayload)
     })
     expect(fetchMock.mock.calls[21][0]).toBe('/api/user/bookings/booking_002/cancel')
+  })
+
+  it('requests user coupons with checkout subtotal query', async () => {
+    fetchMock.mockResolvedValueOnce(createJsonResponse({
+      code: 0,
+      message: 'ok',
+      data: { list: [{ id: 'uc_demo_001' }] }
+    }))
+
+    await expect(getCoupons({ subtotal: 248 })).resolves.toEqual({
+      list: [{ id: 'uc_demo_001' }]
+    })
+    expect(fetchMock).toHaveBeenCalledWith('/api/user/coupons?subtotal=248', expect.any(Object))
   })
 
   it('adapts backend payloads into the current UI-friendly shapes', () => {
@@ -505,7 +639,10 @@ describe('frontend api client', () => {
       totalAmount: 248,
       subtotalAmount: 248,
       shippingAmount: 12,
+      discountAmount: 0,
       payableAmount: 260,
+      couponId: '',
+      couponName: '',
       itemCount: 1,
       address: '上海市 静安区 南京西路街道 梅园里小区 12 号 3B 室',
       remark: undefined,
@@ -543,6 +680,11 @@ describe('frontend api client', () => {
       statusLabel: '待服务',
       createdAt: '2026-04-19 17:12',
       totalAmount: 108,
+      subtotalAmount: 108,
+      discountAmount: 0,
+      payableAmount: 108,
+      couponId: '',
+      couponName: '',
       service: {
         title: '基础洗护 · 标准套餐',
         cover: 'https://example.com/service.jpg'

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import ProductCard from '@/components/ProductCard.vue'
@@ -8,6 +8,7 @@ import ChipSwitch from '@/components/ChipSwitch.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import IconSvg from '@/components/IconSvg.vue'
+import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
 import { quickEntries } from '@/content/catalog'
 import { getMarketingRecommendation } from '@/lib/catalog'
 import { useCatalogStore } from '@/stores/catalog'
@@ -18,6 +19,7 @@ const router = useRouter()
 const catalogStore = useCatalogStore()
 const profileStore = useProfileStore()
 const cartStore = useCartStore()
+const motionRoot = ref(null)
 
 const petOptions = [
   { value: 'cat', label: '猫咪', icon: 'paw' },
@@ -31,6 +33,10 @@ const activePetType = computed({
 
 const featuredProducts = computed(() => catalogStore.homeProducts.slice(0, 4))
 const featuredServices = computed(() => catalogStore.homeServices.slice(0, 2))
+const homeCardKey = computed(() => [
+  ...featuredProducts.value.map((product) => product.id),
+  ...featuredServices.value.map((service) => service.id)
+].join(','))
 const marketingRecommendation = computed(() => getMarketingRecommendation({
   petType: activePetType.value,
   products: catalogStore.homeProducts,
@@ -39,6 +45,67 @@ const marketingRecommendation = computed(() => getMarketingRecommendation({
   cartItems: cartStore.items
 }))
 const cartCount = computed(() => cartStore.items.filter((item) => item.valid).length)
+
+useGsapMotion(
+  motionRoot,
+  ({ gsap, ScrollTrigger }) => {
+    const heroTl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+    heroTl
+      .from('.home__brand', { autoAlpha: 0, y: -14, duration: 0.45 })
+      .from('.home__hero', { autoAlpha: 0, y: 28, scale: 0.96, filter: 'blur(8px)', duration: 0.7 }, '<0.08')
+      .from('.home__hero-pill, .home__hero-title, .home__hero-copy, .home__hero-actions, .home__hero-stats', {
+        autoAlpha: 0,
+        y: 18,
+        duration: 0.52,
+        stagger: 0.07
+      }, '-=0.34')
+      .from('.home__hero-paw', { autoAlpha: 0, scale: 0.7, rotation: -34, duration: 0.8 }, '-=0.54')
+
+    gsap.to('.home__hero-glow', {
+      scale: 1.16,
+      x: -10,
+      y: 8,
+      duration: 3.8,
+      repeat: -1,
+      yoyo: true,
+      ease: 'sine.inOut'
+    })
+
+    const quickItems = gsap.utils.toArray('.home__quick-item')
+    gsap.set(quickItems, { autoAlpha: 0, y: 22, scale: 0.86 })
+    gsap.to(quickItems, {
+      autoAlpha: 1,
+      y: 0,
+      scale: 1,
+      stagger: { each: 0.045, from: 'center' },
+      duration: 0.46,
+      ease: 'back.out(1.7)',
+      scrollTrigger: {
+        trigger: '.home__quick',
+        start: 'top 96%',
+        once: true
+      }
+    })
+
+    const revealItems = gsap.utils.toArray('.home__section, .home__consult, .home__member')
+    gsap.set(revealItems, { autoAlpha: 0, y: 34, scale: 0.98 })
+    ScrollTrigger.batch(revealItems, {
+      start: 'top 96%',
+      once: true,
+      onEnter: (items) => gsap.to(items, {
+        autoAlpha: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.58,
+        stagger: 0.08,
+        ease: 'power3.out',
+        overwrite: true
+      })
+    })
+  }
+)
+
+watch(homeCardKey, animateHomeCards, { flush: 'post' })
 
 watch(
   activePetType,
@@ -75,10 +142,27 @@ function openQuickEntry(entry) {
 
   router.push('/member')
 }
+
+async function animateHomeCards() {
+  if (!motionRoot.value || import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return
+  }
+
+  await nextTick()
+  gsap.from(motionRoot.value.querySelectorAll('.home__services > *, .home__product-grid > *'), {
+    autoAlpha: 0,
+    y: 24,
+    scale: 0.96,
+    duration: 0.42,
+    stagger: 0.06,
+    ease: 'power3.out',
+    overwrite: true
+  })
+}
 </script>
 
 <template>
-  <div class="home">
+  <div ref="motionRoot" class="home">
     <!-- 品牌头 -->
     <header class="home__brand page-pad">
       <div class="home__logo">
@@ -149,6 +233,24 @@ function openQuickEntry(entry) {
         </button>
       </section>
 
+      <!-- AI 售前咨询 -->
+      <section class="home__consult anim-fade-up">
+        <button type="button" class="home__consult-card" data-test="home-ai-consult" @click="router.push('/ai-consult')">
+          <span class="home__consult-icon">
+            <IconSvg name="chat" :size="22" :stroke="1.9" />
+          </span>
+          <span class="home__consult-copy">
+            <span class="home__consult-eyebrow">AI 购物助手</span>
+            <strong>AI 售前咨询</strong>
+            <span>不知道怎么选？告诉我宠物情况，帮你快速筛选商品。</span>
+          </span>
+          <span class="home__consult-action">
+            开始咨询
+            <IconSvg name="arrow-right" :size="13" :stroke="2.4" />
+          </span>
+        </button>
+      </section>
+
       <!-- AI 智能推荐 -->
       <section class="home__section home__ai anim-fade-up">
         <SectionHeading eyebrow="AI 营销推荐" title="今日推荐理由" />
@@ -159,7 +261,7 @@ function openQuickEntry(entry) {
             </span>
             <div>
               <p class="home__ai-eyebrow">{{ marketingRecommendation.title }}</p>
-              <h3 class="home__ai-title">{{ marketingRecommendation.coupon.title }}</h3>
+              <h3 class="home__ai-title">{{ marketingRecommendation.campaign.title }}</h3>
             </div>
           </div>
 
@@ -168,8 +270,8 @@ function openQuickEntry(entry) {
           </div>
 
           <div class="home__ai-offer">
-            <strong class="font-display">{{ marketingRecommendation.coupon.value }}</strong>
-            <p>{{ marketingRecommendation.coupon.hint }}</p>
+            <strong class="font-display">{{ marketingRecommendation.campaign.value }}</strong>
+            <p>{{ marketingRecommendation.campaign.hint }}</p>
           </div>
 
           <div class="home__ai-grid">
@@ -177,7 +279,7 @@ function openQuickEntry(entry) {
               v-if="marketingRecommendation.product"
               type="button"
               class="home__ai-pick"
-              @click="router.push(`/products/${marketingRecommendation.product.id}`)"
+              @click="router.push({ name: 'product-detail', params: { id: marketingRecommendation.product.id } })"
             >
               <span>推荐商品</span>
               <strong>{{ marketingRecommendation.product.title }}</strong>
@@ -285,6 +387,10 @@ function openQuickEntry(entry) {
 <style scoped>
 .home {
   padding-bottom: var(--space-4);
+}
+
+.home .anim-fade-up {
+  animation: none;
 }
 
 /* ---------- 品牌头 ---------- */
@@ -519,6 +625,7 @@ function openQuickEntry(entry) {
 .home__quick {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
   gap: var(--space-4) var(--space-2);
   padding: var(--space-5) var(--space-3);
   border: 1px solid var(--color-border-soft);
@@ -529,8 +636,11 @@ function openQuickEntry(entry) {
 
 .home__quick-item {
   display: grid;
+  grid-template-rows: 46px 18px;
+  align-content: start;
   justify-items: center;
   gap: var(--space-2);
+  min-height: 76px;
   transition: transform var(--dur-fast) var(--ease-spring);
 }
 
@@ -572,9 +682,81 @@ function openQuickEntry(entry) {
 }
 
 .home__quick-label {
+  line-height: 18px;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--color-text-soft);
+}
+
+/* ---------- AI 售前咨询入口 ---------- */
+.home__consult-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-4);
+  border: 1px solid rgba(217, 113, 78, 0.22);
+  border-radius: var(--radius-xl);
+  background:
+    linear-gradient(135deg, rgba(217, 113, 78, 0.12), rgba(106, 133, 114, 0.10)),
+    var(--color-surface);
+  text-align: left;
+  box-shadow: var(--shadow-xs);
+  transition: transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur-base) var(--ease-out);
+}
+
+.home__consult-card:active {
+  transform: scale(0.98);
+  box-shadow: none;
+}
+
+.home__consult-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 18px;
+  background: var(--color-primary-deep);
+  color: var(--color-text-invert);
+}
+
+.home__consult-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.home__consult-eyebrow {
+  color: var(--color-coral);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-wider);
+}
+
+.home__consult-copy strong {
+  color: var(--color-text);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.home__consult-copy span:last-child {
+  color: var(--color-text-mute);
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+}
+
+.home__consult-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: stretch;
+  padding-left: var(--space-3);
+  border-left: 1px solid rgba(217, 113, 78, 0.18);
+  color: var(--color-primary-deep);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
 }
 
 /* ---------- 区块 ---------- */

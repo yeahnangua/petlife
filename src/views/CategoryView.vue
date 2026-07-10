@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
+import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
 import { useDragScroll } from '@/composables/useDragScroll'
 import { primaryCategories } from '@/content/catalog'
 import { useCatalogStore } from '@/stores/catalog'
@@ -11,6 +12,10 @@ import { useCatalogStore } from '@/stores/catalog'
 const route = useRoute()
 const router = useRouter()
 const catalogStore = useCatalogStore()
+const motionRoot = ref(null)
+const categoryIntroComplete = ref(false)
+const categoryIntroPending = ref(false)
+let pendingCategoryResults = false
 
 const activePrimary = ref(route.query.pet || 'cat')
 const activeSecondary = ref('')
@@ -32,6 +37,60 @@ watch(
 
 const secondaryOptions = computed(() => catalogStore.categoriesByPetType(activePrimary.value))
 const isInitialProductLoad = computed(() => catalogStore.loading.products && catalogStore.productList.length === 0)
+const categoryResultKey = computed(() => [
+  activePrimary.value,
+  activeSecondary.value,
+  catalogStore.productList.map((product) => product.id).join(',')
+].join(':'))
+
+useGsapMotion(
+  motionRoot,
+  ({ gsap }) => {
+    categoryIntroComplete.value = false
+    categoryIntroPending.value = true
+
+    const gridItems = gsap.utils.toArray('.category__grid > *')
+    if (gridItems.length) {
+      gsap.set(gridItems, { autoAlpha: 0, y: 24, scale: 0.95 })
+    }
+
+    function releaseCategoryCards() {
+      const currentGridItems = gsap.utils.toArray('.category__grid > *')
+      const shouldAnimatePendingResults = pendingCategoryResults
+        && currentGridItems.some((item) => !gridItems.includes(item))
+
+      categoryIntroComplete.value = true
+      categoryIntroPending.value = false
+      pendingCategoryResults = false
+
+      if (shouldAnimatePendingResults) {
+        animateCategoryResults()
+      }
+    }
+
+    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
+
+    tl
+      .from('.category__head', { autoAlpha: 0, y: 16, duration: 0.42 })
+      .from('.category__rail', { autoAlpha: 0, x: -16, scale: 0.96, duration: 0.45 }, '-=0.18')
+      .from('.category__chips', { autoAlpha: 0, y: 12, duration: 0.32 }, '-=0.24')
+      .call(releaseCategoryCards, null, '<0.14')
+
+    if (gridItems.length) {
+      tl.to(gridItems, {
+        autoAlpha: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.46,
+        stagger: 0.05,
+        ease: 'back.out(1.2)',
+        clearProps: 'transform,opacity,visibility'
+      }, '<0.02')
+    }
+  }
+)
+
+watch(categoryResultKey, animateCategoryResults, { flush: 'post' })
 
 watch(
   [secondaryOptions, () => route.query.category],
@@ -79,10 +138,45 @@ function setSecondary(id) {
   activeSecondary.value = id
   router.replace({ path: '/category', query: { pet: activePrimary.value, category: id } })
 }
+
+async function animateCategoryResults() {
+  if (!motionRoot.value || import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return
+  }
+
+  await nextTick()
+  const gridItems = motionRoot.value.querySelectorAll('.category__grid > *')
+  if (!gridItems.length) return
+
+  if (!categoryIntroComplete.value) {
+    pendingCategoryResults = true
+    gsap.set(gridItems, { autoAlpha: 0, y: 24, scale: 0.95 })
+    return
+  }
+
+  gsap.fromTo(
+    gridItems,
+    { autoAlpha: 0, y: 24, scale: 0.95 },
+    {
+      autoAlpha: 1,
+      y: 0,
+      scale: 1,
+      duration: 0.42,
+      stagger: 0.05,
+      ease: 'power3.out',
+      overwrite: true,
+      clearProps: 'transform,opacity,visibility'
+    }
+  )
+}
 </script>
 
 <template>
-  <div class="category">
+  <div
+    ref="motionRoot"
+    class="category"
+    :class="{ 'category--intro-pending': categoryIntroPending }"
+  >
     <header class="category__head page-pad">
       <p class="category__eyebrow">CATALOG</p>
       <h1 class="category__title font-display">分类选购</h1>
@@ -184,6 +278,13 @@ function setSecondary(id) {
   margin-top: 2px;
   font-size: var(--text-3xl);
   font-weight: var(--weight-semibold);
+}
+
+.category__head,
+.category__rail,
+.category__chips,
+.category__grid > * {
+  will-change: transform, opacity;
 }
 
 .category__layout {
@@ -289,5 +390,11 @@ function setSecondary(id) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
+}
+
+.category--intro-pending .category__grid > * {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(24px) scale(0.95);
 }
 </style>

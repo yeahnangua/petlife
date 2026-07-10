@@ -1,10 +1,18 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { registerUnauthorizedHandler } from '@/api/mobileSession'
+import { useAuthStore } from '@/stores/auth'
 
 /**
  * 路由结构
  * 后续 Codex 可在 meta 上追加权限/埋点/过渡方向等字段。
  */
-const routes = [
+export const routes = [
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/LoginView.vue'),
+    meta: { title: '登录', public: true, hideShell: true }
+  },
   {
     path: '/',
     name: 'home',
@@ -34,6 +42,12 @@ const routes = [
     name: 'product-detail',
     component: () => import('@/views/ProductDetailView.vue'),
     meta: { title: '商品详情' }
+  },
+  {
+    path: '/ai-consult',
+    name: 'ai-consult',
+    component: () => import('@/views/AiConsultView.vue'),
+    meta: { title: 'AI客服', lockViewport: true }
   },
   {
     path: '/service',
@@ -124,15 +138,81 @@ const routes = [
     name: 'member',
     component: () => import('@/views/MemberView.vue'),
     meta: { title: '会员权益' }
+  },
+  {
+    path: '/coupons',
+    name: 'coupons',
+    component: () => import('@/views/CouponListView.vue'),
+    meta: { title: '我的优惠券' }
   }
 ]
 
-const router = createRouter({
-  history: createWebHashHistory(),
-  routes,
-  scrollBehavior() {
-    return { top: 0 }
-  }
-})
+function getSafeRedirectPath(value) {
+  const redirect = typeof value === 'string' ? value : ''
+  return redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/'
+}
+
+export function createMobileRouter(pinia, routeDefinitions = routes) {
+  const router = createRouter({
+    history: createWebHashHistory(),
+    routes: routeDefinitions,
+    scrollBehavior() {
+      return { top: 0 }
+    }
+  })
+
+  registerUnauthorizedHandler(() => {
+    const authStore = useAuthStore(pinia)
+    authStore.clearSession()
+
+    if (router.currentRoute.value.path !== '/login') {
+      router.replace({
+        path: '/login',
+        query: { redirect: router.currentRoute.value.fullPath || '/' }
+      })
+    }
+  })
+
+  router.beforeEach(async (to) => {
+    const authStore = useAuthStore(pinia)
+
+    if (to.path === '/login' && typeof to.query.wechat_token === 'string' && to.query.wechat_token) {
+      const redirectPath = getSafeRedirectPath(to.query.redirect)
+
+      try {
+        await authStore.consumeWechatOAuthToken(to.query.wechat_token)
+        return redirectPath
+      } catch {
+        return {
+          path: '/login',
+          query: redirectPath === '/' ? {} : { redirect: redirectPath }
+        }
+      }
+    }
+
+    if (to.meta.public) {
+      if (authStore.isAuthenticated && to.path === '/login') {
+        return { path: '/' }
+      }
+
+      return true
+    }
+
+    const authenticated = await authStore.ensureSession()
+
+    if (!authenticated) {
+      return {
+        path: '/login',
+        query: { redirect: to.fullPath }
+      }
+    }
+
+    return true
+  })
+
+  return router
+}
+
+const router = createMobileRouter()
 
 export default router
