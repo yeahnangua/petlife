@@ -1,7 +1,14 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 
+function toSqlTimestamp(date) {
+  return date.toISOString().slice(0, 19).replace('T', ' ')
+}
+
 export function createDemoUserAuthHeader(db) {
-  const timestamp = '2026-04-21 10:00:00'
+  const issuedAt = new Date()
+  const expiresAt = new Date(issuedAt)
+  expiresAt.setUTCDate(expiresAt.getUTCDate() + 30)
+  const timestamp = toSqlTimestamp(issuedAt)
   const token = randomBytes(24).toString('base64url')
 
   db.prepare(
@@ -24,7 +31,7 @@ export function createDemoUserAuthHeader(db) {
     token,
     'wechat',
     'demo-wechat-openid',
-    '2026-07-21 10:00:00',
+    toSqlTimestamp(expiresAt),
     timestamp,
     timestamp
   )
