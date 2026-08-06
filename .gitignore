@@ -22,3 +22,7 @@ server/data/
 
 admin/node_modules/
 admin/dist/
+
+# Local FRP client configuration (contains credentials)
+/frpc.ini
+/frpc2.ini
