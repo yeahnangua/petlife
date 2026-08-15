@@ -2,7 +2,9 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // 生产构建挂在 /admin/ 子路径下，dev 仍走根路径
+  base: command === 'build' ? '/admin/' : '/',
   plugins: [vue()],
   resolve: {
     alias: {
@@ -28,4 +30,4 @@ export default defineConfig({
       }
     }
   }
-})
+}))

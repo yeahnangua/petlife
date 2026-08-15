@@ -1,0 +1,27 @@
+# 容器内只跑 HTTP，公网入口与 HTTPS 证书由宿主机 Caddy 负责
+:80 {
+	encode zstd gzip
+
+	# route 内按书写顺序匹配，避免依赖 Caddy 的默认指令排序
+	route {
+		redir /admin /admin/ 308
+
+		handle_path /admin/* {
+			root * /srv/admin
+			file_server
+		}
+
+		handle /api/* {
+			reverse_proxy api:8787
+		}
+
+		handle /uploads/* {
+			reverse_proxy api:8787
+		}
+
+		handle {
+			root * /srv/mobile
+			file_server
+		}
+	}
+}

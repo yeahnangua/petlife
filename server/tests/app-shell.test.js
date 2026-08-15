@@ -49,4 +49,24 @@ describe('backend app shell', () => {
       data: null
     })
   })
+
+  it('exposes a health endpoint backed by a real database query', async () => {
+    const ctx = createTestContext()
+    cleanups.push(() => ctx.cleanup())
+
+    const app = createApp({
+      adminKey: ctx.adminKey,
+      dbPath: ctx.dbPath,
+      uploadDir: ctx.uploadDir
+    })
+
+    const response = await request(app).get('/api/health')
+
+    expect(response.status).toBe(200)
+    expect(response.body).toEqual({
+      code: 0,
+      message: 'ok',
+      data: { status: 'up' }
+    })
+  })
 })

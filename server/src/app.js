@@ -14,6 +14,7 @@ import { createUserRouter } from './routes/user.js'
 import { createWechatRouter } from './routes/wechat.js'
 import { createSiliconFlowChatClient } from './services/aiConsultService.js'
 import { createWechatOfficialAccountClient } from './services/wechatOfficialAccountClient.js'
+import { success } from './utils/apiResponse.js'
 
 function initializeDatabase(config, existingDatabase) {
   if (existingDatabase) {
@@ -69,6 +70,11 @@ export function createApp(overrides = {}) {
     overrides.wechatOfficialAccountClient ?? createWechatOfficialAccountClient(config)
 
   app.use(express.json({ limit: '4mb' }))
+  // 放在 apiCache 之前，健康检查必须每次真的查一下库
+  app.get('/api/health', (req, res) => {
+    db.prepare('SELECT 1').get()
+    res.json(success({ status: 'up' }))
+  })
   app.use(apiCache)
   app.use('/uploads', express.static(config.uploadDir))
   app.use('/api/public', createPublicRouter())

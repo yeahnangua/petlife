@@ -1,0 +1,36 @@
+name: petlife
+
+services:
+  api:
+    image: ghcr.io/yeahnangua/petlife-api:latest
+    restart: unless-stopped
+    env_file: .env
+    # 显式覆盖 .env 里的本机路径，容器内固定走卷
+    environment:
+      PORT: "8787"
+      DB_PATH: /app/server/data/petlife.sqlite
+      UPLOAD_DIR: /app/server/uploads
+    volumes:
+      - data:/app/server/data
+      - uploads:/app/server/uploads
+    healthcheck:
+      # 必须用引号包住，JS 里的 `? 0 : 1` 在 YAML 裸标量中会被当成映射解析
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  web:
+    image: ghcr.io/yeahnangua/petlife-web:latest
+    restart: unless-stopped
+    # 故意不等 api healthy：后端挂了静态站仍可访问，可用性监控才能区分出是哪一层坏了
+    depends_on:
+      - api
+    # 只绑本机回环，公网入口是宿主机 Caddy，TLS 也由它终结
+    ports:
+      - "127.0.0.1:${PETLIFE_PORT:-8080}:80"
+
+volumes:
+  data:
+  uploads:

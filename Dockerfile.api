@@ -1,0 +1,25 @@
+# better-sqlite3 是原生模块，构建阶段与运行阶段必须同一基础镜像，否则 .node 二进制不兼容
+FROM node:22-bookworm-slim AS build
+WORKDIR /app/server
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
+COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev
+
+FROM node:22-bookworm-slim
+ENV NODE_ENV=production \
+    PORT=8787 \
+    DB_PATH=/app/server/data/petlife.sqlite \
+    UPLOAD_DIR=/app/server/uploads
+WORKDIR /app/server
+COPY --from=build /app/server/node_modules ./node_modules
+COPY server/package.json ./
+COPY server/src ./src
+# seed.js 引用了前端的 ../../../src/mocks/products.js，这个相对层级必须保留
+COPY src/mocks /app/src/mocks
+# 先建目录再 chown，命名卷首次创建时会继承这里的属主，node 用户才写得进去
+RUN mkdir -p /app/server/data /app/server/uploads && chown -R node:node /app
+USER node
+EXPOSE 8787
+CMD ["node", "src/server.js"]
