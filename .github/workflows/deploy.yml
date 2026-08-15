@@ -56,6 +56,9 @@ jobs:
           # 服务器是 amd64，本机 Mac 是 arm64，这里必须钉死
           platforms: linux/amd64
           push: true
+          # 阿里云 ACR 不认 buildx 默认附加的 attestation（vnd.oci.empty.v1+json），必须关掉
+          provenance: false
+          sbom: false
           # 只构建一次，同时推两个 registry
           tags: |
             ghcr.io/${{ github.repository }}-${{ matrix.name }}:latest
