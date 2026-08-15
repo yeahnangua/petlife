@@ -2,7 +2,7 @@ name: petlife
 
 services:
   api:
-    image: ghcr.io/yeahnangua/petlife-api:latest
+    image: ${PETLIFE_REGISTRY:-ghcr.io/yeahnangua}/petlife-api:latest
     restart: unless-stopped
     env_file: .env
     # 显式覆盖 .env 里的本机路径，容器内固定走卷
@@ -22,7 +22,7 @@ services:
       start_period: 15s
 
   web:
-    image: ghcr.io/yeahnangua/petlife-web:latest
+    image: ${PETLIFE_REGISTRY:-ghcr.io/yeahnangua}/petlife-web:latest
     restart: unless-stopped
     # 故意不等 api healthy：后端挂了静态站仍可访问，可用性监控才能区分出是哪一层坏了
     depends_on:
