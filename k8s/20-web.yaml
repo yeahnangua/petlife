@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: petlife
+spec:
+  # 纯静态站 + 反代，无状态，可以多副本、可以滚动更新——和 api 的对比就是有状态与否的区别
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/yeahnangua/petlife-web:latest
+          imagePullPolicy: Always
+          ports:
+            - name: mobile
+              containerPort: 80
+            - name: admin
+              containerPort: 81
+          livenessProbe:
+            tcpSocket:
+              port: 80
+            periodSeconds: 10
+          # 没通过 readiness 前不会被加进 Service 端点，这是滚动更新不掉请求的关键
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: petlife
+spec:
+  selector:
+    app: web
+  ports:
+    - name: mobile
+      port: 80
+      targetPort: mobile
+    - name: admin
+      port: 81
+      targetPort: admin

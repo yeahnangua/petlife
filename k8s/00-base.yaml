@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: petlife
+---
+# SQLite 库文件。RWO = 同一时刻只能被一个节点挂载，这也是 api 只能单副本的根本原因
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: petlife-data
+  namespace: petlife
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: petlife-uploads
+  namespace: petlife
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi

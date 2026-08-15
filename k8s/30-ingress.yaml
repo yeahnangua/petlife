@@ -1,0 +1,29 @@
+# 两个域名打到同一个 Service 的不同端口，等价于 compose 里宿主机 Caddy 的分流
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: petlife
+  namespace: petlife
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: petlife.20050129.xyz
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: mobile
+    - host: admin.petlife.20050129.xyz
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: admin
