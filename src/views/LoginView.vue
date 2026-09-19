@@ -16,20 +16,9 @@ const redirectPath = computed(() => {
   return typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/'
 })
 
-async function submitWechatLogin() {
+function submitWechatLogin() {
   error.value = ''
-
-  if (import.meta.env.VITE_WECHAT_OAUTH_ENABLED === 'true') {
-    window.location.href = getWechatOAuthStartUrl(redirectPath.value)
-    return
-  }
-
-  try {
-    await authStore.loginWithWechat()
-    router.replace(redirectPath.value)
-  } catch (loginError) {
-    error.value = loginError instanceof Error ? loginError.message : '登录失败，请稍后重试'
-  }
+  window.location.href = getWechatOAuthStartUrl(redirectPath.value)
 }
 
 async function submitDemoWechatLogin() {

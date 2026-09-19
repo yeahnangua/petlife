@@ -234,10 +234,11 @@ cp .env.example .env
 | `UPLOAD_DIR` | 上传目录 | `./uploads` |
 | `BASE_URL` | 服务端公开地址 | `http://127.0.0.1:8787` |
 | `MOBILE_APP_URL` | 移动端地址，供 OAuth 回跳 | `http://127.0.0.1:5173/` |
-| `VITE_WECHAT_OAUTH_ENABLED` | 是否启用真实微信 OAuth | `false` |
 | `SILICONFLOW_API_KEY` | OpenAI 兼容模型密钥，可选 | 留空时不启用云端 AI |
 
 还可按需配置 `SILICONFLOW_MODEL`、`SILICONFLOW_BASE_URL`、`IMAGESEARCH_*`、`VISION_*` 与 `WECHAT_OFFICIAL_ACCOUNT_*`。请勿将真实密钥提交到版本库。
+
+“微信一键登录”始终发起公众号 OAuth 授权；只有点击“微信登录（测试）”才会使用内置测试账号。未配置微信 OAuth 时，真实登录会返回配置错误，不会自动登录测试账号。前端无需设置 `VITE_WECHAT_OAUTH_ENABLED`，Docker 镜像构建也无需传入该开关。
 
 ### 3. 启动三个子系统
 

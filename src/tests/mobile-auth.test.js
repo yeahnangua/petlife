@@ -55,17 +55,8 @@ describe('mobile auth', () => {
     expect(router.currentRoute.value.fullPath).toBe('/login?redirect=/')
   })
 
-  it('logs in with the WeChat SSO button, persists the token, and returns to the redirect target', async () => {
-    vi.stubEnv('VITE_WECHAT_OAUTH_ENABLED', 'false')
-
-    fetchMock.mockResolvedValueOnce(createJsonResponse(createOkEnvelope({
-      token: 'demo-session-token',
-      user: {
-        id: 'u_demo_001',
-        nickname: '拾柒',
-        avatar_url: 'https://example.com/avatar.jpg'
-      }
-    })))
+  it.each([undefined, 'false', 'true'])('starts real WeChat OAuth without demo login when the legacy flag is %s', async (oauthEnabled) => {
+    vi.stubEnv('VITE_WECHAT_OAUTH_ENABLED', oauthEnabled)
 
     const pinia = createPinia()
     setActivePinia(pinia)
@@ -83,6 +74,10 @@ describe('mobile auth', () => {
       }
     })
 
+    const location = { ...window.location, href: '' }
+    vi.stubGlobal('location', location)
+    const demoLoginSpy = vi.spyOn(useAuthStore(pinia), 'loginWithWechat')
+
     const qrCode = wrapper.get('[data-test="wechat-official-account-qr"]')
     expect(qrCode.attributes('src')).toBe('/images/wechat-test-official-account.png')
     expect(qrCode.attributes('alt')).toBe('测试公众号二维码')
@@ -90,12 +85,11 @@ describe('mobile auth', () => {
 
     await wrapper.get('[data-test="wechat-login"]').trigger('click')
     await flushPromises()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await flushPromises()
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    await flushPromises()
-    expect(window.localStorage.getItem(MOBILE_TOKEN_STORAGE)).toBe('demo-session-token')
-    expect(replaceSpy).toHaveBeenCalledWith('/cart')
+    expect(location.href).toBe('/api/auth/wechat-oauth/start?redirect=%2Fcart')
+    expect(demoLoginSpy).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(window.localStorage.getItem(MOBILE_TOKEN_STORAGE)).toBeNull()
+    expect(replaceSpy).not.toHaveBeenCalled()
   })
 
   it('enlarges the official account QR code fullscreen and closes it on click', async () => {
