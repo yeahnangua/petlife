@@ -6,8 +6,8 @@ const serverRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const projectRoot = resolve(serverRoot, '..')
 const projectEnvPath = resolve(projectRoot, '.env')
 
-dotenv.config()
-dotenv.config({ path: projectEnvPath, override: true })
+dotenv.config({ quiet: true })
+dotenv.config({ path: projectEnvPath, override: true, quiet: true })
 
 export function mergeEnvSources(startupEnv = {}, projectEnv = {}) {
   return {

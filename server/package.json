@@ -11,13 +11,16 @@
     "db:seed": "node src/db/seed.js"
   },
   "dependencies": {
-    "better-sqlite3": "^11.10.0",
-    "dotenv": "^16.4.5",
-    "express": "^4.21.2",
-    "multer": "^1.4.5-lts.2"
+    "better-sqlite3": "13.2.0",
+    "dotenv": "18.0.10",
+    "express": "5.3.0",
+    "multer": "2.5.0"
   },
   "devDependencies": {
-    "supertest": "^7.1.0",
-    "vitest": "^1.6.1"
+    "supertest": "7.3.2",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
   }
 }

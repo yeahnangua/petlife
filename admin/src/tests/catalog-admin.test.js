@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const catalogApi = vi.hoisted(() => ({
@@ -86,7 +86,7 @@ function makeService(overrides = {}) {
   }
 }
 
-describe.skip('admin catalog store', () => {
+describe('admin catalog store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     Object.values(catalogApi).forEach((mock) => mock.mockReset())
@@ -199,12 +199,10 @@ describe.skip('admin catalog store', () => {
     })
 
     const file = new File(['cover'], 'cover.jpg', { type: 'image/jpeg' })
-    await wrapper.get('input[type="file"]').trigger('change', {
-      target: {
-        files: [file],
-        value: 'cover.jpg'
-      }
-    })
+    const input = wrapper.get('input[type="file"]')
+    Object.defineProperty(input.element, 'files', { value: [file] })
+    await input.trigger('change')
+    await flushPromises()
 
     expect(uploadApi.uploadImage).toHaveBeenCalledWith(file)
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['/uploads/2026/04/demo.jpg'])
