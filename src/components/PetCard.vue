@@ -14,6 +14,11 @@ defineEmits(['select', 'edit'])
   <article
     class="pet-card"
     :class="{ 'pet-card--active': active }"
+    :role="editable ? undefined : 'button'"
+    :tabindex="editable ? undefined : 0"
+    :aria-pressed="editable ? undefined : active"
+    @keydown.enter.self.prevent="$emit('select', pet.id)"
+    @keydown.space.self.prevent="$emit('select', pet.id)"
     @click="$emit('select', pet.id)"
   >
     <div class="pet-card__avatar" :style="{ background: pet.avatar ? 'transparent' : (pet.color || '#D9714E') }">

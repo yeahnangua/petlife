@@ -352,4 +352,21 @@ describe('profile and booking flow', () => {
     expect(wrapper.text()).toContain('基础洗护 · 标准套餐')
     expect(wrapper.text()).toContain('待服务')
   })
+
+  it('keeps the newest store/date slots when requests finish in reverse order', async () => {
+    const store = useBookingStore()
+    store.prepareFromService({ id: 's-001', storeOptions: [{ id: 'a' }] })
+    const slow = Promise.withResolvers()
+    publicApi.getStoreSlots.mockReturnValueOnce(slow.promise).mockResolvedValueOnce({
+      list: [{ id: 'new', label: '14:00', isAvailable: true }]
+    })
+    const oldRequest = store.setDate('2027-01-02')
+    await store.setStore('b')
+    slow.resolve({ list: [{ id: 'old', label: '10:00', isAvailable: true }] })
+    await oldRequest
+    expect(store.slotId).toBe('new')
+    expect(store.storeId).toBe('b')
+    expect(store.loading).toBe(false)
+    expect(store.phone).toBe('')
+  })
 })

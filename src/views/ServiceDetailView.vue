@@ -53,7 +53,10 @@ function bookService() {
       storeId: catalogStore.selectedStoreId
     }
   )
-  router.push('/booking/confirm')
+  router.push({
+    path: '/booking/confirm',
+    query: { service: service.value.id, store: bookingStore.storeId, date: bookingStore.date }
+  })
 }
 </script>
 

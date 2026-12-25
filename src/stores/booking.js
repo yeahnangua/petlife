@@ -4,8 +4,6 @@ import { getStoreSlots } from '@/api/public'
 import { adaptStoreSlot } from '@/adapters/catalog'
 import { adaptBooking } from '@/adapters/order'
 
-const defaultPhone = '13527882788'
-
 function addDays(baseDate, days) {
   const nextDate = new Date(baseDate)
   nextDate.setDate(baseDate.getDate() + days)
@@ -56,7 +54,9 @@ export const useBookingStore = defineStore('booking', {
     slotId: null,
     storeId: null,
     note: '',
-    phone: defaultPhone,
+    phone: '',
+    petType: 'all',
+    slotsRequest: 0,
     selectedCouponId: '',
     loading: false,
     submitting: false,
@@ -66,7 +66,8 @@ export const useBookingStore = defineStore('booking', {
   }),
   getters: {
     isReady(state) {
-      return Boolean(state.serviceId && state.petId && state.date && state.slotId && state.storeId)
+      return Boolean(!state.loading && state.serviceId && state.petId && state.date && state.storeId &&
+        state.phone.trim() && state.timeSlots.some((slot) => slot.id === state.slotId && slot.available))
     },
     currentService(state) {
       if (!state.serviceId) {
@@ -89,6 +90,9 @@ export const useBookingStore = defineStore('booking', {
     prepareFromService(service, selection = {}) {
       const dateOptions = selection.dateOptions || service.dateOptions || buildDateOptions()
 
+      this.slotsRequest++
+      this.loading = false
+      this.petType = service.petType || 'all'
       this.serviceId = service.id
       this.serviceTitle = service.title
       this.serviceCover = service.cover
@@ -136,6 +140,8 @@ export const useBookingStore = defineStore('booking', {
       this.selectedCouponId = payload.selectedCouponId ?? this.selectedCouponId
     },
     async fetchSlots() {
+      const request = ++this.slotsRequest
+      this.loading = false
       if (!this.serviceId || !this.storeId || !this.date) {
         this.timeSlots = []
         this.slotId = null
@@ -150,6 +156,7 @@ export const useBookingStore = defineStore('booking', {
           date: this.date,
           serviceId: this.serviceId
         })
+        if (request !== this.slotsRequest) return []
         this.timeSlots = (data.list || []).map(adaptStoreSlot)
 
         if (!this.timeSlots.find((item) => item.id === this.slotId && item.available)) {
@@ -158,12 +165,13 @@ export const useBookingStore = defineStore('booking', {
 
         return this.timeSlots
       } catch (requestError) {
+        if (request !== this.slotsRequest) return []
         this.error = requestError instanceof Error ? requestError.message : '预约时段加载失败'
         this.timeSlots = []
         this.slotId = null
-        throw requestError
+        return []
       } finally {
-        this.loading = false
+        if (request === this.slotsRequest) this.loading = false
       }
     },
     async submitBooking() {
@@ -185,7 +193,13 @@ export const useBookingStore = defineStore('booking', {
         this.currentBookingDetail = data.booking
         return this.currentBooking
       } catch (requestError) {
-        this.error = requestError instanceof Error ? requestError.message : '提交预约失败'
+        if (requestError?.message === 'time slot is full') {
+          await this.fetchSlots()
+          this.slotId = null
+          this.error = '该时段刚刚约满，请重新选择时段'
+        } else {
+          this.error = requestError instanceof Error ? requestError.message : '提交预约失败'
+        }
         throw requestError
       } finally {
         this.submitting = false

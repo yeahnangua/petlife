@@ -16,15 +16,15 @@ const bookingStore = useBookingStore()
 const confirmOpen = ref(false)
 
 onMounted(() => {
-  bookingStore.fetchBookingDetail(route.params.id)
+  bookingStore.fetchBookingDetail(route.params.id).catch(() => {})
 })
 
-const booking = computed(() => bookingStore.currentBooking)
+const booking = computed(() => bookingStore.currentBooking?.id === route.params.id ? bookingStore.currentBooking : null)
 const bookingDetail = computed(() => bookingStore.currentBookingDetail)
 
 async function cancelCurrentBooking() {
   confirmOpen.value = false
-  await bookingStore.cancelBooking(route.params.id)
+  await bookingStore.cancelBooking(route.params.id).catch(() => {})
 }
 </script>
 
@@ -57,7 +57,8 @@ async function cancelCurrentBooking() {
                 <IconSvg name="paw" :size="13" :stroke="2" />
                 {{ booking.pet.name }}
               </p>
-              <PriceText :value="booking.totalAmount" size="md" />
+              <p v-if="booking.discountAmount">{{ booking.couponName }} · 已减 ¥{{ booking.discountAmount }}</p>
+              <PriceText :value="booking.payableAmount" size="md" />
             </div>
           </article>
         </section>
@@ -85,6 +86,7 @@ async function cancelCurrentBooking() {
           </div>
         </section>
 
+        <p v-if="bookingStore.error" role="alert">{{ bookingStore.error }}</p>
         <!-- 操作 -->
         <button
           v-if="booking.status === 'pendingService'"

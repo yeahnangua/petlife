@@ -1,12 +1,14 @@
 <script setup>
-import { computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PetCard from '@/components/PetCard.vue'
 import PriceText from '@/components/PriceText.vue'
 import StickyActionBar from '@/components/StickyActionBar.vue'
 import { formatCurrency } from '@/lib/pricing'
+import { useAuthStore } from '@/stores/auth'
+import { useCatalogStore } from '@/stores/catalog'
 import { useBookingStore } from '@/stores/booking'
 import { useCouponStore } from '@/stores/coupons'
 import { useProfileStore } from '@/stores/profile'
@@ -16,27 +18,41 @@ const bookingStore = useBookingStore()
 const couponStore = useCouponStore()
 const profileStore = useProfileStore()
 
+const route = useRoute()
+const catalog = useCatalogStore()
+const auth = useAuthStore()
+const preparing = ref(true)
+
 onMounted(async () => {
-  await profileStore.fetchPets()
-
-  if (bookingStore.serviceId && !bookingStore.timeSlots.length) {
-    await bookingStore.fetchSlots()
-  }
-
-  if (bookingStore.serviceId) {
-    try {
-      const coupons = await couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service' })
-      if (!bookingStore.selectedCouponId) {
-        bookingStore.selectedCouponId = coupons.find((coupon) => coupon.available)?.id ?? ''
-      }
-    } catch {
-      // 预约信息本身仍可提交，优惠券区域会显示 store 中的加载错误。
+  const { service, store, date } = route.query
+  if (typeof service === 'string' && service && bookingStore.serviceId !== service) {
+    await catalog.fetchServiceDetail(service)
+    if (catalog.currentService?.id !== service) {
+      preparing.value = false
+      return
     }
+    bookingStore.prepareFromService(catalog.currentService, {
+      storeId: catalog.serviceStores.some((s) => s.id === store) ? store : catalog.selectedStoreId,
+      date: catalog.serviceDates.some((d) => d.date === date) ? date : catalog.selectedSlotDate
+    })
   }
+  if (!bookingStore.phone) bookingStore.phone = auth.user?.phone || ''
+  if (bookingStore.serviceId) {
+    await Promise.all([
+      profileStore.fetchPets(), bookingStore.fetchSlots(),
+      couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service' })
+        .catch(() => { couponStore.items = [] })
+    ])
+    if (!selectedPet.value) bookingStore.setPet(null)
+    if (!selectedCoupon.value) bookingStore.selectedCouponId = couponStore.availableCoupons[0]?.id ?? ''
+  }
+  preparing.value = false
 })
 
 const currentService = computed(() => bookingStore.currentService)
-const availablePets = computed(() => profileStore.pets)
+const availablePets = computed(() => profileStore.pets.filter((pet) =>
+  bookingStore.petType === 'all' || bookingStore.petType === pet.type
+))
 const selectedPet = computed(
   () => availablePets.value.find((pet) => pet.id === bookingStore.petId) ?? null
 )
@@ -51,20 +67,27 @@ const discountAmount = computed(() => selectedCoupon.value?.amount ?? 0)
 const payableAmount = computed(() => Math.max(serviceSubtotal.value - discountAmount.value, 0))
 
 async function submitBooking() {
-  const booking = await bookingStore.submitBooking()
-  router.replace({
-    path: `/bookings/${booking.id}`,
-    query: { backTo: '/' }
-  })
+  if (!bookingStore.isReady || bookingStore.submitting || !selectedPet.value) return
+  try {
+    const booking = await bookingStore.submitBooking()
+    await router.replace({ path: `/bookings/${booking.id}`, query: { backTo: '/' } })
+  } catch {
+    // The booking store exposes a retryable message and refreshes a full slot.
+  }
 }
 </script>
 
 <template>
   <div class="booking page-pad page-with-submit-bar">
-    <template v-if="!availablePets.length">
+    <p v-if="preparing" role="status">正在确认门店和可预约时段…</p>
+    <EmptyState v-else-if="!currentService || (route.query.service && route.query.service !== currentService.id)"
+      title="请重新选择预约服务" action-label="查看到店服务" @action="router.replace('/service')" />
+    <EmptyState v-else-if="profileStore.error" title="暂时无法获取宠物档案" :description="profileStore.error"
+      action-label="重新加载" @action="profileStore.fetchPets()" />
+    <template v-else-if="!availablePets.length">
       <EmptyState
         icon="paw"
-        title="先创建宠物档案"
+        :title="profileStore.pets.length ? '暂无适合这项服务的宠物' : '先创建宠物档案'"
         description="服务预约需要关联具体宠物，补一份档案后就能继续。"
         action-label="去新增档案"
         @action="router.push('/pets')"
@@ -147,6 +170,9 @@ async function submitBooking() {
           </div>
 
           <p v-if="bookingStore.loading" class="booking__slot-state">正在查询时段余量…</p>
+          <button v-else-if="!bookingStore.timeSlots.length" type="button" @click="bookingStore.fetchSlots()">
+            暂无可用时段，点击重新查询
+          </button>
           <div v-else class="booking__slots">
             <button
               v-for="slot in bookingStore.timeSlots"
@@ -174,7 +200,12 @@ async function submitBooking() {
             <h2 class="booking__card-title">优惠券</h2>
             <span class="booking__coupon-count">{{ couponStore.availableCoupons.length }} 张可用</span>
           </header>
+          <p v-if="couponStore.error" role="alert">优惠券加载失败，当前按原价预约。</p>
           <div v-if="couponStore.availableCoupons.length" class="booking__coupons">
+            <label class="booking__coupon" :class="{ 'booking__coupon--active': !bookingStore.selectedCouponId }">
+              <input v-model="bookingStore.selectedCouponId" type="radio" value="" class="sr-only" />
+              <span>本次不使用优惠券</span>
+            </label>
             <label
               v-for="coupon in couponStore.availableCoupons"
               :key="coupon.id"
@@ -203,7 +234,7 @@ async function submitBooking() {
             </article>
           </div>
           <p
-            v-if="!couponStore.availableCoupons.length && !couponStore.checkoutUnavailableCoupons.length"
+            v-if="!couponStore.error && !couponStore.availableCoupons.length && !couponStore.checkoutUnavailableCoupons.length"
             class="booking__coupon-empty"
           >
             暂无可用优惠券
@@ -219,7 +250,7 @@ async function submitBooking() {
           <p v-if="bookingStore.error" class="booking__error">{{ bookingStore.error }}</p>
           <label class="booking__field">
             <span>联系电话</span>
-            <input v-model="bookingStore.phone" type="tel" placeholder="填写门店联系号码" />
+            <input v-model="bookingStore.phone" type="tel" autocomplete="tel" required placeholder="填写门店联系号码" />
           </label>
           <label class="booking__field">
             <span>预约备注</span>
@@ -242,7 +273,7 @@ async function submitBooking() {
         <button
           type="button"
           class="button-primary booking__submit-btn"
-          :disabled="!bookingStore.isReady || bookingStore.submitting"
+          :disabled="!bookingStore.isReady || !selectedPet || bookingStore.submitting"
           @click="submitBooking"
         >
           {{ bookingStore.submitting ? '提交中…' : '提交预约' }}
@@ -262,6 +293,11 @@ async function submitBooking() {
 </template>
 
 <style scoped>
+.booking__coupon:focus-within { outline: 2px solid var(--color-primary); }
+@media (min-width: 780px) {
+  .booking .booking__stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .booking__stack > :first-child, .booking__stack > :nth-child(4) { grid-column: 1 / -1; }
+}
 .booking {
   padding-top: var(--space-2);
   padding-bottom: var(--space-6);
