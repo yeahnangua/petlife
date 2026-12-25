@@ -7,6 +7,8 @@ import {
   createOrder,
   createOrderItem,
   findOrderById,
+  findSubmittedOrderId,
+  recordOrderRequest,
   listOrderItemsByOrderId,
   listOrdersByUserId,
   updateOrderStatus
@@ -108,6 +110,47 @@ function getAddressSnapshot(db, userId, addressId) {
   return address
 }
 
+function getCheckoutItems(db, userId, payload) {
+  // Absence is the legacy cart path. Invalid direct input must never fall back to it.
+  if (payload.direct_item !== undefined) {
+    const item = payload.direct_item
+    if (!item || payload.cart_items !== undefined || !Array.isArray(item.options) ||
+        !Number.isSafeInteger(item.quantity) || item.quantity < 1) {
+      throw new AppError(400, 40000, '请检查商品规格和购买数量')
+    }
+    return [{
+      productId: requireString(item.product_id, 'product_id'),
+      options: item.options,
+      quantity: item.quantity,
+      expectedPrice: item.unit_price
+    }]
+  }
+
+  const selected = getSelectedCartItems(db, userId)
+  if (payload.cart_items !== undefined) {
+    const snapshot = payload.cart_items
+    const byId = new Map(selected.map((item) => [item.id, item]))
+    if (!Array.isArray(snapshot) || snapshot.length !== selected.length || snapshot.some((line) => {
+      const item = byId.get(line?.id)
+      if (!item) return true
+      byId.delete(item.id)
+      return item.quantity !== line.quantity || getUnitPrice(item.product) !== line.unit_price
+    })) {
+      throw new AppError(409, 40900, '购物车或价格已变化，请刷新后重新确认')
+    }
+  }
+  if (!selected.length) throw new AppError(409, 40900, 'no selected valid cart items')
+  return selected
+}
+
+function getDirectSpecLabel(product, options) {
+  const groups = JSON.parse(product.specs_json)
+  if (options.length !== groups.length || groups.some((group, i) => !group.options.includes(options[i]))) {
+    throw new AppError(409, 40900, '商品规格已更新，请重新选择')
+  }
+  return options.join(' · ') || '默认规格'
+}
+
 function buildOrderItems(db, cartItems) {
   const reservedQuantityByProductId = new Map()
 
@@ -125,16 +168,19 @@ function buildOrderItems(db, cartItems) {
     }
 
     const unitPrice = getUnitPrice(product)
+    if (item.expectedPrice !== undefined && item.expectedPrice !== unitPrice) {
+      throw new AppError(409, 40900, '商品价格已更新，请刷新后重新确认')
+    }
 
     return {
-      cartItemId: item.id,
+      reservedQuantity,
       product,
       orderItem: {
         id: `oi_${String(index + 1).padStart(2, '0')}_${randomUUID().slice(0, 6)}`,
         product_id: product.id,
         product_title_snapshot: product.title,
         product_cover_snapshot: product.cover_url,
-        spec_label_snapshot: item.specLabel,
+        spec_label_snapshot: item.options ? getDirectSpecLabel(product, item.options) : item.specLabel,
         unit_price_snapshot: unitPrice,
         quantity: item.quantity,
         line_total: unitPrice * item.quantity
@@ -157,14 +203,17 @@ function updateInventory(db, product, delta, timestamp) {
 export function createUserOrder(db, userId, payload) {
   const addressId = requireString(payload.address_id, 'address_id')
   const remark = payload.remark == null ? '' : String(payload.remark).trim()
-  const address = getAddressSnapshot(db, userId, addressId)
-  const selectedCartItems = getSelectedCartItems(db, userId)
-
-  if (selectedCartItems.length === 0) {
-    throw new AppError(409, 40900, 'no selected valid cart items')
-  }
+  const requestId = payload.request_id === undefined ? '' : requireString(payload.request_id, 'request_id')
+  if (requestId.length > 100) throw new AppError(400, 40000, 'invalid request_id')
 
   const transaction = db.transaction(() => {
+    // Deduplicate before touching stock, the basket or a previously redeemed coupon.
+    if (requestId) {
+      const previous = findSubmittedOrderId(db, userId, requestId)
+      if (previous) return previous
+    }
+    const address = getAddressSnapshot(db, userId, addressId)
+    const selectedCartItems = getCheckoutItems(db, userId, payload)
     const timestamp = now()
     const pendingOrderItems = buildOrderItems(db, selectedCartItems)
     const subtotalAmount = pendingOrderItems.reduce((sum, item) => sum + item.orderItem.line_total, 0)
@@ -204,19 +253,19 @@ export function createUserOrder(db, userId, payload) {
         ...item.orderItem,
         order_id: order.id
       })
-      updateInventory(db, item.product, -item.orderItem.quantity, timestamp)
+      // Each line was priced against the same pre-order stock snapshot.
+      updateInventory(db, item.product, -item.reservedQuantity, timestamp)
     }
 
-    deleteCartItemsByIds(
-      db,
-      userId,
-      pendingOrderItems.map((item) => item.cartItemId)
-    )
+    if (!payload.direct_item) {
+      deleteCartItemsByIds(db, userId, selectedCartItems.map((item) => item.id))
+    }
+    if (requestId) recordOrderRequest(db, userId, requestId, order.id)
 
     return order.id
   })
 
-  return getUserOrderDetail(db, userId, transaction())
+  return getUserOrderDetail(db, userId, transaction.immediate())
 }
 
 export function getUserOrders(db, userId) {

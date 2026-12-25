@@ -26,7 +26,7 @@ export function getOrderPriceBreakdown(items = [], coupon = null) {
     (sum, item) => sum + item.quantity * (item.product.memberPrice ?? item.product.price),
     0
   )
-  const discount = coupon?.amount ?? 0
+  const discount = Math.min(subtotal, coupon?.amount ?? 0)
   const shipping = subtotal > 0 ? PRODUCT_ORDER_SHIPPING_FEE : 0
 
   return {

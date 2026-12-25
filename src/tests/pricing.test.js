@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { cartItems } from '@/mocks'
-import { getCartSummary } from '@/lib/pricing'
+import { getCartSummary, getOrderPriceBreakdown } from '@/lib/pricing'
 import { useCartStore } from '@/stores/cart'
 
 describe('pricing helpers', () => {
@@ -26,5 +26,10 @@ describe('pricing helpers', () => {
 
     expect(store.summary.selectedCount).toBe(4)
     expect(store.summary.total).toBe(470)
+  })
+
+  it('never discounts shipping when a coupon is worth more than the goods', () => {
+    expect(getOrderPriceBreakdown([{ quantity: 1, product: { price: 20 } }], { amount: 35 }))
+      .toEqual({ subtotal: 20, shipping: 12, discount: 20, payable: 12 })
   })
 })

@@ -13,6 +13,7 @@ const expectedTables = [
   'categories',
   'coupon_campaigns',
   'order_items',
+  'order_requests',
   'orders',
   'pets',
   'product_images',

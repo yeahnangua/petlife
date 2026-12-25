@@ -8,8 +8,8 @@ export function getProducts(params = {}) {
   return request(withQuery('/api/public/products', params))
 }
 
-export function getProductDetail(id) {
-  return request(`/api/public/products/${id}`)
+export function getProductDetail(id, options = {}) {
+  return request(`/api/public/products/${encodeURIComponent(id)}`, options)
 }
 
 export function getServices(params = {}) {

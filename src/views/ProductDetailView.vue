@@ -1,6 +1,8 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import Stepper from '@/components/Stepper.vue'
+import { directCheckout } from '@/lib/checkout'
 import ProductCard from '@/components/ProductCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
@@ -33,6 +35,7 @@ const galleryImages = computed(() => {
 
 const selectedSpecs = reactive({})
 const sheetOpen = ref(false)
+const quantity = ref(1)
 const pendingAction = ref('')
 const activeSlide = ref(0)
 const sliderEl = ref(null)
@@ -56,6 +59,7 @@ watch(
     })
     sheetOpen.value = false
     pendingAction.value = ''
+    quantity.value = 1
     activeSlide.value = 0
   },
   { immediate: true }
@@ -78,7 +82,7 @@ const selectedSpecLabel = computed(() => {
   return product.value.specs.map((group) => selectedSpecs[group.group]).filter(Boolean).join(' · ')
 })
 
-const soldOut = computed(() => product.value?.stockStatus === 'soldOut')
+const soldOut = computed(() => product.value?.stockStatus === 'soldOut' || product.value?.stock === 0)
 
 useGsapMotion(
   motionRoot,
@@ -121,7 +125,7 @@ async function addToCart() {
   }
 
   try {
-    await cartStore.addProduct(product.value, selectedSpecLabel.value)
+    await cartStore.addProduct(product.value, selectedSpecLabel.value, quantity.value)
     success('已加入购物车')
     return true
   } catch {
@@ -130,12 +134,9 @@ async function addToCart() {
   }
 }
 
-async function buyNow() {
-  const added = await addToCart()
-
-  if (added) {
-    router.push('/order/confirm')
-  }
+function buyNow() {
+  if (!product.value || !isSelectionComplete.value || soldOut.value) return
+  return router.push(directCheckout(product.value, selectedSpecs, quantity.value))
 }
 
 function handleAction(action) {
@@ -226,7 +227,7 @@ async function confirmSheet() {
       <button type="button" class="detail__spec-entry surface-card anim-fade-up" @click="openSheet('')">
         <span class="detail__spec-entry-label">规格</span>
         <span class="detail__spec-entry-value" :class="{ 'detail__spec-entry-value--unset': !selectedSpecLabel }">
-          {{ selectedSpecLabel || '请选择规格' }}
+          {{ selectedSpecLabel || '请选择规格' }}{{ quantity > 1 ? ' × ' + quantity : '' }}
         </span>
         <IconSvg name="arrow-right" :size="15" :stroke="2" class="detail__spec-entry-arrow" />
       </button>
@@ -271,10 +272,10 @@ async function confirmSheet() {
         <IconSvg name="cart" :size="20" :stroke="1.8" />
         <i v-if="cartCount > 0" class="detail__cart-badge">{{ cartCount > 99 ? '99+' : cartCount }}</i>
       </button>
-      <button type="button" class="button-secondary detail__add-btn" :disabled="soldOut" @click="handleAction('add')">
+      <button type="button" class="button-secondary detail__add-btn" :disabled="soldOut || cartStore.submitting" @click="handleAction('add')">
         加入购物车
       </button>
-      <button type="button" class="button-primary detail__buy-btn" :disabled="soldOut" @click="handleAction('buy')">
+      <button type="button" class="button-primary detail__buy-btn" :disabled="soldOut || cartStore.submitting" @click="handleAction('buy')">
         {{ soldOut ? '已售罄' : '立即购买' }}
       </button>
     </div>
@@ -312,6 +313,11 @@ async function confirmSheet() {
         </div>
       </div>
 
+      <div class="sheet-quantity">
+        <h4 class="sheet-spec__name">购买数量</h4>
+        <Stepper v-model="quantity" :max="product.stock ?? 99" />
+      </div>
+
       <button
         type="button"
         class="button-primary sheet-confirm"
@@ -335,6 +341,8 @@ async function confirmSheet() {
 </template>
 
 <style scoped>
+.sheet-quantity { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-4); }
+.sheet-quantity .sheet-spec__name { margin: 0; }
 .detail {
   padding-bottom: calc(var(--shell-bottom-offset) + var(--action-bar-height) + var(--space-8));
 }

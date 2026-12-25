@@ -240,4 +240,63 @@ describe('user order apis', () => {
     expect(detailResponse.status).toBe(200)
     expect(detailResponse.body.data.order.status).toBe('cancelled')
   })
+
+  it('buys only the requested item and replays a retry without consuming stock or coupons twice', async () => {
+    const { app, db, authHeader } = createSeededApp(cleanups)
+    const cart = () => db.prepare('SELECT * FROM cart_items ORDER BY id').all()
+    const before = cart()
+    const body = {
+      address_id: 'addr_001', coupon_id: 'uc_demo_001', request_id: 'one-checkout',
+      direct_item: { product_id: 'p-002', options: ['120g'], quantity: 4, unit_price: 52 }
+    }
+    const submit = () => request(app).post('/api/user/orders').set(authHeader).send(body).expect(201)
+    const order = (await submit()).body.data.order
+    expect(order).toMatchObject({ subtotal_amount: 208, payable_amount: 185, discount_amount: 35 })
+    expect(order.items).toEqual([expect.objectContaining({
+      product_id: 'p-002', spec_label_snapshot: '120g', quantity: 4
+    })])
+    expect((await submit()).body.data.order.id).toBe(order.id)
+    expect(cart()).toEqual(before)
+    expect(db.prepare("SELECT stock FROM products WHERE id = 'p-002'").get().stock).toBe(116)
+    await request(app).post(`/api/user/orders/${order.id}/cancel`).set(authHeader).expect(200)
+    expect(db.prepare("SELECT stock FROM products WHERE id = 'p-002'").get().stock).toBe(120)
+  })
+
+  it('rejects stale or malformed direct selections without switching to the cart', async () => {
+    const { app, db, authHeader } = createSeededApp(cleanups)
+    const item = { product_id: 'p-001', quantity: 1, options: ['3kg', '鸡肉'] }
+    for (const [direct_item, status] of [
+      [null, 400], [{ ...item, quantity: 1.5 }, 400], [{ ...item, quantity: 0 }, 400],
+      [{ ...item, quantity: 49 }, 409], [{ ...item, options: ['3kg'] }, 409],
+      [{ ...item, options: ['3kg', '已下架'] }, 409], [{ ...item, unit_price: 1 }, 409]
+    ]) {
+      await request(app).post('/api/user/orders').set(authHeader)
+        .send({ address_id: 'addr_001', direct_item }).expect(status)
+    }
+    await request(app).post('/api/user/orders').set(authHeader)
+      .send({ address_id: 'addr_001', cart_items: [{ id: 'ci_001', quantity: 2, unit_price: 248 }] }).expect(409)
+    expect(db.prepare('SELECT COUNT(*) AS count FROM orders').get().count).toBe(1)
+    expect(db.prepare("SELECT stock FROM products WHERE id = 'p-001'").get().stock).toBe(48)
+  })
+
+  it('deducts all variants from shared stock and restores the exact total on cancellation', async () => {
+    const { app, db, authHeader } = createSeededApp(cleanups)
+    const second = await addProductToCart(app, authHeader, {
+      product_id: 'p-001', spec_key: '6kg|牛肉', spec_label: '6kg · 牛肉', quantity: 2
+    })
+    const body = {
+      address_id: 'addr_001', request_id: 'two-variants',
+      cart_items: [
+        { id: 'ci_001', quantity: 1, unit_price: 248 },
+        { id: second.id, quantity: 2, unit_price: 248 }
+      ]
+    }
+    const submit = () => request(app).post('/api/user/orders').set(authHeader).send(body).expect(201)
+    const order = (await submit()).body.data.order
+    expect((await submit()).body.data.order.id).toBe(order.id)
+    const stock = () => db.prepare("SELECT stock FROM products WHERE id = 'p-001'").get().stock
+    expect(stock()).toBe(45)
+    await request(app).post(`/api/user/orders/${order.id}/cancel`).set(authHeader).expect(200)
+    expect(stock()).toBe(48)
+  })
 })

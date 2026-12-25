@@ -19,6 +19,9 @@ const userApi = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api/user', () => userApi)
+vi.mock('@/api/public', () => ({ getProductDetail: vi.fn() }))
+
+import { getProductDetail } from '@/api/public'
 
 import { useCartStore } from '@/stores/cart'
 import CartView from '@/views/CartView.vue'
@@ -258,6 +261,8 @@ describe('cart and order flow', () => {
     await flushPromises()
 
     expect(userApi.createOrder).toHaveBeenCalledWith({
+      request_id: expect.stringMatching(/^[a-f0-9]{32}$/),
+      cart_items: [{ id: 'ci_001', quantity: 1, unit_price: 248 }],
       address_id: 'addr_001',
       remark: ''
     })
@@ -337,9 +342,49 @@ describe('cart and order flow', () => {
 
     expect(userApi.getCoupons).toHaveBeenCalledWith({ subtotal: 248, target: 'product' })
     expect(userApi.createOrder).toHaveBeenCalledWith({
+      request_id: expect.stringMatching(/^[a-f0-9]{32}$/),
+      cart_items: [{ id: 'ci_001', quantity: 1, unit_price: 248 }],
       address_id: 'addr_001',
       coupon_id: 'uc_demo_001',
       remark: ''
     })
+  })
+
+  it('submits a single item from the URL without changing the cart, even on a double click', async () => {
+    const product = makeCartResponse().list[0].product
+    getProductDetail.mockResolvedValue({ item: { ...product, stock: 3 } })
+    userApi.getAddresses.mockResolvedValue(makeAddressResponse())
+    userApi.createOrder.mockResolvedValue({ order: { id: 'order_003' } })
+    const router = createTestRouter([
+      { path: '/order/confirm', component: OrderConfirmView },
+      { path: '/orders/:id', component: { template: '<div />' } }
+    ])
+    const checkout = 'f'.repeat(32)
+    await router.push('/order/confirm?buy=p-001&quantity=2&option=3kg&checkout=' + checkout)
+    const wrapper = mount(OrderConfirmView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('单独购买')
+    expect(userApi.getCoupons).toHaveBeenCalledWith({ subtotal: 496, target: 'product' })
+    const button = wrapper.get('.oconfirm__submit')
+    await Promise.all([button.trigger('click'), button.trigger('click')])
+    await flushPromises()
+    expect(userApi.createOrder).toHaveBeenCalledOnce()
+    expect(userApi.createOrder).toHaveBeenCalledWith({
+      address_id: 'addr_001', request_id: checkout, remark: '',
+      direct_item: { product_id: 'p-001', options: ['3kg'], quantity: 2, unit_price: 248 }
+    })
+    expect(userApi.getCart).not.toHaveBeenCalled()
+    expect(userApi.addCartItem).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/orders/order_003')
+  })
+
+  it('blocks invalid direct links instead of displaying any previously selected cart items', async () => {
+    const router = createTestRouter([{ path: '/order/confirm', component: OrderConfirmView }])
+    await router.push('/order/confirm?buy=&quantity=1')
+    const wrapper = mount(OrderConfirmView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('购买信息不完整')
+    expect(wrapper.find('.oconfirm__submit').exists()).toBe(false)
+    expect(userApi.getCart).not.toHaveBeenCalled()
   })
 })

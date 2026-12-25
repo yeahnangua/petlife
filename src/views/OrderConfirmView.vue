@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
@@ -9,10 +9,17 @@ import StickyActionBar from '@/components/StickyActionBar.vue'
 import { getAddresses, createOrder } from '@/api/user'
 import { adaptAddress } from '@/adapters/profile'
 import { formatCurrency, getOrderPriceBreakdown } from '@/lib/pricing'
+import { checkoutError, checkoutPayload, loadDirectItem, newCheckoutId } from '@/lib/checkout'
 import { useCartStore } from '@/stores/cart'
 import { useCouponStore } from '@/stores/coupons'
 
 const router = useRouter()
+const { query } = useRoute()
+const direct = ['buy', 'option', 'quantity', 'checkout'].some((key) => key in query)
+const requestId = typeof query.checkout === 'string' && /^[a-f0-9]{32}$/.test(query.checkout)
+  ? query.checkout : newCheckoutId()
+const loadError = ref('')
+const selectedItems = ref([])
 const cartStore = useCartStore()
 const couponStore = useCouponStore()
 
@@ -24,7 +31,6 @@ const selectedCouponId = ref('')
 const submitError = ref('')
 const submitting = ref(false)
 
-const selectedItems = computed(() => cartStore.selectedItems)
 const selectedAddress = computed(
   () => addresses.value.find((item) => item.id === selectedAddressId.value) ?? null
 )
@@ -55,23 +61,34 @@ async function loadPage() {
   submitError.value = ''
 
   try {
-    await cartStore.fetchCart()
+    loadError.value = ''
+    if (direct) {
+      selectedItems.value = [await loadDirectItem(query)]
+    } else {
+      await cartStore.fetchCart()
+      if (cartStore.error) throw new Error(cartStore.error)
+      selectedItems.value = [...cartStore.selectedItems]
+    }
+    if (!selectedItems.value.length) return
     const subtotal = getOrderPriceBreakdown(selectedItems.value).subtotal
     const [addressData] = await Promise.all([
       getAddresses(),
-      couponStore.fetchCoupons({ subtotal, target: 'product' })
+      couponStore.fetchCoupons({ subtotal, target: 'product' }).catch(() => { couponStore.items = [] })
     ])
 
     addresses.value = (addressData.list || []).map(adaptAddress)
-    selectedCouponId.value = couponStore.availableCoupons[0]?.id ?? ''
+    const best = couponStore.availableCoupons.reduce((max, coupon) =>
+      !max || coupon.amount > max.amount ? coupon : max, null)
+    selectedCouponId.value = best?.id ?? ''
   } catch (requestError) {
-    submitError.value = requestError instanceof Error ? requestError.message : '订单确认页加载失败'
+    loadError.value = checkoutError(requestError)
   } finally {
     loading.value = false
   }
 }
 
 async function submitOrder() {
+  if (submitting.value || !selectedItems.value.length || loadError.value) return
   if (!selectedAddressId.value) {
     submitError.value = '下单前需要先添加收货地址'
     return
@@ -82,17 +99,19 @@ async function submitOrder() {
 
   try {
     const data = await createOrder({
+      request_id: requestId,
+      ...checkoutPayload(selectedItems.value, direct),
       address_id: selectedAddressId.value,
       ...(selectedCoupon.value ? { coupon_id: selectedCoupon.value.id } : {}),
       remark: note.value.trim()
     })
-    await cartStore.fetchCart()
-    router.replace({
+    if (!direct) await cartStore.fetchCart()
+    await router.replace({
       path: `/orders/${data.order.id}`,
       query: { backTo: '/' }
     })
   } catch (requestError) {
-    submitError.value = requestError instanceof Error ? requestError.message : '提交订单失败'
+    submitError.value = checkoutError(requestError)
   } finally {
     submitting.value = false
   }
@@ -110,6 +129,8 @@ onMounted(() => {
       <SkeletonBlock variant="text" :lines="3" />
     </div>
 
+    <EmptyState v-else-if="loadError" title="暂时无法确认订单" :description="loadError"
+      action-label="重新加载" @action="loadPage" />
     <template v-else-if="selectedItems.length">
       <div class="oconfirm__stack">
         <!-- 收货地址 -->
@@ -147,12 +168,15 @@ onMounted(() => {
             还没有收货地址，点击新增
           </button>
 
-          <p v-if="submitError" class="oconfirm__error">{{ submitError }}</p>
+
         </section>
 
         <!-- 商品清单 -->
         <section class="oconfirm__card surface-card">
-          <h2 class="oconfirm__card-title">商品清单</h2>
+          <header class="oconfirm__card-head">
+            <h2 class="oconfirm__card-title">商品清单</h2>
+            <span v-if="direct" class="oconfirm__direct">单独购买 · 不影响购物车</span>
+          </header>
           <article v-for="item in selectedItems" :key="item.id" class="oconfirm__item">
             <img :src="item.product.cover" :alt="item.product.title" loading="lazy" />
             <div class="oconfirm__item-info">
@@ -174,7 +198,7 @@ onMounted(() => {
               <IconSvg name="truck" :size="15" :stroke="1.8" />
               配送方式
             </span>
-            <strong class="oconfirm__row-value">宠物安心配送 · 次日达</strong>
+            <strong class="oconfirm__row-value">标准配送</strong>
           </div>
           <label class="oconfirm__note">
             <span>订单备注</span>
@@ -189,7 +213,15 @@ onMounted(() => {
             <span class="oconfirm__coupon-count">{{ couponStore.availableCoupons.length }} 张可用</span>
           </header>
 
+          <p v-if="couponStore.error" class="oconfirm__coupon-empty">
+            优惠券加载失败，当前按原价结算。
+            <button type="button" @click="loadPage">重新加载</button>
+          </p>
           <div v-if="couponStore.availableCoupons.length" class="oconfirm__coupons">
+            <label class="oconfirm__coupon" :class="{ 'oconfirm__coupon--active': !selectedCouponId }">
+              <input v-model="selectedCouponId" type="radio" value="" class="sr-only" />
+              <span class="oconfirm__coupon-main"><strong>本次不使用优惠券</strong></span>
+            </label>
             <label
               v-for="coupon in couponStore.availableCoupons"
               :key="coupon.id"
@@ -218,7 +250,7 @@ onMounted(() => {
             </article>
           </div>
           <p
-            v-if="!couponStore.availableCoupons.length && !couponStore.checkoutUnavailableCoupons.length"
+            v-if="!couponStore.error && !couponStore.availableCoupons.length && !couponStore.checkoutUnavailableCoupons.length"
             class="oconfirm__coupon-empty"
           >
             暂无可用优惠券
@@ -242,6 +274,10 @@ onMounted(() => {
         </section>
       </div>
 
+      <p v-if="submitError" class="oconfirm__error" role="alert">
+        {{ submitError }}
+        <button type="button" @click="loadPage">刷新订单信息</button>
+      </p>
       <StickyActionBar>
         <div class="oconfirm__bar-info">
           <span class="oconfirm__bar-meta">
@@ -272,6 +308,13 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.oconfirm__direct { font-size: var(--text-xs); color: var(--color-primary); }
+.oconfirm__error button, .oconfirm__coupon-empty button { color: var(--color-primary-deep); text-decoration: underline; }
+.oconfirm__coupon:focus-within, .oconfirm__address:focus-within { outline: 2px solid var(--color-primary); }
+@media (min-width: 780px) {
+  .oconfirm .oconfirm__stack { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .oconfirm__card:last-child { grid-column: 1 / -1; }
+}
 .oconfirm {
   padding-top: var(--space-2);
   padding-bottom: var(--space-6);

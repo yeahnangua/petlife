@@ -171,3 +171,13 @@ export function countOrderItemsByProductId(db, productId) {
     .prepare('SELECT COUNT(*) AS count FROM order_items WHERE product_id = ?')
     .get(productId).count
 }
+
+export function findSubmittedOrderId(db, userId, requestId) {
+  return db.prepare('SELECT order_id FROM order_requests WHERE user_id = ? AND request_id = ?')
+    .get(userId, requestId)?.order_id
+}
+
+export function recordOrderRequest(db, userId, requestId, orderId) {
+  db.prepare('INSERT INTO order_requests (user_id, request_id, order_id) VALUES (?, ?, ?)')
+    .run(userId, requestId, orderId)
+}
