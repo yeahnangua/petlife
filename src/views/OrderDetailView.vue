@@ -1,12 +1,13 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
-import { getOrderDetail } from '@/api/user'
+import { cancelOrder, getOrderDetail } from '@/api/user'
 import { adaptOrder } from '@/adapters/order'
 import { formatCurrency } from '@/lib/pricing'
 
@@ -16,6 +17,24 @@ const router = useRouter()
 const loading = ref(false)
 const error = ref('')
 const order = ref(null)
+const confirmOpen = ref(false)
+const cancelling = ref(false)
+
+async function cancelCurrentOrder() {
+  if (cancelling.value || order.value?.status !== 'pendingShipment') return
+  confirmOpen.value = false
+  cancelling.value = true
+  error.value = ''
+  try {
+    const data = await cancelOrder(order.value.id)
+    order.value = adaptOrder(data.order)
+  } catch (err) {
+    if (err.status === 409) await loadOrder()
+    error.value = err.status === 409 ? '订单状态已更新，当前无法取消' : '未能取消订单，请稍后重试'
+  } finally {
+    cancelling.value = false
+  }
+}
 
 const itemCountLabel = computed(() => order.value?.itemCount || order.value?.items.length || 0)
 
@@ -86,13 +105,24 @@ onMounted(() => {
           <div class="odetail__amounts">
             <div><span>商品金额</span><strong>{{ formatCurrency(order.subtotalAmount) }}</strong></div>
             <div><span>运费</span><strong>{{ formatCurrency(order.shippingAmount) }}</strong></div>
+            <div v-if="order.discountAmount">
+              <span>{{ order.couponName || '优惠抵扣' }}</span>
+              <strong>−{{ formatCurrency(order.discountAmount) }}</strong>
+            </div>
             <div class="odetail__total">
               <span>订单总额</span>
               <PriceText :value="order.payableAmount" size="md" />
             </div>
           </div>
         </section>
+        <p v-if="error" role="alert">{{ error }}</p>
+        <button v-if="order.status === 'pendingShipment'" type="button" class="button-secondary"
+          :disabled="cancelling" @click="confirmOpen = true">{{ cancelling ? '取消中…' : '取消订单' }}</button>
+        <button type="button" class="button-primary" @click="router.replace('/orders')">查看全部订单</button>
       </div>
+      <ConfirmDialog v-if="confirmOpen" open danger title="确定取消这笔订单？"
+        :desc="order.couponId ? '取消后无法恢复，已使用的优惠券不会退回。' : '取消后无法恢复，需要重新下单。'"
+        confirm-label="取消订单" @confirm="cancelCurrentOrder" @cancel="confirmOpen = false" />
     </template>
 
     <EmptyState

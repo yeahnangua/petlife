@@ -1,6 +1,7 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
@@ -19,10 +20,27 @@ onMounted(() => {
 const validItems = computed(() => cartStore.items.filter((item) => item.valid))
 const invalidItems = computed(() => cartStore.invalidItems)
 
+const removeTarget = ref(null)
+
+async function changeCart(action) {
+  if (cartStore.submitting) return
+  try {
+    await action()
+  } catch {
+    // The store exposes the error next to the affected list.
+  }
+}
+
+function removeProduct() {
+  const id = removeTarget.value.id
+  removeTarget.value = null
+  changeCart(() => cartStore.removeItem(id))
+}
+
 function setQuantity(item, value) {
   const delta = value - item.quantity
   if (delta !== 0) {
-    cartStore.updateQuantity(item.id, delta)
+    changeCart(() => cartStore.updateQuantity(item.id, delta))
   }
 }
 </script>
@@ -34,7 +52,7 @@ function setQuantity(item, value) {
       <h1 class="cart__title font-display">购物车</h1>
     </header>
 
-    <div v-if="cartStore.loading" class="cart__stack">
+    <div v-if="cartStore.loading && !cartStore.hydrated" class="cart__stack">
       <SkeletonBlock variant="card" />
       <SkeletonBlock variant="card" />
     </div>
@@ -48,25 +66,34 @@ function setQuantity(item, value) {
     />
 
     <template v-else-if="cartStore.items.length">
-      <section class="cart__stack">
+      <p v-if="cartStore.error" role="alert">{{ cartStore.error }}
+        <button type="button" @click="cartStore.fetchCart()">刷新购物车</button>
+      </p>
+      <section class="cart__stack" :inert="cartStore.submitting" :aria-busy="cartStore.submitting">
         <article v-for="item in validItems" :key="item.id" class="cart__item surface-card">
           <button
             type="button"
             class="cart__check"
             :class="{ 'cart__check--on': item.selected }"
             :aria-label="item.selected ? '取消选择' : '选择商品'"
-            @click="cartStore.toggleSelection(item.id)"
+            :aria-pressed="item.selected"
+            @click="changeCart(() => cartStore.toggleSelection(item.id))"
           >
             <IconSvg v-if="item.selected" name="check" :size="12" :stroke="3" />
           </button>
           <img class="cart__thumb" :src="item.product.cover" :alt="item.product.title" loading="lazy" />
           <div class="cart__info">
-            <h3 class="cart__name">{{ item.product.title }}</h3>
+            <div class="cart__line">
+              <router-link class="cart__name" :to="'/product/' + item.product.id">{{ item.product.title }}</router-link>
+              <button type="button" class="cart__remove" :aria-label="'移除' + item.product.title" @click="removeTarget = item">
+                <IconSvg name="trash" :size="17" />
+              </button>
+            </div>
             <p class="cart__spec">{{ item.specLabel }}</p>
             <div class="cart__row">
               <PriceText :value="item.product.memberPrice ?? item.product.price" size="sm" />
               <Stepper
-                :model-value="item.quantity"
+                :model-value="item.quantity" :max="item.product.stock ?? 99"
                 @update:model-value="(value) => setQuantity(item, value)"
               />
             </div>
@@ -77,7 +104,7 @@ function setQuantity(item, value) {
       <section v-if="invalidItems.length" class="cart__invalid">
         <div class="cart__invalid-head">
           <h2 class="cart__invalid-title">失效商品</h2>
-          <button type="button" class="cart__clear" @click="cartStore.clearInvalidItems()">
+          <button type="button" class="cart__clear" @click="changeCart(() => cartStore.clearInvalidItems())">
             <IconSvg name="trash" :size="13" :stroke="2" />
             清空
           </button>
@@ -86,12 +113,20 @@ function setQuantity(item, value) {
           <span class="cart__invalid-flag">失效</span>
           <img class="cart__thumb" :src="item.product.cover" :alt="item.product.title" loading="lazy" />
           <div class="cart__info">
-            <h3 class="cart__name">{{ item.product.title }}</h3>
+            <div class="cart__line">
+              <router-link class="cart__name" :to="'/product/' + item.product.id">{{ item.product.title }}</router-link>
+              <button type="button" class="cart__remove" :aria-label="'移除' + item.product.title" @click="removeTarget = item">
+                <IconSvg name="trash" :size="17" />
+              </button>
+            </div>
             <p class="cart__spec cart__spec--reason">{{ item.invalidReason }}</p>
           </div>
         </article>
       </section>
 
+      <ConfirmDialog v-if="removeTarget" open danger title="移出购物车？"
+        :desc="removeTarget.product.title + ' · ' + removeTarget.specLabel"
+        confirm-label="确认移除" @confirm="removeProduct" @cancel="removeTarget = null" />
       <StickyActionBar>
         <div class="cart__summary">
           <span class="cart__summary-count">已选 {{ cartStore.summary.selectedCount }} 件</span>
@@ -100,7 +135,7 @@ function setQuantity(item, value) {
         <button
           type="button"
           class="button-primary cart__checkout"
-          :disabled="!cartStore.selectedItems.length"
+          :disabled="cartStore.loading || cartStore.submitting || !cartStore.selectedItems.length"
           @click="router.push('/order/confirm')"
         >
           去结算
@@ -120,6 +155,15 @@ function setQuantity(item, value) {
 </template>
 
 <style scoped>
+.cart__line { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.cart__remove { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; color: var(--color-text-soft); }
+.cart__remove:hover, [role=alert] { color: var(--color-danger); }
+.cart__stack[aria-busy=true] { opacity: .7; }
+@media (max-width: 390px) {
+  .cart .cart__item { grid-template-columns: 22px 62px minmax(0, 1fr); gap: 8px; }
+  .cart .cart__thumb { width: 62px; height: 62px; }
+  .cart .cart__row { flex-wrap: wrap; gap: 5px; }
+}
 .cart {
   display: grid;
   gap: var(--space-4);
