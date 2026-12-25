@@ -49,12 +49,13 @@ const pendingCount = computed(
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   width: 100%;
-  max-width: var(--mobile-max);
+  max-width: 816px;
   height: calc(var(--tabbar-height) + var(--safe-bottom));
   padding: var(--space-2) var(--space-3) calc(var(--space-2) + var(--safe-bottom));
-  background: var(--color-primary-deep);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  box-shadow: 0 -8px 28px rgba(40, 64, 47, 0.18);
+  background: #fff;
+  border-top: 1px solid var(--color-border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: 0 -4px 24px rgba(40, 64, 47, 0.07);
 }
 
 .tab-bar__item {
@@ -65,12 +66,12 @@ const pendingCount = computed(
   justify-content: center;
   gap: 3px;
   border-radius: var(--radius-md);
-  color: rgba(247, 244, 236, 0.62);
+  color: var(--color-text-mute);
   transition: color var(--dur-base) var(--ease-out);
 }
 
 .tab-bar__item--active {
-  color: var(--color-text-invert);
+  color: var(--color-primary-deep);
 }
 
 .tab-bar__icon {
@@ -85,7 +86,7 @@ const pendingCount = computed(
 }
 
 .tab-bar__item--active .tab-bar__icon {
-  background: rgba(247, 244, 236, 0.16);
+  background: #ffe398;
   transform: translateY(-1px);
 }
 
@@ -105,7 +106,7 @@ const pendingCount = computed(
 }
 
 .tab-bar__label {
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-medium);
   letter-spacing: var(--tracking-wide);
 }

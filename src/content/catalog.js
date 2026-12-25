@@ -11,10 +11,10 @@ export const quickEntries = [
   { id: 'snack', label: '零食', icon: 'bone', tone: 'amber' },
   { id: 'toy', label: '玩具', icon: 'ball', tone: 'coral' },
   { id: 'clean', label: '清洁', icon: 'drop', tone: 'sky' },
-  { id: 'bath', label: '洗护', icon: 'bath', tone: 'sage' },
-  { id: 'beauty', label: '美容', icon: 'scissor', tone: 'clay' },
-  { id: 'boarding', label: '寄养', icon: 'home', tone: 'amber' },
-  { id: 'newbie', label: '新人礼', icon: 'gift', tone: 'coral' }
+  { id: 'bath', label: '洗护', icon: 'bath', tone: 'sage', path: '/service' },
+  { id: 'travel', label: '出行', icon: 'location', tone: 'clay' },
+  { id: 'photo', label: '拍照找货', icon: 'camera', tone: 'amber', to: '/search' },
+  { id: 'coupons', label: '优惠券', icon: 'coupon', tone: 'coral', to: '/coupons' }
 ]
 
 export const serviceCategories = [

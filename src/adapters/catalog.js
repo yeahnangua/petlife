@@ -1,3 +1,4 @@
+import { catalogImage } from '@/lib/catalogImage'
 const CATEGORY_LABELS = {
   food: '主粮',
   snack: '零食',
@@ -36,6 +37,7 @@ function inferServiceCategory(item = {}) {
     .filter(Boolean)
     .join(' ')
 
+  if (/洗护|洗浴/.test(item.title)) return 'bath'
   if (/寄养|日托/.test(haystack)) {
     return 'boarding'
   }
@@ -70,7 +72,7 @@ export function adaptCategory(item = {}) {
     label: item.name || CATEGORY_LABELS[item.slug] || '',
     slug: item.slug,
     petType: item.pet_type,
-    cover: item.cover_url
+    cover: catalogImage(item.cover_url)
   }
 }
 
@@ -94,7 +96,7 @@ export function adaptProduct(item = {}) {
     specs: toArray(item.specs),
     summary: toArray(item.summary),
     suitable: item.suitable_text || '',
-    cover: item.cover_url,
+    cover: catalogImage(item.cover_url),
     rating: item.rating ?? 0,
     reviewCount: item.review_count ?? 0,
     sold: item.sold_count ?? 0,
@@ -105,7 +107,7 @@ export function adaptProduct(item = {}) {
 export function adaptProductDetail(item = {}) {
   return {
     ...adaptProduct(item),
-    images: toArray(item.product_images).map((image) => image.image_url).filter(Boolean)
+    images: toArray(item.product_images).map((image) => catalogImage(image.image_url)).filter(Boolean)
   }
 }
 
@@ -127,7 +129,7 @@ export function adaptService(item = {}) {
     includes: toArray(item.highlights),
     suitable: toArray(item.summary),
     tips: toArray(item.notice),
-    cover: item.cover_url,
+    cover: catalogImage(item.cover_url),
     rating: item.rating ?? 0,
     reviewCount: item.review_count ?? 0,
     gradient: getGradient(categoryKey)
@@ -137,7 +139,7 @@ export function adaptService(item = {}) {
 export function adaptServiceDetail(item = {}) {
   return {
     ...adaptService(item),
-    images: toArray(item.service_images).map((image) => image.image_url).filter(Boolean)
+    images: toArray(item.service_images).map((image) => catalogImage(image.image_url)).filter(Boolean)
   }
 }
 
@@ -148,7 +150,7 @@ export function adaptStore(item = {}) {
     phone: item.phone,
     address: item.address,
     businessHours: item.business_hours,
-    cover: item.cover_url,
+    cover: catalogImage(item.cover_url),
     status: item.status
   }
 }

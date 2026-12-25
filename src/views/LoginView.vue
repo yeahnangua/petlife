@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import IconSvg from '@/components/IconSvg.vue'
 import { getWechatOAuthStartUrl } from '@/api/auth'
@@ -10,6 +10,9 @@ const router = useRouter()
 const authStore = useAuthStore()
 const error = ref('')
 const qrPreviewOpen = ref(false)
+const preview = ref(null)
+const qrButton = ref(null)
+watch(qrPreviewOpen, open => (open ? preview : qrButton).value?.focus(), { flush: 'post' })
 
 const redirectPath = computed(() => {
   const redirect = route.query.redirect
@@ -51,16 +54,21 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="login page-pad">
+  <div class="login page-pad">
+    <div class="login__frame" :inert="qrPreviewOpen">
+    <div class="login__art">
+      <button class="wordmark" type="button" @click="router.replace('/')"><img src="/favicon.svg" alt="" width="34" height="34" />PetLife</button>
+      <img src="/images/studio/welcome.webp" width="860" height="649" alt="" class="login__pets" />
+    </div>
     <section class="login__panel">
-      <p class="login__eyebrow">PetLife</p>
+
       <h1 class="login__title font-display">微信登录</h1>
-      <p class="login__copy">使用微信身份进入 PetLife，订单、宠物档案与优惠券会跟随当前账号。</p>
+      <p class="login__copy">登录后即可购物、预约到店服务，查看宠物档案和订单。</p>
 
       <section class="login__official-account" aria-label="测试公众号二维码">
         <button
           type="button"
-          class="login__qr-button"
+          ref="qrButton" class="login__qr-button"
           aria-label="放大测试公众号二维码"
           @click="qrPreviewOpen = true"
         >
@@ -82,7 +90,7 @@ onMounted(async () => {
           data-test="wechat-login"
           @click="submitWechatLogin"
         >
-          <IconSvg name="profile" :size="19" :stroke="2" />
+          <IconSvg name="chat" :size="19" :stroke="2" />
           {{ authStore.loading ? '登录中' : '微信一键登录' }}
         </button>
 
@@ -93,21 +101,23 @@ onMounted(async () => {
           data-test="wechat-demo-login"
           @click="submitDemoWechatLogin"
         >
-          <IconSvg name="profile" :size="19" :stroke="2" />
+          <IconSvg name="user" :size="19" :stroke="2" />
           {{ authStore.loading ? '登录中' : '微信登录（测试）' }}
         </button>
       </div>
 
-      <p v-if="error" class="login__error">{{ error }}</p>
+      <p v-if="error" role="alert" class="login__error">{{ error }}</p>
+      <button type="button" class="login__skip" @click="router.replace('/')">先逛逛商城 <IconSvg name="arrow-right" :size="15" /></button>
     </section>
+    </div>
 
     <button
       v-if="qrPreviewOpen"
       type="button"
-      class="login__qr-preview"
+      ref="preview" class="login__qr-preview"
       aria-label="关闭二维码预览"
       data-test="wechat-qr-preview"
-      @click="qrPreviewOpen = false"
+      @click="qrPreviewOpen = false" @keydown.esc="qrPreviewOpen = false"
     >
       <img
         src="/images/wechat-test-official-account.png"
@@ -116,7 +126,7 @@ onMounted(async () => {
         data-test="wechat-qr-preview-image"
       />
     </button>
-  </main>
+  </div>
 </template>
 
 <style scoped>
@@ -133,12 +143,29 @@ onMounted(async () => {
   gap: var(--space-5);
 }
 
-.login__eyebrow {
-  color: var(--color-primary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-wider);
-  text-transform: uppercase;
+.login__frame {
+  width: min(100%, 1030px); margin: auto; display: grid; align-items: stretch;
+  grid-template-columns: minmax(0, 1.15fr) minmax(390px, 1fr);
+  background: white; border-radius: 32px; overflow: hidden; box-shadow: var(--shadow-md);
+}
+.login__art { background: #ffe0a5; position: relative; }
+.login__art .wordmark { position: absolute; z-index: 1; top: 30px; left: 32px; }
+.login__pets { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 57% 50%; }
+.login__panel { align-content: center; padding: clamp(28px, 5vw, 62px); }
+.login__skip { display: flex; align-items: center; justify-content: center; gap: 5px; color: var(--color-primary-deep); min-height: 36px; }
+@media (max-width: 780px) {
+  .login { padding: max(16px, var(--safe-top)) 16px max(16px, var(--safe-bottom)); }
+  .login__frame { max-width: 460px; grid-template-columns: 1fr; border-radius: 24px; }
+  .login__art { height: clamp(110px, 19dvh, 168px); }
+  .login__art .wordmark { top: 18px; left: 20px; font-size: 22px; }
+  .login__art .wordmark img { width: 28px; height: 28px; }
+  .login__pets { object-position: center 45%; }
+  .login__panel { gap: 12px; padding: 22px; }
+  .login .login__title { font-size: 26px; }
+  .login .login__copy { font-size: 14px; }
+  .login .login__qr { width: 130px; }
+  .login .login__official-account { padding: 0; border: 0; }
+  .login .login__wechat { min-height: 46px; }
 }
 
 .login__title {
@@ -203,7 +230,7 @@ onMounted(async () => {
   justify-content: center;
   gap: var(--space-2);
   border-radius: var(--radius-full);
-  background: #1AAD19;
+  background: #138445;
   color: #fff;
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
@@ -214,7 +241,7 @@ onMounted(async () => {
 .login__wechat--test {
   border: 1px solid rgba(26, 173, 25, 0.24);
   background: #fff;
-  color: #168A16;
+  color: #136638;
   box-shadow: 0 8px 20px rgba(26, 173, 25, 0.12);
 }
 

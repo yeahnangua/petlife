@@ -17,31 +17,31 @@ export const routes = [
     path: '/',
     name: 'home',
     component: () => import('@/views/HomeView.vue'),
-    meta: { tab: 'home', title: '首页' }
+    meta: { browse: true, wide: true, tab: 'home', title: '首页' }
   },
   {
     path: '/category',
     name: 'category',
     component: () => import('@/views/CategoryView.vue'),
-    meta: { tab: 'category', title: '分类' }
+    meta: { browse: true, wide: true, tab: 'category', title: '分类' }
   },
   {
     path: '/search',
     name: 'search',
     component: () => import('@/views/SearchView.vue'),
-    meta: { title: '拍照搜商品' }
+    meta: { browse: true, wide: true, title: '拍照搜商品' }
   },
   {
     path: '/products',
     name: 'product-list',
     component: () => import('@/views/ProductListView.vue'),
-    meta: { title: '商品列表' }
+    meta: { browse: true, wide: true, title: '商品列表' }
   },
   {
     path: '/product/:id',
     name: 'product-detail',
     component: () => import('@/views/ProductDetailView.vue'),
-    meta: { title: '商品详情' }
+    meta: { browse: true, wide: true, title: '商品详情' }
   },
   {
     path: '/ai-consult',
@@ -53,13 +53,13 @@ export const routes = [
     path: '/service',
     name: 'service',
     component: () => import('@/views/ServiceView.vue'),
-    meta: { tab: 'service', title: '服务' }
+    meta: { browse: true, wide: true, tab: 'service', title: '服务' }
   },
   {
     path: '/service/:id',
     name: 'service-detail',
     component: () => import('@/views/ServiceDetailView.vue'),
-    meta: { title: '服务详情' }
+    meta: { browse: true, wide: true, title: '服务详情' }
   },
   {
     path: '/cart',
@@ -156,8 +156,9 @@ export function createMobileRouter(pinia, routeDefinitions = routes) {
   const router = createRouter({
     history: createWebHashHistory(),
     routes: routeDefinitions,
-    scrollBehavior() {
-      return { top: 0 }
+    scrollBehavior(to, from, saved) {
+      if (!saved && to.path === from.path && to.query.page === from.query.page) return false
+      return saved || { top: 0 }
     }
   })
 
@@ -165,7 +166,7 @@ export function createMobileRouter(pinia, routeDefinitions = routes) {
     const authStore = useAuthStore(pinia)
     authStore.clearSession()
 
-    if (router.currentRoute.value.path !== '/login') {
+    if (!router.currentRoute.value.meta.browse && router.currentRoute.value.path !== '/login') {
       router.replace({
         path: '/login',
         query: { redirect: router.currentRoute.value.fullPath || '/' }
@@ -198,7 +199,11 @@ export function createMobileRouter(pinia, routeDefinitions = routes) {
       return true
     }
 
+    if (to.meta.browse && !authStore.isAuthenticated) return true
+
     const authenticated = await authStore.ensureSession()
+
+    if (to.meta.browse) return true
 
     if (!authenticated) {
       return {
@@ -208,6 +213,10 @@ export function createMobileRouter(pinia, routeDefinitions = routes) {
     }
 
     return true
+  })
+
+  router.afterEach((to) => {
+    document.title = to.name === 'home' ? 'PetLife · 宠物生活馆' : (to.meta.title || '商城') + ' · PetLife'
   })
 
   return router

@@ -9,12 +9,14 @@ import BottomSheet from '@/components/BottomSheet.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import { useToast } from '@/composables/useToast'
 import { useGsapMotion } from '@/composables/useGsapMotion'
+import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import { useCatalogStore } from '@/stores/catalog'
 
 const route = useRoute()
 const router = useRouter()
 const cartStore = useCartStore()
+const auth = useAuthStore()
 const catalogStore = useCatalogStore()
 const { success, error: toastError } = useToast()
 
@@ -52,12 +54,14 @@ watch(
     Object.keys(selectedSpecs).forEach((key) => {
       delete selectedSpecs[key]
     })
+    sheetOpen.value = false
+    pendingAction.value = ''
     activeSlide.value = 0
   },
   { immediate: true }
 )
 
-if (!cartStore.hydrated) {
+if (auth.isAuthenticated && !cartStore.hydrated && !cartStore.loading) {
   cartStore.fetchCart()
 }
 
@@ -70,6 +74,7 @@ const isSelectionComplete = computed(() => {
 
 const selectedSpecLabel = computed(() => {
   if (!product.value) return ''
+  if (!product.value.specs.length) return '默认规格'
   return product.value.specs.map((group) => selectedSpecs[group.group]).filter(Boolean).join(' · ')
 })
 
@@ -79,30 +84,19 @@ useGsapMotion(
   motionRoot,
   ({ gsap }) => {
     const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
-    tl
-      .from('.detail__slider-wrap', { autoAlpha: 0, y: -22, scale: 1.035, duration: 0.62 })
-      .from('.detail__summary', { autoAlpha: 0, y: 30, scale: 0.96, duration: 0.58 }, '-=0.26')
-      .from('.detail__tags > *, .detail__title, .detail__subtitle, .detail__price-row, .detail__stats', {
-        autoAlpha: 0,
-        y: 14,
-        duration: 0.38,
-        stagger: 0.045
-      }, '-=0.28')
-      .from('.detail__spec-entry, .detail__notes', { autoAlpha: 0, duration: 0.28 }, '+=0.04')
-      .from('.detail__action-bar', { autoAlpha: 0, y: 28, scale: 0.96, duration: 0.48 }, '-=0.18')
-      .from('.detail__ai-consult', { autoAlpha: 0, x: 18, scale: 0.82, duration: 0.42, ease: 'back.out(1.8)' }, '-=0.28')
-
-    gsap.to('.detail__ai-consult', {
-      y: -4,
-      duration: 1.4,
-      repeat: -1,
-      yoyo: true,
-      ease: 'sine.inOut'
-    })
-
+    tl.from('.detail__slider-wrap', { y: 8, duration: 0.32, clearProps: 'transform' })
+      .from('.detail__summary', { y: 12, duration: 0.35, clearProps: 'transform' }, 0)
+      .from('.detail__spec-entry, .detail__notes', { autoAlpha: 0, duration: 0.28 }, 0.06)
   },
-  [product, relatedProducts]
+  [product]
 )
+
+function goToImage(index) {
+  const el = sliderEl.value
+  if (!el) return
+  const target = (index + galleryImages.value.length) % galleryImages.value.length
+  el.scrollTo({ left: el.clientWidth * target, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+}
 
 function chooseSpec(group, option) {
   selectedSpecs[group] = option
@@ -120,7 +114,11 @@ function openSheet(action) {
 }
 
 async function addToCart() {
-  if (!product.value || !isSelectionComplete.value || soldOut.value) return false
+  if (!product.value || !isSelectionComplete.value || soldOut.value || cartStore.submitting) return false
+  if (!auth.isAuthenticated) {
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return false
+  }
 
   try {
     await cartStore.addProduct(product.value, selectedSpecLabel.value)
@@ -165,7 +163,7 @@ async function confirmSheet() {
 
   if (pendingAction.value === 'buy') {
     await buyNow()
-  } else {
+  } else if (pendingAction.value === 'add') {
     await addToCart()
   }
 
@@ -181,19 +179,20 @@ async function confirmSheet() {
 
   <div v-else-if="product" ref="motionRoot" class="detail">
     <!-- 通栏轮播 -->
-    <section class="detail__slider-wrap">
+    <section class="detail__slider-wrap" aria-label="商品图片" @keydown.left.prevent="goToImage(activeSlide - 1)" @keydown.right.prevent="goToImage(activeSlide + 1)">
       <div ref="sliderEl" class="detail__slider hide-scroll" @scroll.passive="onSlideScroll">
-        <div v-for="image in galleryImages" :key="image" class="detail__slide">
-          <img :src="image" :alt="product.title" />
+        <div v-for="(image, index) in galleryImages" :key="image" class="detail__slide">
+          <img :src="image" :alt="product.title" :loading="index ? 'lazy' : 'eager'" />
         </div>
       </div>
       <div v-if="galleryImages.length > 1" class="detail__dots">
-        <i
+        <button type="button" @click="goToImage(index)" :aria-label="'查看第 ' + (index + 1) + ' 张图片'"
+          :aria-pressed="activeSlide === index"
           v-for="(image, index) in galleryImages"
           :key="image"
           :class="{ 'detail__dot--active': activeSlide === index }"
           class="detail__dot"
-        />
+        ><i /></button>
       </div>
       <span v-if="soldOut" class="detail__soldout-flag">已售罄</span>
     </section>
@@ -255,15 +254,16 @@ async function confirmSheet() {
         <p class="detail__reviews-copy">{{ product.reviewCount }} 条评价 · 已售 {{ product.sold }} 件</p>
       </section>
 
+    </div>
+
       <!-- 相关推荐 -->
-      <section v-if="relatedProducts.length" class="detail__related-block anim-fade-up">
+      <section v-if="relatedProducts.length" class="detail__related-block anim-fade-up page-pad">
         <p class="detail__related-eyebrow">延展搭配</p>
         <h2 class="detail__related-title font-display">相关推荐</h2>
-        <div class="detail__related">
+        <div class="product-grid">
           <ProductCard v-for="item in relatedProducts" :key="item.id" :product="item" />
         </div>
       </section>
-    </div>
 
     <!-- 底部操作栏 -->
     <div class="detail__action-bar">
@@ -290,6 +290,7 @@ async function confirmSheet() {
         <img :src="galleryImages[0]" :alt="product.title" class="sheet-product__thumb" />
         <div class="sheet-product__info">
           <PriceText :value="product.memberPrice ?? product.price" size="lg" />
+          <span v-if="product.stock != null">库存 {{ product.stock }} 件</span>
           <p class="sheet-product__label">{{ selectedSpecLabel || '请选择完整规格' }}</p>
         </div>
       </div>
@@ -303,6 +304,7 @@ async function confirmSheet() {
             type="button"
             class="sheet-spec__option"
             :class="{ 'sheet-spec__option--active': selectedSpecs[group.group] === option }"
+            :aria-pressed="selectedSpecs[group.group] === option"
             @click="chooseSpec(group.group, option)"
           >
             {{ option }}
@@ -385,7 +387,8 @@ async function confirmSheet() {
   backdrop-filter: blur(4px);
 }
 
-.detail__dot {
+.detail__dot { display: grid; place-items: center; width: 24px; height: 24px; }
+.detail__dot i {
   width: 5px;
   height: 5px;
   border-radius: var(--radius-full);
@@ -393,7 +396,7 @@ async function confirmSheet() {
   transition: all var(--dur-base) var(--ease-out);
 }
 
-.detail__dot--active {
+.detail__dot--active i {
   width: 14px;
   background: #fff;
 }
@@ -787,5 +790,34 @@ async function confirmSheet() {
 .sheet-confirm {
   width: 100%;
   margin-top: var(--space-3);
+}
+
+.detail__related-block { margin-top: 22px; }
+.detail__slide { min-width: 0; }
+@media (max-width: 380px) {
+  .detail__add-btn, .detail__buy-btn { font-size: 14px; padding-inline: 6px; }
+}
+@media (min-width: 820px) {
+  .detail {
+    display: grid; align-items: start; gap: 22px clamp(24px, 3vw, 46px);
+    grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+    grid-template-rows: auto auto 1fr;
+    padding: 10px var(--page-padding) 42px;
+  }
+  .detail__slider-wrap {
+    grid-column: 1; grid-row: 1 / 3; border-radius: 28px; overflow: hidden;
+    position: sticky; top: 72px;
+  }
+  .detail__content { grid-column: 2; margin-top: 0; padding: 0; min-width: 0; }
+  .detail__content > * { min-width: 0; }
+  .detail__title { font-size: clamp(24px, 2.1vw, 34px); font-weight: 750; }
+  .detail__summary { padding: 26px; }
+  .detail__action-bar { position: sticky; grid-column: 2; grid-row: 2; left: auto; right: auto; bottom: 15px; }
+
+  .detail__slide { aspect-ratio: 1; }
+  .detail__ai-consult { position: absolute; top: 28px; left: calc(var(--page-padding) + 18px); bottom: auto; right: auto; }
+  .detail { position: relative; }
+  .detail__related-block { grid-column: 1 / -1; grid-row: 3; padding: 0; }
+  .detail__bullets li, .detail__subtitle, .detail__suitable { font-size: 16px; }
 }
 </style>

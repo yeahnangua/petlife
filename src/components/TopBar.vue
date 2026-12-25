@@ -9,7 +9,7 @@ defineProps({
 const router = useRouter()
 
 function goBack() {
-  if (window.history.length > 1) {
+  if (window.history.state?.back) {
     router.back()
   } else {
     router.replace('/')

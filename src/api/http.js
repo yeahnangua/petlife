@@ -55,6 +55,8 @@ export async function request(path, options = {}) {
 
   const response = await fetch(`${base}${path}`, init)
   const text = await response.text()
+  // An old account request may complete after logout or an account switch.
+  if (token !== getMobileToken()) throw new Error('登录状态已变化，请刷新后再试')
   const payload = text ? JSON.parse(text) : null
   const message =
     payload?.message ||

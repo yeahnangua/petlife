@@ -11,7 +11,19 @@ import {
   logoutSession
 } from '@/api/auth'
 
+import { useAccountStore } from './account'
+import { useBookingStore } from './booking'
+import { useCartStore } from './cart'
+import { useCouponStore } from './coupons'
+import { useProfileStore } from './profile'
+
 export { MOBILE_TOKEN_STORAGE }
+
+function clearAccountState() {
+  for (const store of [useAccountStore, useBookingStore, useCartStore, useCouponStore, useProfileStore]) {
+    store().$reset()
+  }
+}
 
 export const useAuthStore = defineStore('mobile-auth', {
   state: () => ({
@@ -26,10 +38,17 @@ export const useAuthStore = defineStore('mobile-auth', {
   },
   actions: {
     loadFromStorage() {
-      this.token = getMobileToken()
+      const token = getMobileToken()
+      if (token !== this.token) {
+        clearAccountState()
+        this.user = null
+        this.checked = false
+        this.token = token
+      }
       return this.token
     },
     setSession({ token, user }) {
+      if (this.user && this.user.id !== user?.id) clearAccountState()
       this.token = token || ''
       this.user = user ?? null
       this.checked = true
@@ -40,6 +59,7 @@ export const useAuthStore = defineStore('mobile-auth', {
       this.user = null
       this.checked = true
       clearMobileToken()
+      clearAccountState()
     },
     async ensureSession() {
       this.loadFromStorage()

@@ -3,7 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { request } from '@/api/http'
 import App from '@/App.vue'
-import { createMobileRouter } from '@/router'
+import { useCartStore } from '@/stores/cart'
+import { createMobileRouter, routes } from '@/router'
 import { MOBILE_TOKEN_STORAGE, useAuthStore } from '@/stores/auth'
 import LoginView from '@/views/LoginView.vue'
 import ProfileView from '@/views/ProfileView.vue'
@@ -38,6 +39,19 @@ describe('mobile auth', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
+  })
+
+  it('lets guests browse products and services, preserving the destination for member actions', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const router = createMobileRouter(pinia, routes.map(r => ({ ...r, component: { template: '<div />' } })))
+    for (const path of ['/', '/category', '/products', '/product/p-001', '/service', '/service/s-001']) {
+      await router.push(path)
+      expect(router.currentRoute.value.path).toBe(path)
+    }
+    await router.push('/cart')
+    expect(router.currentRoute.value.fullPath).toBe('/login?redirect=/cart')
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('redirects unauthenticated visitors to login before showing app content', async () => {
@@ -272,6 +286,7 @@ describe('mobile auth', () => {
 
   it('logs out from the profile page and returns to login', async () => {
     fetchMock
+      .mockResolvedValueOnce(createJsonResponse(createOkEnvelope({ list: [] }))) // Header cart
       .mockResolvedValueOnce(createJsonResponse(createOkEnvelope({
         profile: {
           id: 'u_demo_001',
@@ -318,6 +333,7 @@ describe('mobile auth', () => {
     })
     await flushPromises()
 
+    expect(useCartStore().hydrated).toBe(true)
     await wrapper.get('[data-test="profile-logout"]').trigger('click')
     await flushPromises()
 
@@ -332,6 +348,7 @@ describe('mobile auth', () => {
     )
     expect(window.localStorage.getItem(MOBILE_TOKEN_STORAGE)).toBeNull()
     expect(authStore.isAuthenticated).toBe(false)
+    expect(useCartStore().hydrated).toBe(false)
     expect(replaceSpy).toHaveBeenCalledWith('/login')
   })
 })

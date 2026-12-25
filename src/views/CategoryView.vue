@@ -189,6 +189,7 @@ async function animateCategoryResults() {
           :key="item.id"
           type="button"
           class="category__primary"
+          :aria-pressed="activePrimary === item.id"
           :class="{ 'category__primary--active': activePrimary === item.id }"
           @click="setPrimary(item.id)"
         >
@@ -217,6 +218,7 @@ async function animateCategoryResults() {
             :key="item.id"
             type="button"
             class="category__chip"
+            :aria-pressed="activeSecondary === item.id"
             :class="{ 'category__chip--active': activeSecondary === item.id }"
             @click="setSecondary(item.id)"
           >
@@ -251,6 +253,10 @@ async function animateCategoryResults() {
               :product="product"
             />
           </div>
+          <router-link v-if="catalogStore.productPagination.totalPages > 1" class="button-secondary category__all"
+            :to="{ path: '/products', query: { pet: activePrimary, category: activeSecondary } }">
+            查看全部 {{ catalogStore.productPagination.total }} 件
+          </router-link>
         </div>
       </section>
     </div>
@@ -404,5 +410,14 @@ async function animateCategoryResults() {
 }
 @media (min-width: 1050px) {
   .category__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+}
+.category__head { display: flex; align-items: center; justify-content: space-between; }
+.category__search { order: 1; font-size: 14px; min-height: 40px; }
+.category__all { margin-top: 20px; }
+@media (max-width: 580px) {
+  .category__layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .category__rail { position: static; grid-template-columns: repeat(3, 1fr); padding: 5px; }
+  .category__primary { display: flex; align-items: center; min-height: 42px; gap: 6px; padding: 6px; justify-content: center; }
+  .category__primary-emoji { font-size: 18px; }
 }
 </style>

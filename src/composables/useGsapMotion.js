@@ -32,7 +32,7 @@ export function useGsapMotion(rootRef, setup, sources = []) {
     await nextTick()
     context?.revert()
     context = createMotionContext(rootRef.value, setupMotion)
-    ScrollTrigger.refresh()
+    if (context) ScrollTrigger.refresh()
   }
 
   onMounted(run)

@@ -80,7 +80,7 @@ describe('catalog integration', () => {
     const store = useCatalogStore()
     await store.fetchHomeData('cat')
 
-    expect(publicApi.getProducts).toHaveBeenCalledWith({ petType: 'cat', page: 1, pageSize: 8 })
+    expect(publicApi.getProducts).toHaveBeenCalledWith({ petType: 'cat', page: 1, pageSize: 8, sort: 'popular' })
     expect(publicApi.getServices).toHaveBeenCalledWith({ petType: 'cat', page: 1, pageSize: 4 })
     expect(store.categories).toHaveLength(2)
     expect(store.homeProducts[0]).toMatchObject({
@@ -93,6 +93,17 @@ describe('catalog integration', () => {
       duration: 60,
       includes: ['基础洗护']
     })
+  })
+
+  it('keeps home products visible during a service or category outage', async () => {
+    publicApi.getCategories.mockRejectedValue(new Error('offline'))
+    publicApi.getServices.mockRejectedValue(new Error('offline'))
+    publicApi.getProducts.mockResolvedValue({ list: [{ id: 'p-1' }] })
+    const store = useCatalogStore()
+    await store.fetchHomeData('dog')
+    expect(store.error.home).toBe('')
+    expect(store.homeProducts[0].id).toBe('p-1')
+    expect(store.homeServices).toEqual([])
   })
 
   it('supports product list filters and pagination', async () => {

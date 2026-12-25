@@ -1,5 +1,5 @@
 <script setup>
-import { watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import IconSvg from './IconSvg.vue'
 
 const props = defineProps({
@@ -9,21 +9,48 @@ const props = defineProps({
 
 const emit = defineEmits(['close'])
 
-watch(
-  () => props.open,
-  (value) => {
-    if (typeof document !== 'undefined') {
-      document.body.style.overflow = value ? 'hidden' : ''
-    }
+const panel = ref(null)
+let release
+
+watch(() => props.open, async open => {
+  if (!open) {
+    release?.()
+    return
   }
-)
+  const trigger = document.activeElement
+  const previous = document.body.style.overflow
+  document.body.style.overflow = 'hidden'
+  release = () => {
+    document.body.style.overflow = previous
+    if (trigger?.isConnected) trigger.focus?.({ preventScroll: true })
+    release = null
+  }
+  await nextTick()
+  if (props.open) panel.value?.focus({ preventScroll: true })
+}, { immediate: true })
+onBeforeUnmount(() => release?.())
+
+function trapTab(event) {
+  const items = [...panel.value.querySelectorAll('button:enabled, a[href], textarea:enabled, input:enabled, select:enabled, [tabindex="0"]')]
+    .filter(el => !el.hidden && !el.closest('[inert]'))
+  const first = items[0]
+  const last = items.at(-1)
+  if (event.shiftKey && [first, panel.value].includes(document.activeElement)) {
+    event.preventDefault()
+    last?.focus()
+  } else if (!items.length || (!event.shiftKey && document.activeElement === last)) {
+    event.preventDefault()
+    first?.focus()
+  }
+}
 </script>
 
 <template>
   <teleport to="body">
     <transition name="sheet">
       <div v-if="open" class="sheet" @click.self="emit('close')">
-        <div class="sheet__panel" role="dialog" :aria-label="title || '选择面板'">
+        <div ref="panel" class="sheet__panel" role="dialog" aria-modal="true" tabindex="-1"
+          @keydown.esc.stop.prevent="emit('close')" @keydown.tab="trapTab" :aria-label="title || '选择面板'">
           <i class="sheet__grabber" />
           <header v-if="title" class="sheet__head">
             <h3 class="sheet__title font-display">{{ title }}</h3>
@@ -120,5 +147,13 @@ watch(
 .sheet-enter-from .sheet__panel,
 .sheet-leave-to .sheet__panel {
   transform: translateY(100%);
+}
+.sheet__panel:focus { outline: none; }
+.sheet__close { width: 40px; height: 40px; }
+@media (min-width: 780px) {
+  .sheet { align-items: center; }
+  .sheet__grabber { display: none; }
+  .sheet__panel { width: min(540px, 90vw); border-radius: 26px; padding: 26px; }
+  .sheet-enter-from .sheet__panel, .sheet-leave-to .sheet__panel { transform: translateY(20px); }
 }
 </style>

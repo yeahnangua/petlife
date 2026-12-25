@@ -16,7 +16,7 @@ function open() {
 </script>
 
 <template>
-  <article v-if="layout === 'hero'" class="service-hero" @click="open">
+  <article v-if="layout === 'hero'" class="service-hero" role="link" tabindex="0" @keydown.enter="open" @click="open">
     <img :src="service.cover" :alt="service.title" loading="lazy" />
     <div class="service-hero__scrim" />
     <span v-if="service.badge" class="service-hero__badge">{{ service.badge }}</span>
@@ -36,7 +36,7 @@ function open() {
     </div>
   </article>
 
-  <article v-else class="service-row" @click="open">
+  <article v-else class="service-row" role="link" tabindex="0" @keydown.enter="open" @click="open">
     <div class="service-row__media">
       <img :src="service.cover" :alt="service.title" loading="lazy" />
     </div>
@@ -254,4 +254,12 @@ function open() {
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
 }
+@media (min-width: 780px) {
+  .service-row { grid-template-columns: 140px minmax(0, 1fr); gap: 20px; padding: 18px; align-items: center; }
+  .service-row__media { width: 140px; height: 132px; }
+  .service-row__title { font-size: 19px; }
+  .service-row__tagline, .service-row__meta { font-size: 14px; }
+  .service-row :deep(.price__value) { font-size: 22px; }
+}
+@media (hover: hover) { .service-row:hover { transform: translateY(-3px); box-shadow: var(--shadow-sm); } }
 </style>

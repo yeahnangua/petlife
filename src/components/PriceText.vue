@@ -10,7 +10,7 @@ const props = defineProps({
 
 const display = computed(() => {
   const amount = Number(props.value || 0)
-  return Number.isInteger(amount) ? String(amount) : amount.toFixed(1)
+  return Number.isInteger(amount) ? String(amount) : amount.toFixed(2).replace(/0$/, '')
 })
 </script>
 
@@ -47,7 +47,7 @@ const display = computed(() => {
 .price__original {
   margin-left: var(--space-2);
   color: var(--color-text-tint);
-  font-size: 0.56em;
+  font-size: 12px;
   font-weight: var(--weight-regular);
 }
 

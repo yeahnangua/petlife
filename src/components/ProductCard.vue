@@ -15,7 +15,7 @@ function open() {
 </script>
 
 <template>
-  <article class="product-card" :class="{ 'product-card--soldout': product.stockStatus === 'soldOut' }" @click="open">
+  <article role="link" tabindex="0" @keydown.enter="open" class="product-card" :class="{ 'product-card--soldout': product.stockStatus === 'soldOut' }" @click="open">
     <div class="product-card__media">
       <img :src="product.cover" :alt="product.title" loading="lazy" />
       <span v-if="product.badge" class="product-card__badge">{{ product.badge }}</span>
@@ -33,8 +33,8 @@ function open() {
       </div>
       <div class="product-card__footer">
         <PriceText :value="product.memberPrice" size="sm" :original="product.originalPrice" />
-        <span class="product-card__cart" aria-label="查看商品">
-          <IconSvg name="plus" :size="14" :stroke="2.4" />
+        <span class="product-card__cart" aria-hidden="true">
+          <IconSvg name="arrow-right" :size="17" :stroke="2.4" />
         </span>
       </div>
     </div>
@@ -43,6 +43,7 @@ function open() {
 
 <style scoped>
 .product-card {
+  display: flex; flex-direction: column; min-width: 0;
   overflow: hidden;
   border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-lg);
@@ -60,6 +61,7 @@ function open() {
 .product-card__media {
   position: relative;
   aspect-ratio: 1 / 0.92;
+  overflow: hidden;
   background: var(--color-surface-warm);
 }
 
@@ -67,6 +69,7 @@ function open() {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform .32s var(--ease-out);
 }
 
 .product-card__badge {
@@ -80,7 +83,7 @@ function open() {
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-wide);
-  backdrop-filter: blur(4px);
+
 }
 
 .product-card__soldout {
@@ -100,8 +103,8 @@ function open() {
 }
 
 .product-card__body {
-  display: grid;
-  gap: 4px;
+  display: flex; flex-direction: column; flex: 1; min-width: 0;
+  gap: 5px;
   padding: var(--space-3);
 }
 
@@ -127,16 +130,16 @@ function open() {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 14px;
-  color: var(--color-text-tint);
-  font-size: var(--text-2xs);
+  margin-top: auto; min-height: 16px;
+  color: var(--color-text-mute);
+  font-size: 12px;
 }
 
 .product-card__rating {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: var(--color-amber);
+  color: #925813;
   font-weight: var(--weight-semibold);
 }
 
@@ -161,5 +164,24 @@ function open() {
 .product-card--soldout .product-card__cart {
   background: var(--color-disabled);
   box-shadow: none;
+}
+.product-card { container-type: inline-size; }
+.product-card__footer { flex-wrap: wrap; gap: 4px; }
+@media (hover: hover) {
+  .product-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+  .product-card:hover img { transform: scale(1.045); }
+}
+@container (max-width: 163px) {
+  .product-card__body { padding: 9px; }
+  .product-card__title { font-size: 14px; }
+  .product-card__subtitle, .product-card__cart { display: none; }
+  .product-card__meta { flex-wrap: wrap; gap: 4px; font-size: 11px; }
+}
+@container (min-width: 205px) {
+  .product-card__body { padding: 16px 18px; gap: 7px; }
+  .product-card__title { font-size: 18px; font-weight: 700; }
+  .product-card__subtitle, .product-card__meta { font-size: 13px; }
+  .product-card__cart { width: 34px; height: 34px; }
+  .product-card :deep(.price__value) { font-size: 23px; }
 }
 </style>

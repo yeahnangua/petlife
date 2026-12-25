@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import StoreHeader from '@/components/StoreHeader.vue'
 import TopBar from '@/components/TopBar.vue'
 import TabBar from '@/components/TabBar.vue'
 import Toast from '@/components/Toast.vue'
@@ -18,9 +19,11 @@ const shellBottomOffset = computed(() =>
 
 <template>
   <div class="app-stage">
-    <div class="app" :class="{ 'app--viewport-locked': lockViewport }" :style="{ '--shell-bottom-offset': shellBottomOffset }">
+    <a class="skip-link" href="#main-content" @click.prevent="$refs.content.focus()">跳到正文</a>
+    <StoreHeader v-if="!hideShell && !lockViewport" />
+    <div class="app" :class="{ 'app--viewport-locked': lockViewport, 'app--wide': route.meta.wide, 'app--bare': hideShell }" :style="{ '--shell-bottom-offset': shellBottomOffset }">
       <TopBar v-if="!hideShell && !isTabRoute" :title="pageTitle" />
-      <main class="app__viewport" :class="{ 'app__viewport--locked': lockViewport }">
+      <main id="main-content" ref="content" tabindex="-1" class="app__viewport" :class="{ 'app__viewport--locked': lockViewport }">
         <router-view v-slot="{ Component }">
           <transition :name="route.meta.transition || 'fade-slide'" mode="out-in">
             <component :is="Component" :key="route.path" />
@@ -43,7 +46,7 @@ const shellBottomOffset = computed(() =>
 .app {
   position: relative;
   width: 100%;
-  max-width: var(--mobile-max);
+  max-width: 816px;
   min-height: 100vh;
   min-height: 100dvh;
   margin: 0 auto;
@@ -59,18 +62,16 @@ const shellBottomOffset = computed(() =>
   overflow: hidden;
 }
 
-/* 桌面浏览时：限宽居中，两侧素雅品牌底 */
-@media (min-width: 480px) {
-  .app-stage {
-    background:
-      radial-gradient(900px 420px at 18% -8%, rgba(74, 107, 87, 0.10), transparent 64%),
-      radial-gradient(720px 380px at 86% 4%, rgba(217, 113, 78, 0.07), transparent 60%),
-      var(--color-bg-deep);
-  }
-
-  .app {
-    box-shadow: 0 0 0 1px var(--color-border-soft), 0 18px 60px rgba(35, 33, 28, 0.10);
-  }
+.app--wide, .app--bare { max-width: var(--store-max); }
+.skip-link { position: fixed; left: 8px; top: 8px; transform: translateY(-160%); z-index: 100; background: white; padding: 12px; }
+.skip-link:focus { transform: none; }
+#main-content:focus { outline: 0; }
+.app--bare .app__viewport { padding-bottom: 0; }
+@media (min-width: 960px) {
+  .app:not(.app--viewport-locked, .app--bare) { min-height: calc(100dvh - 78px); }
+  .app:not(.app--viewport-locked, .app--bare) .app__viewport { min-height: calc(100dvh - 78px); }
+  .app-stage { --tabbar-height: 0px; }
+  .app .tab-bar { display: none; }
 }
 
 .app__viewport {
@@ -87,16 +88,16 @@ const shellBottomOffset = computed(() =>
 
 .fade-slide-enter-active,
 .fade-slide-leave-active {
-  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+  transition: opacity 120ms ease-out;
 }
 
 .fade-slide-enter-from {
   opacity: 0;
-  transform: translateY(10px);
+
 }
 
 .fade-slide-leave-to {
   opacity: 0;
-  transform: translateY(-6px);
+
 }
 </style>

@@ -27,9 +27,9 @@ const petOptions = [
 ]
 
 const guarantees = [
-  { icon: 'shield', label: '门店专业认证' },
-  { icon: 'leaf', label: '温和低应激' },
-  { icon: 'heart', label: '全程可陪同' }
+  { icon: 'location', label: '自选门店' },
+  { icon: 'clock', label: '查看时段余量' },
+  { icon: 'paw', label: '关联宠物档案' }
 ]
 
 function replaceQuery(nextQuery) {
@@ -464,5 +464,19 @@ async function animateServiceResults() {
   opacity: 0;
   visibility: hidden;
   transform: translateY(24px) scale(0.96);
+}
+.service__head { position: relative; background: #e1f1ed; overflow: hidden; border-radius: 0 0 26px 26px; }
+.service__head-row { flex-wrap: wrap; }
+.service__body { padding-top: 20px; }
+@media (min-width: 780px) {
+  .service__head {
+    margin-inline: var(--page-padding);
+    padding: 34px;
+    border-radius: 28px;
+    background: #e1f1ed url('/images/studio/spa.webp') center 46% / cover;
+  }
+  .service__head-row { justify-content: flex-start; gap: 28px; }
+  .service__title { font-size: 36px; color: var(--color-primary-deep); }
+  .service__list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 22px; }
 }
 </style>

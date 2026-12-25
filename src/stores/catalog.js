@@ -193,16 +193,16 @@ export const useCatalogStore = defineStore('catalog', {
       this.error.home = ''
 
       try {
-        const [categoryData, productData, serviceData] = await Promise.all([
-          getCategories(),
-          getProducts({ petType, page: 1, pageSize: 8 }),
+        const [, productData, serviceData] = await Promise.allSettled([
+          this.ensureCategories(),
+          getProducts({ petType, page: 1, pageSize: 8, sort: 'popular' }),
           getServices({ petType, page: 1, pageSize: 4 })
         ])
 
         if (request !== this.requests.home) return
-        this.categories = (categoryData.list || []).map(adaptCategory)
-        this.homeProducts = (productData.list || []).map(adaptProduct)
-        this.homeServices = (serviceData.list || []).map(adaptService)
+        this.homeServices = (serviceData.value?.list || []).map(adaptService)
+        this.homeProducts = (productData.value?.list || []).map(adaptProduct)
+        if (productData.status === 'rejected') this.error.home = getErrorMessage(productData.reason)
       } catch (error) {
         if (request !== this.requests.home) return
         this.error.home = getErrorMessage(error)

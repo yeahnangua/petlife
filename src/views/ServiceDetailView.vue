@@ -567,4 +567,27 @@ function bookService() {
   flex: 1;
   min-height: 46px;
 }
+
+@media (min-width: 820px) {
+  .sdetail {
+    display: grid; align-items: start; gap: 22px clamp(24px, 3vw, 46px);
+    grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+    grid-template-rows: auto auto 1fr;
+    padding: 10px var(--page-padding) 42px;
+  }
+  .sdetail__hero {
+    grid-column: 1; grid-row: 1 / 3; border-radius: 28px; overflow: hidden;
+    position: sticky; top: 72px;
+  }
+  .sdetail__content { grid-column: 2; margin-top: 0; padding: 0; min-width: 0; }
+  .sdetail__content > * { min-width: 0; }
+  .sdetail__title { font-size: clamp(24px, 2.1vw, 34px); font-weight: 750; }
+  .sdetail__summary { padding: 26px; }
+  .sdetail__action-bar { position: sticky; grid-column: 2; grid-row: 2; left: auto; right: auto; bottom: 15px; }
+
+  .sdetail__hero-scrim { display: none; }
+  .sdetail__hero { aspect-ratio: 1; }
+  .sdetail__panel { padding: 22px; }
+  .sdetail__panel-title { font-size: 19px; }
+}
 </style>

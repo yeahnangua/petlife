@@ -1,3 +1,4 @@
+import { catalogImage } from '@/lib/catalogImage'
 import { getPersistedProductOrderBreakdown } from '@/lib/pricing'
 
 function formatAddress(order = {}) {
@@ -9,7 +10,7 @@ function adaptOrderItem(item = {}) {
     id: `${item.product_id}-${item.spec_label_snapshot}`,
     productId: item.product_id,
     title: item.product_title_snapshot,
-    cover: item.product_cover_snapshot,
+    cover: catalogImage(item.product_cover_snapshot),
     specLabel: item.spec_label_snapshot,
     quantity: item.quantity,
     unitPrice: item.unit_price_snapshot,
@@ -67,7 +68,7 @@ export function adaptBooking(booking = {}) {
     couponName: booking.coupon_name_snapshot || '',
     service: {
       title: booking.service_title_snapshot,
-      cover: booking.service_cover_snapshot
+      cover: catalogImage(booking.service_cover_snapshot)
     },
     pet: {
       name: booking.pet_name_snapshot,

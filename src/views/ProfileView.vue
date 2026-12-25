@@ -4,10 +4,12 @@ import { useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
+import { useToast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
 import { useProfileStore } from '@/stores/profile'
 
 const router = useRouter()
+const toast = useToast()
 const authStore = useAuthStore()
 const profileStore = useProfileStore()
 
@@ -34,6 +36,8 @@ const functions = [
 async function handleLogout() {
   try {
     await authStore.logout()
+  } catch {
+    toast.error('本机已退出，服务器暂时无法连接')
   } finally {
     router.replace('/login')
   }
