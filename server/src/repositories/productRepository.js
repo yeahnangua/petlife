@@ -8,8 +8,13 @@ function buildProductFilters(filters = {}) {
   }
 
   if (filters.keyword) {
-    clauses.push('(p.title LIKE @keyword OR p.subtitle LIKE @keyword)')
-    params.keyword = `%${filters.keyword}%`
+    clauses.push(`instr(lower(p.title || ' ' || COALESCE(p.subtitle, '') || ' ' ||
+      c.name || ' ' || COALESCE(p.tags_json, '')), lower(@keyword)) > 0`)
+    params.keyword = filters.keyword
+  }
+
+  if (filters.available) {
+    clauses.push("p.stock > 0 AND p.stock_status <> 'soldOut'")
   }
 
   if (filters.petType) {
@@ -37,6 +42,14 @@ function buildAdminProductFilters(filters = {}) {
   return { clauses, params }
 }
 
+// Only these fixed expressions are used for ordering. The id makes ties stable across pages.
+const productSorts = new Map([
+  ['popular', 'p.sold_count DESC, '],
+  ['priceAsc', 'COALESCE(p.member_price, p.price) ASC, '],
+  ['priceDesc', 'COALESCE(p.member_price, p.price) DESC, '],
+  ['rating', 'p.rating DESC, p.review_count DESC, ']
+])
+
 export function listProducts(db, filters = {}, pagination = {}) {
   const { clauses, params } = buildProductFilters(filters)
 
@@ -49,7 +62,7 @@ export function listProducts(db, filters = {}, pagination = {}) {
         FROM products p
         JOIN categories c ON c.id = p.category_id
         WHERE ${clauses.join(' AND ')}
-        ORDER BY p.id ASC
+        ORDER BY ${productSorts.get(filters.sort) || ''}p.id ASC
         LIMIT @limit OFFSET @offset
       `
     )

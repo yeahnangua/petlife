@@ -15,6 +15,7 @@ const catalogStore = useCatalogStore()
 const motionRoot = ref(null)
 
 const petOptions = [
+  { value: '', label: '全部' },
   { value: 'cat', label: '猫咪' },
   { value: 'dog', label: '狗狗' }
 ]
@@ -35,16 +36,16 @@ function replaceQuery(nextQuery) {
 }
 
 const activePet = computed({
-  get: () => route.query.pet || 'cat',
-  set: (value) => replaceQuery({ pet: value, page: '' })
+  get: () => ['dog', 'cat'].includes(route.query.pet) ? route.query.pet : '',
+  set: (value) => replaceQuery({ pet: value, category: '', page: '' })
 })
 
 const activeCategory = computed(() => route.query.category || '')
-const currentPage = computed(() => Number(route.query.page || 1))
+const currentPage = computed(() => Math.max(1, Math.min(100000, Math.trunc(Number(route.query.page)) || 1)))
 const activeCategoryId = computed(() => catalogStore.resolveCategoryId(activeCategory.value, activePet.value))
 const productListKey = computed(() => catalogStore.productList.map((product) => product.id).join(','))
 
-const filterChips = computed(() => catalogStore.categoriesByPetType(activePet.value))
+const filterChips = computed(() => activePet.value ? catalogStore.categoriesByPetType(activePet.value) : catalogStore.categories)
 
 useGsapMotion(
   motionRoot,
@@ -66,18 +67,35 @@ useGsapMotion(
 
 watch(productListKey, animateProductGrid, { flush: 'post' })
 
-watch(
-  [activePet, activeCategoryId, currentPage],
-  ([petType, categoryId, page]) => {
-    catalogStore.fetchProductList({
-      petType,
-      categoryId,
-      page,
-      pageSize: 6
-    })
-  },
-  { immediate: true }
-)
+const keyword = computed(() => typeof route.query.q === 'string' ? route.query.q.trim().slice(0, 80) : '')
+const input = ref('')
+watch(keyword, (value) => { input.value = value }, { immediate: true })
+const sort = computed(() => ['popular', 'priceAsc', 'priceDesc', 'rating'].includes(route.query.sort) ? route.query.sort : '')
+const available = computed(() => route.query.available === '1')
+const filters = computed(() => ({
+  petType: activePet.value,
+  categoryId: activeCategoryId.value,
+  keyword: keyword.value,
+  available: available.value ? '1' : '',
+  sort: sort.value,
+  page: currentPage.value,
+  pageSize: 12
+}))
+
+watch(filters, loadProducts, { immediate: true })
+
+function loadProducts() {
+  catalogStore.fetchProductList(filters.value)
+}
+
+function search() {
+  replaceQuery({ q: input.value.trim(), page: '' })
+}
+
+function clearFilters() {
+  input.value = ''
+  router.replace('/products')
+}
 
 function setCategory(value) {
   replaceQuery({ category: value, page: '' })
@@ -115,7 +133,14 @@ async function animateProductGrid() {
       <ChipSwitch v-model="activePet" :options="petOptions" />
     </section>
 
-    <section class="plist__filters hide-scroll">
+    <form class="plist__search" role="search" @submit.prevent="search">
+      <IconSvg name="search" :size="20" />
+      <input v-model="input" type="search" enterkeyhint="search" maxlength="80" aria-label="搜索商品" placeholder="搜索商品、品类或标签" />
+      <button type="button" aria-label="拍照搜商品" @click="router.push('/search')"><IconSvg name="camera" :size="22" /></button>
+      <button class="button-primary" type="submit">搜索</button>
+    </form>
+
+    <section class="plist__filters hide-scroll" aria-label="商品分类">
       <button
         type="button"
         class="plist__filter"
@@ -136,6 +161,22 @@ async function animateProductGrid() {
       </button>
     </section>
 
+    <section class="plist__tools">
+      <span role="status">{{ catalogStore.loading.products ? '搜索中…' : `共 ${catalogStore.productPagination.total} 件` }}</span>
+      <button type="button" class="stock" :aria-pressed="available" @click="replaceQuery({ available: available ? '' : '1', page: '' })">
+        <IconSvg v-if="available" name="check" :size="15" /> 仅看有货
+      </button>
+      <label>
+        <select :value="sort" aria-label="商品排序" @change="replaceQuery({ sort: $event.target.value, page: '' })">
+          <option value="">综合排序</option>
+          <option value="popular">销量优先</option>
+          <option value="rating">评分优先</option>
+          <option value="priceAsc">价格从低到高</option>
+          <option value="priceDesc">价格从高到低</option>
+        </select>
+        <IconSvg name="arrow-down" :size="15" />
+      </label>
+    </section>
     <div v-if="catalogStore.loading.products" class="plist__grid">
       <SkeletonBlock variant="card" />
       <SkeletonBlock variant="card" />
@@ -147,7 +188,7 @@ async function animateProductGrid() {
       title="商品列表加载失败"
       :description="catalogStore.error.products"
       action-label="重试"
-      @action="catalogStore.fetchProductList({ petType: activePet, categoryId: activeCategoryId, page: currentPage, pageSize: 6 })"
+      @action="loadProducts"
     />
     <EmptyState
       v-else-if="!catalogStore.productList.length"
@@ -155,7 +196,7 @@ async function animateProductGrid() {
       title="暂时没有符合筛选的商品"
       description="换个分类或者宠物类型试试看。"
       action-label="清空筛选"
-      @action="setCategory('')"
+      @action="clearFilters"
     />
     <div v-else class="plist__grid">
       <ProductCard
@@ -166,7 +207,7 @@ async function animateProductGrid() {
     </div>
 
     <nav
-      v-if="catalogStore.productPagination.totalPages > 1"
+      v-if="!catalogStore.loading.products && catalogStore.productPagination.totalPages > 1"
       class="plist__pager"
       aria-label="分页"
     >
@@ -199,6 +240,7 @@ async function animateProductGrid() {
 <style scoped>
 .plist {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   padding-top: var(--space-2);
   padding-bottom: var(--space-6);
@@ -295,5 +337,45 @@ async function animateProductGrid() {
 .plist__pager-info strong {
   color: var(--color-text);
   font-size: var(--text-lg);
+}
+.plist__head { flex-wrap: wrap; }
+.plist__search, .plist__tools, .plist__tools label, .stock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.plist__search {
+  padding: 5px 5px 5px 16px;
+  background: white;
+  border-radius: 30px;
+  border: 1px solid var(--color-border);
+}
+.plist__search:focus-within { border-color: var(--color-primary); }
+.plist__search input { min-width: 0; width: 100%; font-size: 16px; }
+.plist__search button { display: grid; place-items: center; min-height: 38px; min-width: 34px; flex: none; }
+.plist__tools { font-size: 13px; color: var(--color-text-soft); flex-wrap: wrap; }
+.plist__tools span { margin-right: auto; }
+.plist__tools label { position: relative; }
+.plist__tools label svg { position: absolute; right: 8px; pointer-events: none; }
+.plist__tools select, .stock {
+  cursor: pointer;
+  background: white;
+  border-radius: 20px;
+  border: 1px solid var(--color-border);
+  min-height: 36px;
+  padding: 0 12px;
+}
+.plist__tools select { padding-right: 28px; }
+.stock[aria-pressed="true"] { background: var(--color-primary-soft); color: var(--color-primary-deep); gap: 4px; }
+@media (max-width: 380px) {
+  .plist__tools { gap: 6px; font-size: 12px; }
+  .stock { padding-inline: 8px; }
+}
+@media (min-width: 660px) {
+  .plist__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .plist__filters { flex-wrap: wrap; }
+}
+@media (min-width: 980px) {
+  .plist__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 </style>

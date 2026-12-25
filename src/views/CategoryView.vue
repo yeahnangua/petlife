@@ -178,7 +178,7 @@ async function animateCategoryResults() {
     :class="{ 'category--intro-pending': categoryIntroPending }"
   >
     <header class="category__head page-pad">
-      <p class="category__eyebrow">CATALOG</p>
+      <router-link class="category__search button-secondary" to="/products">搜索商品</router-link>
       <h1 class="category__title font-display">分类选购</h1>
     </header>
 
@@ -396,5 +396,13 @@ async function animateCategoryResults() {
   opacity: 0;
   visibility: hidden;
   transform: translateY(24px) scale(0.95);
+}
+.category__search { float: right; min-height: 38px; }
+@media (min-width: 680px) {
+  .category__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .category__layout { grid-template-columns: 116px minmax(0, 1fr); }
+}
+@media (min-width: 1050px) {
+  .category__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
 }
 </style>

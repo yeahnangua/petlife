@@ -314,3 +314,53 @@ describe('catalog integration', () => {
     expect(store.selectedSlotDate).toBeTruthy()
   })
 })
+
+describe('catalog request ordering', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    Object.values(publicApi).forEach((mock) => mock.mockReset())
+  })
+
+  it('keeps the last pet filter when an older product response arrives late', async () => {
+    const store = useCatalogStore()
+    store.categories = [{ id: 'food' }]
+    let finish
+    publicApi.getProducts.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce({ list: [{ id: 'dog-food' }] })
+    const old = store.fetchProductList({ petType: 'cat', keyword: '猫粮', sort: 'priceAsc' })
+    await vi.waitFor(() => expect(publicApi.getProducts).toHaveBeenCalledOnce())
+    await store.fetchProductList({ petType: 'dog' })
+    finish({ list: [{ id: 'cat-food' }] })
+    await old
+    expect(store.productList[0].id).toBe('dog-food')
+    expect(store.productFilters.keyword).toBe('')
+    expect(store.productFilters.sort).toBeUndefined()
+    expect(store.loading.products).toBe(false)
+  })
+
+  it('keeps the chosen day when a slower request for another store fails', async () => {
+    const store = useCatalogStore()
+    store.currentService = { id: 'service' }
+    store.selectedSlotDate = '2026-06-10'
+    let reject
+    publicApi.getStoreSlots.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+      .mockResolvedValueOnce({ list: [{ id: 'new-slot', isAvailable: true }] })
+    const first = store.selectServiceStore('new-store')
+    await store.selectServiceDate('2026-06-11')
+    reject(new Error('older request'))
+    await first
+    expect(publicApi.getStoreSlots).toHaveBeenLastCalledWith('new-store', { date: '2026-06-11', serviceId: 'service' })
+    expect(store.serviceSlots[0].id).toBe('new-slot')
+    expect(store.error.slots).toBe('')
+  })
+
+  it('retains product details when recommendations are offline', async () => {
+    const store = useCatalogStore()
+    publicApi.getProductDetail.mockResolvedValue({ item: { id: 'one' } })
+    publicApi.getProducts.mockRejectedValue(new Error('offline'))
+    await store.fetchProductDetail('one')
+    expect(store.currentProduct.id).toBe('one')
+    expect(store.error.productDetail).toBe('')
+    expect(store.relatedProducts).toEqual([])
+  })
+})

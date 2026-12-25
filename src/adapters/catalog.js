@@ -87,6 +87,7 @@ export function adaptProduct(item = {}) {
     price: item.price,
     memberPrice: item.member_price ?? item.price,
     originalPrice: item.original_price,
+    stock: item.stock,
     stockStatus: item.stock_status,
     badge: item.badge,
     tags: toArray(item.tags),

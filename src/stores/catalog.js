@@ -132,6 +132,8 @@ function paginateList(items, page, pageSize) {
 
 export const useCatalogStore = defineStore('catalog', {
   state: () => ({
+    // Ignore late responses after a filter or route has changed.
+    requests: { home: 0, products: 0, services: 0, productDetail: 0, serviceDetail: 0, slots: 0 },
     categories: [],
     homeProducts: [],
     homeServices: [],
@@ -169,7 +171,7 @@ export const useCatalogStore = defineStore('catalog', {
           return true
         }
 
-        return item.slug === value && (item.petType === petType || item.petType === 'all')
+        return item.slug === value && (!petType || item.petType === petType || item.petType === 'all')
       })
 
       return matchedCategory?.id ?? ''
@@ -186,6 +188,7 @@ export const useCatalogStore = defineStore('catalog', {
     },
 
     async fetchHomeData(petType = 'cat') {
+      const request = ++this.requests.home
       this.loading.home = true
       this.error.home = ''
 
@@ -196,40 +199,43 @@ export const useCatalogStore = defineStore('catalog', {
           getServices({ petType, page: 1, pageSize: 4 })
         ])
 
+        if (request !== this.requests.home) return
         this.categories = (categoryData.list || []).map(adaptCategory)
         this.homeProducts = (productData.list || []).map(adaptProduct)
         this.homeServices = (serviceData.list || []).map(adaptService)
       } catch (error) {
+        if (request !== this.requests.home) return
         this.error.home = getErrorMessage(error)
         this.homeProducts = []
         this.homeServices = []
       } finally {
-        this.loading.home = false
+        if (request === this.requests.home) this.loading.home = false
       }
     },
 
     async fetchProductList(filters = {}) {
+      const request = ++this.requests.products
       this.loading.products = true
       this.error.products = ''
 
-      const nextFilters = createProductFilters({
-        ...this.productFilters,
-        ...filters
-      })
+      const nextFilters = createProductFilters(filters)
 
       try {
         await this.ensureCategories()
+        if (request !== this.requests.products) return
 
         const data = await getProducts(nextFilters)
+        if (request !== this.requests.products) return
         this.productFilters = nextFilters
         this.productList = (data.list || []).map(adaptProduct)
         this.productPagination = createPagination(data.pagination || { pageSize: nextFilters.pageSize })
       } catch (error) {
+        if (request !== this.requests.products) return
         this.error.products = getErrorMessage(error)
         this.productList = []
         this.productPagination = createPagination({ pageSize: nextFilters.pageSize })
       } finally {
-        this.loading.products = false
+        if (request === this.requests.products) this.loading.products = false
       }
     },
 
@@ -257,6 +263,7 @@ export const useCatalogStore = defineStore('catalog', {
     },
 
     async fetchProductDetail(id) {
+      const request = ++this.requests.productDetail
       this.loading.productDetail = true
       this.error.productDetail = ''
 
@@ -264,23 +271,30 @@ export const useCatalogStore = defineStore('catalog', {
         const detailData = await getProductDetail(id)
         const currentProduct = adaptProductDetail(detailData.item)
         const relatedPetType = currentProduct.petType === 'all' ? 'cat' : currentProduct.petType
-        const relatedData = await getProducts({ petType: relatedPetType, page: 1, pageSize: 4 })
-
+        if (request !== this.requests.productDetail) return
         this.currentProduct = currentProduct
+        this.relatedProducts = []
+        this.loading.productDetail = false
+        const relatedData = await getProducts({ petType: relatedPetType, page: 1, pageSize: 5 })
+          .catch(() => ({ list: [] }))
+
+        if (request !== this.requests.productDetail) return
         this.relatedProducts = (relatedData.list || [])
           .map(adaptProduct)
           .filter((item) => item.id !== id)
           .slice(0, 4)
       } catch (error) {
+        if (request !== this.requests.productDetail) return
         this.error.productDetail = getErrorMessage(error)
         this.currentProduct = null
         this.relatedProducts = []
       } finally {
-        this.loading.productDetail = false
+        if (request === this.requests.productDetail) this.loading.productDetail = false
       }
     },
 
     async fetchServiceList(filters = {}) {
+      const request = ++this.requests.services
       this.loading.services = true
       this.error.services = ''
 
@@ -295,6 +309,7 @@ export const useCatalogStore = defineStore('catalog', {
           page: 1,
           pageSize: 50
         })
+        if (request !== this.requests.services) return
         const allServices = (data.list || []).map(adaptService)
         const filteredServices = nextFilters.category
           ? allServices.filter((item) => item.category === nextFilters.category)
@@ -305,15 +320,19 @@ export const useCatalogStore = defineStore('catalog', {
         this.serviceList = pagedResult.list
         this.servicePagination = pagedResult.pagination
       } catch (error) {
+        if (request !== this.requests.services) return
         this.error.services = getErrorMessage(error)
         this.serviceList = []
         this.servicePagination = createPagination({ pageSize: nextFilters.pageSize })
       } finally {
-        this.loading.services = false
+        if (request === this.requests.services) this.loading.services = false
       }
     },
 
     async fetchServiceDetail(id) {
+      ++this.requests.slots
+      this.loading.slots = false
+      const request = ++this.requests.serviceDetail
       this.loading.serviceDetail = true
       this.error.serviceDetail = ''
       this.error.slots = ''
@@ -324,6 +343,7 @@ export const useCatalogStore = defineStore('catalog', {
           getStores()
         ])
 
+        if (request !== this.requests.serviceDetail) return
         const currentService = adaptServiceDetail(serviceData.item)
         const serviceStores = (storesData.list || [])
           .map(adaptStore)
@@ -351,6 +371,7 @@ export const useCatalogStore = defineStore('catalog', {
           })
         }
       } catch (error) {
+        if (request !== this.requests.serviceDetail) return
         this.error.serviceDetail = getErrorMessage(error)
         this.currentService = null
         this.serviceStores = []
@@ -358,7 +379,7 @@ export const useCatalogStore = defineStore('catalog', {
         this.selectedStoreId = ''
         this.selectedSlotDate = ''
       } finally {
-        this.loading.serviceDetail = false
+        if (request === this.requests.serviceDetail) this.loading.serviceDetail = false
       }
     },
 
@@ -372,6 +393,10 @@ export const useCatalogStore = defineStore('catalog', {
         return []
       }
 
+      this.selectedStoreId = targetStoreId
+      this.selectedSlotDate = targetDate
+      this.serviceSlots = []
+      const request = ++this.requests.slots
       this.loading.slots = true
       this.error.slots = ''
 
@@ -380,10 +405,9 @@ export const useCatalogStore = defineStore('catalog', {
           date: targetDate,
           serviceId: targetServiceId
         })
+        if (request !== this.requests.slots) return []
         const slots = (data.list || []).map(adaptStoreSlot)
 
-        this.selectedStoreId = targetStoreId
-        this.selectedSlotDate = targetDate
         this.serviceSlots = slots
 
         if (this.currentService) {
@@ -396,11 +420,12 @@ export const useCatalogStore = defineStore('catalog', {
 
         return slots
       } catch (error) {
+        if (request !== this.requests.slots) return []
         this.error.slots = getErrorMessage(error)
         this.serviceSlots = []
         return []
       } finally {
-        this.loading.slots = false
+        if (request === this.requests.slots) this.loading.slots = false
       }
     },
 

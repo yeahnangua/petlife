@@ -132,3 +132,29 @@ describe('public catalog apis', () => {
     ])
   })
 })
+
+describe('catalog search', () => {
+  const cleanups = []
+  afterEach(() => {
+    while (cleanups.length) cleanups.pop()()
+  })
+
+  it('sorts before pagination and counts only goods available for sale', async () => {
+    const { app, db } = createSeededApp(cleanups)
+    const rows = db.prepare("SELECT id FROM products WHERE stock > 0 AND stock_status <> 'soldOut' ORDER BY member_price ASC, id").all()
+    const result = await request(app).get('/api/public/products?available=1&sort=priceAsc&page=2&pageSize=3').expect(200)
+    expect(result.body.data.pagination.total).toBe(rows.length)
+    expect(result.body.data.list.map(p => p.id)).toEqual(rows.slice(3, 6).map(p => p.id))
+    const popular = await request(app).get('/api/public/products?sort=popular&pageSize=1').expect(200)
+    expect(popular.body.data.list[0].sold_count).toBe(db.prepare('SELECT max(sold_count) AS sold FROM products').get().sold)
+  })
+
+  it('searches category names and tags and interprets percent as text', async () => {
+    const { app, db } = createSeededApp(cleanups)
+    db.prepare("UPDATE products SET tags_json = ? WHERE id = 'p-001'").run('["100%鲜肉"]')
+    const tagged = await request(app).get('/api/public/products').query({ keyword: '100%' }).expect(200)
+    expect(tagged.body.data.list.map(p => p.id)).toEqual(['p-001'])
+    const food = await request(app).get('/api/public/products').query({ keyword: '主粮' }).expect(200)
+    expect(food.body.data.list.map(p => p.id)).toEqual(['p-001', 'p-005'])
+  })
+})

@@ -108,10 +108,13 @@ export function getCategories(db) {
 
 export function getProducts(db, query = {}) {
   const pagination = parsePagination(query)
+  const text = (value) => typeof value === 'string' ? value.trim() : ''
   const filters = {
-    categoryId: query.categoryId?.trim(),
-    keyword: query.keyword?.trim(),
-    petType: query.petType?.trim()
+    categoryId: text(query.categoryId),
+    keyword: text(query.keyword).slice(0, 80),
+    petType: text(query.petType),
+    available: query.available === '1',
+    sort: query.sort
   }
 
   const total = countProducts(db, filters)
