@@ -224,7 +224,6 @@ describe('AiConsultView', () => {
   })
 
   it('shows waiting dots, fake-streams the reply, then delays recommendation cards', async () => {
-    vi.useRealTimers()
     let resolveConsult
     sendAiConsultMessage.mockReturnValueOnce(new Promise((resolve) => {
       resolveConsult = resolve
@@ -258,19 +257,19 @@ describe('AiConsultView', () => {
 
     expect(wrapper.text()).not.toContain('好')
 
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    await vi.advanceTimersByTimeAsync(30)
     await flushPromises()
 
     expect(wrapper.find('[data-test="consult-waiting-dots"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('好')
     expect(wrapper.find('[data-test="consult-recommendation-card"]').exists()).toBe(false)
 
-    await new Promise((resolve) => setTimeout(resolve, 450))
+    await vi.advanceTimersByTimeAsync(450)
     await flushPromises()
 
     expect(wrapper.find('[data-test="consult-recommendation-card"]').exists()).toBe(false)
 
-    await new Promise((resolve) => setTimeout(resolve, 80))
+    await vi.advanceTimersByTimeAsync(80)
     await flushPromises()
 
     expect(wrapper.get('[data-test="consult-recommendation-card"]').text()).toContain('鲜肉全价猫粮')
