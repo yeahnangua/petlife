@@ -36,6 +36,7 @@ import {
   updateCartItem,
   updatePet
 } from '@/api/user'
+import { setMobileToken, getMobileToken } from '@/api/mobileSession'
 import { request } from '@/api/http'
 import {
   adaptCategory,
@@ -100,6 +101,31 @@ describe('frontend api client', () => {
     }, { status: 404 }))
 
     await expect(request('/api/public/products/p-missing')).rejects.toThrow('not found')
+  })
+
+  it('turns network failures into a retryable user-facing message', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+    await expect(request('/api/public/products')).rejects.toThrow('暂时无法连接服务')
+  })
+
+  it('does not leak JSON parse errors for malformed backend responses', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('<html>oops</html>', { status: 200 }))
+
+    await expect(request('/api/public/products')).rejects.toThrow('无法识别的数据')
+  })
+
+  it('clears the expired session on a non-JSON 401 and preserves the status', async () => {
+    setMobileToken('expired')
+    fetchMock.mockResolvedValueOnce(new Response('<html/>', { status: 401 }))
+    await expect(request('/api/user/cart')).rejects.toMatchObject({ status: 401, code: 401 })
+    expect(getMobileToken()).toBe('')
+  })
+
+  it('keeps cancellation distinct from connection failures', async () => {
+    const error = new DOMException('cancelled', 'AbortError')
+    fetchMock.mockRejectedValueOnce(error)
+    await expect(request('/api/public/products')).rejects.toBe(error)
   })
 
   it('builds public api query strings and returns raw data payloads', async () => {

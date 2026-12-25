@@ -53,31 +53,26 @@ export async function request(path, options = {}) {
     }
   }
 
-  const response = await fetch(`${base}${path}`, init)
-  const text = await response.text()
-  // An old account request may complete after logout or an account switch.
-  if (token !== getMobileToken()) throw new Error('登录状态已变化，请刷新后再试')
-  const payload = text ? JSON.parse(text) : null
-  const message =
-    payload?.message ||
-    `request failed with status ${response.status}`
-
-  if (!response.ok) {
-    if (response.status === 401) {
-      handleUnauthorized()
-    }
-
-    const error = new Error(message)
-    error.status = response.status
-    error.code = payload?.code ?? response.status
-    error.data = payload?.data ?? null
-    throw error
+  let response
+  try {
+    response = await fetch(`${base}${path}`, init)
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error
+    throw new Error('暂时无法连接服务，请检查网络后重试')
   }
 
-  if (!payload || payload.code !== 0) {
-    const error = new Error(message)
+  // Read the body only once. A gateway may return HTML or no body, even on 401.
+  const payload = await response.json().catch(() => null)
+  if (token !== getMobileToken()) throw new Error('登录状态已变化，请刷新后再试')
+  if (response.status === 401) handleUnauthorized()
+
+  if (!response.ok || payload?.code !== 0) {
+    const fallback = response.ok
+      ? '服务返回了无法识别的数据，请稍后重试'
+      : `请求失败（${response.status}），请稍后重试`
+    const error = new Error(payload?.message || fallback)
     error.status = response.status
-    error.code = payload?.code ?? -1
+    error.code = payload?.code ?? response.status
     error.data = payload?.data ?? null
     throw error
   }
