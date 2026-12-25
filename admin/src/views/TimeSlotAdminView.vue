@@ -1,4 +1,5 @@
 <script setup>
+import RemoveCatalogItem from '@/components/RemoveCatalogItem.vue'
 import { computed, onMounted, ref } from 'vue'
 import TimeSlotFormDialog from '@/components/TimeSlotFormDialog.vue'
 import { useCatalogStore } from '@/stores/catalog'
@@ -21,11 +22,11 @@ async function loadPage() {
 
 async function submitTimeSlot(payload) {
   const id = catalogStore.dialogs.timeSlot.item?.id ?? null
-  await catalogStore.saveTimeSlot(payload, id)
+  await catalogStore.saveTimeSlot(payload, id).catch(() => {})
 }
 
 onMounted(() => {
-  loadPage()
+  loadPage().catch(() => {})
 })
 </script>
 
@@ -43,7 +44,7 @@ onMounted(() => {
         <button type="button" class="button-primary" @click="catalogStore.openDialog('timeSlot')">新增时段</button>
       </div>
     </div>
-    <p v-if="catalogStore.error" class="admin-list-page__error">{{ catalogStore.error }}</p>
+    <p v-if="catalogStore.error" class="admin-list-page__error" role="alert">{{ catalogStore.error }}</p>
     <div v-if="catalogStore.loading.timeSlots" class="admin-list-page__state">正在加载时段...</div>
     <div v-else class="admin-table">
       <header class="admin-table__row admin-table__row--head">
@@ -54,13 +55,14 @@ onMounted(() => {
         <span>操作</span>
       </header>
       <article v-for="item in filteredTimeSlots" :key="item.id" class="admin-table__row">
-        <span>{{ item.label }}</span>
-        <span>{{ item.start_time }} - {{ item.end_time }}</span>
-        <span>{{ item.capacity }}</span>
-        <span>{{ getEnabledLabel(item.is_enabled) }}</span>
+        <span data-label="标签">{{ item.label }}</span>
+        <span data-label="时间">{{ item.start_time }} - {{ item.end_time }}</span>
+        <span data-label="容量">{{ item.capacity }}</span>
+        <span data-label="状态">{{ getEnabledLabel(item.is_enabled) }}</span>
         <div class="admin-table__actions">
           <button type="button" @click="catalogStore.openDialog('timeSlot', item)">编辑</button>
-          <button type="button" @click="catalogStore.removeTimeSlot(item.id)">删除/停用</button>
+          <RemoveCatalogItem :item="item" label="删除/停用" :disabled="catalogStore.saving.timeSlot"
+            :action="catalogStore.removeTimeSlot" />
         </div>
       </article>
     </div>

@@ -8,7 +8,9 @@ const router = useRouter()
 const sessionStore = useSessionStore()
 
 const title = computed(() => route.meta.title || '后台管理')
-const subtitle = computed(() => (route.name === 'dashboard' ? '今日运营摘要' : 'PetLife 管理台'))
+const subtitle = computed(() => route.name === 'dashboard'
+  ? new Intl.DateTimeFormat('zh-CN', { dateStyle: 'full', timeZone: 'Asia/Shanghai' }).format(new Date())
+  : 'PetLife 管理台')
 
 function logout() {
   sessionStore.logout()
@@ -32,13 +34,12 @@ function logout() {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 20px 24px;
+  padding: 4px 6px;
   border-radius: 24px;
-  background: #fffdfa;
 }
 
 .app-header__meta {
-  color: #866549;
+  color: #536e60; font-size: 13px;
 }
 
 button {
@@ -46,7 +47,7 @@ button {
   padding: 0 16px;
   border: 0;
   border-radius: 999px;
-  background: #29211b;
+  background: #194b3a;
   color: #fff;
 }
 </style>

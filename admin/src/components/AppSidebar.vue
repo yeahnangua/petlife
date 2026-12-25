@@ -1,32 +1,30 @@
 <script setup>
-const menuItems = [
-  { label: '概览', to: '/' },
-  { label: '分类', to: '/categories' },
-  { label: '商品', to: '/products' },
-  { label: '服务', to: '/services' },
-  { label: '门店', to: '/stores' },
-  { label: '时段', to: '/time-slots' },
-  { label: '订单', to: '/orders' },
-  { label: '预约', to: '/bookings' },
-  { label: '优惠券', to: '/coupons' }
+import { ref, watchPostEffect } from 'vue'
+import { useRoute } from 'vue-router'
+import IconSvg from './IconSvg.vue'
+
+const menu = [
+  ['概览', '/', 'home'], ['订单', '/orders', 'order'], ['预约', '/bookings', 'calendar'],
+  ['分类', '/categories', 'category'], ['商品', '/products', 'box'], ['服务', '/services', 'service'],
+  ['门店', '/stores', 'location'], ['时段', '/time-slots', 'clock'], ['优惠券', '/coupons', 'coupon']
 ]
+const nav = ref(null)
+const route = useRoute()
+watchPostEffect(() => {
+  const active = Array.from(nav.value?.children || []).find(link => link.dataset.path === route.path)
+  if (active && nav.value.scrollWidth > nav.value.clientWidth) {
+    nav.value.scrollLeft = active.offsetLeft - (nav.value.clientWidth - active.offsetWidth) / 2
+  }
+})
 </script>
 
 <template>
   <aside class="app-sidebar">
-    <div class="app-sidebar__brand">
-      <p>PetLife</p>
-      <strong>Admin</strong>
-    </div>
-    <nav class="app-sidebar__nav">
-      <RouterLink
-        v-for="item in menuItems"
-        :key="item.to"
-        :to="item.to"
-        class="app-sidebar__link"
-        exact-active-class="is-active"
-      >
-        {{ item.label }}
+    <div class="brand"><IconSvg name="paw" :size="30" /> PetLife <small>Admin</small></div>
+    <nav ref="nav" aria-label="管理菜单">
+      <RouterLink v-for="[label, path, icon] in menu" :key="path" :to="path" :data-path="path"
+        class="app-sidebar__link" exact-active-class="is-active">
+        <IconSvg :name="icon" :size="20" />{{ label }}
       </RouterLink>
     </nav>
   </aside>
@@ -34,53 +32,25 @@ const menuItems = [
 
 <style scoped>
 .app-sidebar {
-  align-self: start;
-  align-content: start;
-  display: grid;
-  gap: 24px;
-  padding: 24px 20px;
-  border-radius: 28px;
-  background: #29211b;
-  color: #fff8f0;
+  position: sticky; top: 20px; align-self: start; padding: 24px 14px;
+  max-height: calc(100dvh - 40px); overflow: auto;
+  color: #f8fbf6; background: #153f33; border-radius: 24px;
 }
-
-.app-sidebar__brand p {
-  color: #d8bda4;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.app-sidebar__brand strong {
-  font-size: 28px;
-}
-
-.app-sidebar__nav {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-}
-
+.brand { display: flex; gap: 8px; align-items: center; margin: 0 8px 32px; font-size: 23px; font-weight: 800; letter-spacing: -.8px; }
+.brand svg { color: #ffe196; }
+.brand small { letter-spacing: .5px; font-size: 11px; color: #bad7c6; font-weight: 500; }
+nav { position: relative; display: grid; gap: 5px; }
 .app-sidebar__link {
-  height: 70px;
-  display: flex;
-  align-items: center;
-  padding: 12px 14px;
-  border-radius: 14px;
-  box-sizing: border-box;
-  color: inherit;
-  line-height: 1.2;
-  text-decoration: none;
-  transition:
-    background 0.18s ease,
-    transform 0.18s ease;
+  display: flex; align-items: center; gap: 14px; padding: 0 16px; min-height: 48px;
+  color: #e0ede6; border-radius: 13px; white-space: nowrap; text-decoration: none; font-size: 15px;
 }
-
-.app-sidebar__link:hover {
-  background: rgba(255, 248, 240, 0.1);
-  transform: translateX(2px);
-}
-
-.app-sidebar__link.is-active {
-  background: rgba(255, 248, 240, 0.14);
+.app-sidebar__link:hover { background: #285242; }
+.app-sidebar__link.is-active { color: #153f33; background: #f7f8e9; font-weight: 650; }
+.app-sidebar__link:nth-child(4) { margin-top: 18px; }
+@media (max-width: 900px) {
+  .app-sidebar { top: 0; z-index: 10; padding: 10px; border-radius: 18px; }
+  .brand { margin: 0 6px 8px; font-size: 20px; }
+  nav { display: flex; overflow-x: auto; scrollbar-width: thin; }
+  .app-sidebar__link, .app-sidebar__link:nth-child(4) { margin: 0; gap: 6px; min-height: 42px; padding: 0 12px; font-size: 14px; }
 }
 </style>

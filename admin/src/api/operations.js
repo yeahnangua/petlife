@@ -13,6 +13,10 @@ function withQuery(path, query = {}) {
   return queryString ? `${path}?${queryString}` : path
 }
 
+export function getDashboard() {
+  return request('/api/admin/dashboard')
+}
+
 export function listOrders(query = {}) {
   return request(withQuery('/api/admin/orders', query))
 }

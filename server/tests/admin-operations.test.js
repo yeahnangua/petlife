@@ -197,4 +197,19 @@ describe('admin order and booking operations apis', () => {
     expect(cancelResponse.body.data.booking.status).toBe('cancelled')
     expect(cancelResponse.body.data.booking.status_label).toBe('已取消')
   })
+
+  it('restricts dashboard data to counts and seven local calendar days', async () => {
+    const { app, ctx, db } = createSeededApp(cleanups)
+    await request(app).get('/api/admin/dashboard').expect(401)
+    db.prepare("UPDATE orders SET status='pendingShipment', created_at=datetime('now')").run()
+    db.prepare("UPDATE bookings SET status='pendingService', created_at=datetime('now', '-1 day')").run()
+    const res = await withAdminKey(ctx, request(app).get('/api/admin/dashboard')).expect(200)
+    const { counts, activity } = res.body.data
+    expect(counts).toMatchObject({ orders: 1, bookings: 1, products: db.prepare('SELECT COUNT(*) AS n FROM products').get().n })
+    expect(activity).toHaveLength(7)
+    expect(activity[5]).toMatchObject({ orders: 0, bookings: 1 })
+    expect(activity[6]).toMatchObject({ orders: 1, bookings: 0 })
+    expect(res.text).not.toContain('receiver_')
+    expect(res.headers['cache-control']).toBe('no-store')
+  })
 })

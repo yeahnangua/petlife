@@ -266,10 +266,10 @@ onMounted(() => {
         <span>操作</span>
       </header>
       <article v-for="item in campaigns" :key="item.id" class="admin-table__row coupon-row">
-        <span>{{ item.name }}</span>
-        <span>{{ formatCouponTarget(item.target_type) }} · 满 {{ item.min_order_amount }} 减 {{ item.discount_amount }} · {{ item.description }}</span>
-        <span>{{ formatCampaignStatus(item.status) }}</span>
-        <span>{{ item.issued_count }} / {{ item.total_limit || '不限' }}</span>
+        <span data-label="名称">{{ item.name }}</span>
+        <span data-label="优惠内容">{{ formatCouponTarget(item.target_type) }} · 满 {{ item.min_order_amount }} 减 {{ item.discount_amount }} · {{ item.description }}</span>
+        <span data-label="状态">{{ formatCampaignStatus(item.status) }}</span>
+        <span data-label="发行">{{ item.issued_count }} / {{ item.total_limit || '不限' }}</span>
         <div class="admin-table__actions">
           <button type="button" :disabled="item.status === 'disabled'" :data-test="`issue-${item.id}`" @click="submitIssue(item.id)">发放</button>
           <button
@@ -323,9 +323,9 @@ onMounted(() => {
           <span>操作</span>
         </header>
         <article v-for="item in issuedCoupons" :key="item.id" class="admin-table__row issued-row">
-          <span>{{ item.name }} · {{ formatCouponTarget(item.target_type) }}</span>
-          <span>{{ item.user_id }}</span>
-          <span>{{ formatUserCouponStatus(item.status) }}</span>
+          <span data-label="券">{{ item.name }} · {{ formatCouponTarget(item.target_type) }}</span>
+          <span data-label="用户">{{ item.user_id }}</span>
+          <span data-label="状态">{{ formatUserCouponStatus(item.status) }}</span>
           <div class="admin-table__actions">
             <button
               v-if="item.status === 'disabled'"

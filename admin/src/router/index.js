@@ -13,6 +13,12 @@ import BookingAdminView from '@/views/BookingAdminView.vue'
 import CouponAdminView from '@/views/CouponAdminView.vue'
 import LoginView from '@/views/LoginView.vue'
 
+function loginRoute(to) {
+  return to.path === '/' || to.path === '/login' || !to.matched.length
+    ? { path: '/login' }
+    : { path: '/login', query: { redirect: to.fullPath } }
+}
+
 export function createAdminRouter(pinia) {
   const router = createRouter({
     history: createWebHashHistory(),
@@ -88,8 +94,8 @@ export function createAdminRouter(pinia) {
 
   registerUnauthorizedHandler(() => {
     const sessionStore = useSessionStore(pinia)
-    sessionStore.logout()
-    router.replace('/login')
+    sessionStore.logout(true)
+    router.replace(loginRoute(router.currentRoute.value))
   })
 
   router.beforeEach((to) => {
@@ -100,7 +106,7 @@ export function createAdminRouter(pinia) {
     }
 
     if (to.path !== '/login' && !sessionStore.isAuthenticated) {
-      return { path: '/login' }
+      return loginRoute(to)
     }
 
     return true

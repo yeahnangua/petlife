@@ -1,4 +1,5 @@
 <script setup>
+import RemoveCatalogItem from '@/components/RemoveCatalogItem.vue'
 import { computed, onMounted, ref } from 'vue'
 import StoreFormDialog from '@/components/StoreFormDialog.vue'
 import { useCatalogStore } from '@/stores/catalog'
@@ -21,11 +22,11 @@ async function loadPage() {
 
 async function submitStore(payload) {
   const id = catalogStore.dialogs.store.item?.id ?? null
-  await catalogStore.saveStore(payload, id)
+  await catalogStore.saveStore(payload, id).catch(() => {})
 }
 
 onMounted(() => {
-  loadPage()
+  loadPage().catch(() => {})
 })
 </script>
 
@@ -43,7 +44,7 @@ onMounted(() => {
         <button type="button" class="button-primary" @click="catalogStore.openDialog('store')">新增门店</button>
       </div>
     </div>
-    <p v-if="catalogStore.error" class="admin-list-page__error">{{ catalogStore.error }}</p>
+    <p v-if="catalogStore.error" class="admin-list-page__error" role="alert">{{ catalogStore.error }}</p>
     <div v-if="catalogStore.loading.stores" class="admin-list-page__state">正在加载门店...</div>
     <div v-else class="admin-table">
       <header class="admin-table__row admin-table__row--head">
@@ -54,13 +55,14 @@ onMounted(() => {
         <span>操作</span>
       </header>
       <article v-for="item in filteredStores" :key="item.id" class="admin-table__row">
-        <span>{{ item.name }}</span>
-        <span>{{ item.phone }}</span>
-        <span>{{ item.business_hours }}</span>
-        <span>{{ getPublishStatusLabel(item.status) }}</span>
+        <span data-label="门店">{{ item.name }}</span>
+        <span data-label="电话">{{ item.phone }}</span>
+        <span data-label="营业时间">{{ item.business_hours }}</span>
+        <span data-label="状态">{{ getPublishStatusLabel(item.status) }}</span>
         <div class="admin-table__actions">
           <button type="button" @click="catalogStore.openDialog('store', item)">编辑</button>
-          <button type="button" @click="catalogStore.removeStore(item.id)">删除/下架</button>
+          <RemoveCatalogItem :item="item" label="删除/下架" :disabled="catalogStore.saving.store"
+            :action="catalogStore.removeStore" />
         </div>
       </article>
     </div>

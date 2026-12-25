@@ -1,4 +1,5 @@
 <script setup>
+import RemoveCatalogItem from '@/components/RemoveCatalogItem.vue'
 import { computed, onMounted, ref } from 'vue'
 import ServiceFormDialog from '@/components/ServiceFormDialog.vue'
 import { useCatalogStore } from '@/stores/catalog'
@@ -21,11 +22,11 @@ async function loadPage() {
 
 async function submitService(payload) {
   const id = catalogStore.dialogs.service.item?.id ?? null
-  await catalogStore.saveService(payload, id)
+  await catalogStore.saveService(payload, id).catch(() => {})
 }
 
 onMounted(() => {
-  loadPage()
+  loadPage().catch(() => {})
 })
 </script>
 
@@ -43,7 +44,7 @@ onMounted(() => {
         <button type="button" class="button-primary" @click="catalogStore.openDialog('service')">新增服务</button>
       </div>
     </div>
-    <p v-if="catalogStore.error" class="admin-list-page__error">{{ catalogStore.error }}</p>
+    <p v-if="catalogStore.error" class="admin-list-page__error" role="alert">{{ catalogStore.error }}</p>
     <div v-if="catalogStore.loading.services" class="admin-list-page__state">正在加载服务...</div>
     <div v-else class="admin-table">
       <header class="admin-table__row admin-table__row--head">
@@ -54,13 +55,14 @@ onMounted(() => {
         <span>操作</span>
       </header>
       <article v-for="item in filteredServices" :key="item.id" class="admin-table__row">
-        <span>{{ item.title }}</span>
-        <span>{{ item.duration_minutes }} 分钟</span>
-        <span>¥{{ item.member_price }}</span>
-        <span>{{ getPublishStatusLabel(item.status) }}</span>
+        <span data-label="标题">{{ item.title }}</span>
+        <span data-label="时长">{{ item.duration_minutes }} 分钟</span>
+        <span data-label="价格">¥{{ item.member_price }}</span>
+        <span data-label="状态">{{ getPublishStatusLabel(item.status) }}</span>
         <div class="admin-table__actions">
           <button type="button" @click="catalogStore.openDialog('service', item)">编辑</button>
-          <button type="button" @click="catalogStore.removeService(item.id)">删除/下架</button>
+          <RemoveCatalogItem :item="item" label="删除/下架" :disabled="catalogStore.saving.service"
+            :action="catalogStore.removeService" />
         </div>
       </article>
     </div>

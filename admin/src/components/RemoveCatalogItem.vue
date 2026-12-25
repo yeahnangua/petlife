@@ -1,0 +1,23 @@
+<script setup>
+import { ref } from 'vue'
+import ConfirmDialog from './ConfirmDialog.vue'
+
+const props = defineProps({
+  item: { type: Object, required: true },
+  action: { type: Function, required: true },
+  label: { type: String, required: true },
+  disabled: Boolean
+})
+
+const open = ref(false)
+async function remove() {
+  open.value = false
+  if (!props.disabled) await props.action(props.item.id).catch(() => {}) // Displayed by the catalog store.
+}
+</script>
+
+<template>
+  <button type="button" :disabled="disabled" @click="open = true">{{ label }}</button>
+  <ConfirmDialog v-if="open" open danger :title="'确定' + label + '？'"
+    :desc="item.title || item.name || item.label" :confirm-label="label" @cancel="open = false" @confirm="remove" />
+</template>

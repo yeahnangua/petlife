@@ -1,173 +1,126 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { listCategories, listProducts, listServices, listStores } from '@/api/catalog'
-import { listBookings, listOrders } from '@/api/operations'
+import IconSvg from '@/components/IconSvg.vue'
+import { getDashboard } from '@/api/operations'
 
+const summary = ref(null)
 const loading = ref(false)
 const error = ref('')
-const stats = ref({
-  categories: 0,
-  products: 0,
-  services: 0,
-  stores: 0,
-  orders: 0,
-  bookings: 0
-})
+const updated = ref('')
+const tasks = [
+  ['orders', '待发货订单', '/orders?status=pendingShipment', 'truck'],
+  ['bookings', '待服务预约', '/bookings?status=pendingService', 'calendar'],
+  ['soldOut', '在售缺货商品', '/products?stock=soldOut', 'box']
+]
+const categories = [
+  ['products', '商品', 'box'], ['services', '服务', 'service'],
+  ['stores', '门店', 'location'], ['categories', '分类', 'category']
+]
+const peak = computed(() => Math.max(1, ...summary.value.activity.flatMap(day => [day.orders, day.bookings])))
+const total = key => summary.value.activity.reduce((sum, day) => sum + day[key], 0)
 
-const statCards = computed(() => [
-  { id: 'categories', title: '分类', description: '当前可维护分类数', value: stats.value.categories },
-  { id: 'products', title: '商品', description: '后台商品总数', value: stats.value.products },
-  { id: 'services', title: '服务', description: '可运营服务数', value: stats.value.services },
-  { id: 'stores', title: '门店', description: '门店配置总数', value: stats.value.stores },
-  { id: 'orders', title: '待发货订单', description: '需要跟进履约的订单', value: stats.value.orders },
-  { id: 'bookings', title: '待服务预约', description: '等待门店接待的预约', value: stats.value.bookings }
-])
-
-async function loadDashboard() {
+async function refresh() {
   loading.value = true
   error.value = ''
-
   try {
-    const [categories, products, services, stores, orders, bookings] = await Promise.all([
-      listCategories(),
-      listProducts(),
-      listServices(),
-      listStores(),
-      listOrders({ status: 'pendingShipment' }),
-      listBookings({ status: 'pendingService' })
-    ])
-
-    stats.value = {
-      categories: categories.list?.length ?? 0,
-      products: products.list?.length ?? 0,
-      services: services.list?.length ?? 0,
-      stores: stores.list?.length ?? 0,
-      orders: orders.list?.length ?? 0,
-      bookings: bookings.list?.length ?? 0
-    }
-  } catch (requestError) {
-    if (requestError instanceof Error && requestError.message === 'unauthorized') {
-      return
-    }
-
-    error.value = requestError instanceof Error ? requestError.message : '后台概览加载失败'
+    const data = await getDashboard()
+    if (!data.counts || !Array.isArray(data.activity)) throw new Error('概览数据不完整，请刷新重试')
+    summary.value = data
+    updated.value = new Date().toLocaleTimeString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
+  } catch (err) {
+    error.value = err.message || '暂时无法加载概览'
   } finally {
     loading.value = false
   }
 }
 
-onMounted(() => {
-  loadDashboard()
-})
+onMounted(refresh)
 </script>
 
 <template>
-  <section class="dashboard-view">
-    <div class="dashboard-view__hero">
-      <div>
-        <p class="dashboard-view__eyebrow">运营概览</p>
-        
-      </div>
-      <button type="button" class="dashboard-view__refresh" @click="loadDashboard">
-        刷新概览
-      </button>
+  <section class="dashboard" :aria-busy="loading">
+    <header>
+      <h2>待处理</h2>
+      <span v-if="updated">更新于 {{ updated }}</span>
+      <button type="button" :disabled="loading" @click="refresh">{{ loading ? '更新中…' : '刷新概览' }}</button>
+    </header>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <div v-if="summary" class="tasks">
+      <RouterLink v-for="[id, label, path, icon] in tasks" :key="id" :to="path" :data-test="'stat-' + id">
+        <IconSvg :name="icon" :size="24" />
+        {{ label }}<strong>{{ summary.counts[id] }}</strong>
+        <IconSvg name="arrow-right" :size="18" />
+      </RouterLink>
     </div>
-
-    <div v-if="loading" class="dashboard-view__state">正在加载后台概览...</div>
-    <div v-else-if="error" class="dashboard-view__state is-error">{{ error }}</div>
-    <div v-else class="dashboard-view__grid">
-      <article
-        v-for="card in statCards"
-        :key="card.id"
-        :data-test="`stat-${card.id}`"
-        class="dashboard-view__card"
-      >
-        <p class="dashboard-view__label">{{ card.title }}</p>
-        <strong>{{ card.value }}</strong>
-        <span>{{ card.description }}</span>
-      </article>
+    <div v-if="summary" class="overview">
+      <section class="trend">
+        <h2>近 7 天新增</h2>
+        <div class="legend">
+          <span>商品订单 <b>{{ total('orders') }}</b></span>
+          <span>服务预约 <b>{{ total('bookings') }}</b></span>
+        </div>
+        <div class="days" role="list" aria-label="按北京时间统计，含已取消记录">
+          <div v-for="day in summary.activity" :key="day.day" role="listitem"
+            :aria-label="day.day + '，订单 ' + day.orders + '，预约 ' + day.bookings">
+            <div class="bars" aria-hidden="true">
+              <span v-for="key in ['orders', 'bookings']" :key="key"
+                :style="{ height: day[key] / peak * 100 + '%' }"><b>{{ day[key] }}</b></span>
+            </div>
+            <time :datetime="day.day">{{ day.day.slice(5).replace('-', '/') }}</time>
+          </div>
+        </div>
+        <p>按北京时间统计，包含已取消记录</p>
+      </section>
+      <section class="catalog">
+        <h2>店铺资料</h2>
+        <RouterLink v-for="[id, label, icon] in categories" :key="id" :to="'/' + id" :data-test="'stat-' + id">
+          <IconSvg :name="icon" :size="18" />{{ label }}<strong>{{ summary.counts[id] }}</strong>
+          <IconSvg name="arrow-right" :size="16" />
+        </RouterLink>
+      </section>
     </div>
   </section>
 </template>
 
 <style scoped>
-.dashboard-view {
-  display: grid;
-  gap: 24px;
+.dashboard { --green: #246149; --gold: #e7aa51; display: grid; gap: 22px; }
+header, a, .legend, .legend span { display: flex; align-items: center; gap: 10px; }
+header { flex-wrap: wrap; }
+header span, .trend p { font-size: 12px; color: #667369; }
+header h2, .catalog strong { margin-right: auto; }
+header button { padding: 9px 15px; background: #eff4ec; color: var(--green); border: 0; border-radius: 12px; }
+a { text-decoration: none; border-radius: 18px; }
+a:hover, header button:hover { box-shadow: inset 0 0 0 2px #81a28e; }
+.tasks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.tasks a { display: grid; grid-template-columns: 26px 1fr auto; background: #ecf4eb; padding: 20px 24px; }
+.tasks a:first-child { background: #194b3a; color: #fff; }
+.tasks a:last-child { background: #fff3dc; color: #6d461c; }
+.tasks strong { grid-column: 1 / 3; font-size: 36px; line-height: 1.2; }
+.overview { display: grid; grid-template-columns: 2fr minmax(240px, 1fr); gap: 20px; }
+.overview section { min-width: 0; border: 1px solid #e3e9e0; border-radius: 20px; padding: 22px; }
+.legend { gap: 18px; margin-top: 12px; font-size: 13px; }
+.legend span::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+.legend span + span::before, .bars span + span { background: var(--gold); }
+.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 34px 0 18px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.bars { height: 138px; border-bottom: 1px solid #dce4d9; display: flex; align-items: end; justify-content: center; gap: 8%; margin-bottom: 6px; background: repeating-linear-gradient(0deg, #f0f3ef 0 1px, transparent 1px 33.33%); }
+.bars span { position: relative; background: var(--green); width: min(32%, 20px); min-height: 2px; border-radius: 6px 6px 0 0; }
+.bars b { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); }
+.catalog { display: grid; gap: 8px; }
+.catalog a { padding: 12px; background: #f6f8f4; border-radius: 12px; }
+.catalog strong { margin-left: auto; margin-right: 0; font-size: 18px; }
+[role=alert] { color: #a1422e; }
+@media (max-width: 1080px) {
+  .overview { grid-template-columns: minmax(0, 1fr); }
+  .tasks a { padding: 16px; }
 }
-
-.dashboard-view__hero {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 24px;
-  border-radius: 24px;
-  background: linear-gradient(135deg, #f8efe4 0%, #fff8f0 100%);
-}
-
-.dashboard-view__eyebrow {
-  color: #866549;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.dashboard-view__copy,
-.dashboard-view__card span {
-  color: #6d5e4e;
-  line-height: 1.6;
-}
-
-.dashboard-view__refresh {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 14px;
-  background: #29211b;
-  color: #fff;
-}
-
-.dashboard-view__state {
-  padding: 24px;
-  border-radius: 20px;
-  background: #fff7ef;
-  color: #6d5e4e;
-}
-
-.dashboard-view__state.is-error {
-  color: #b15b38;
-}
-
-.dashboard-view__grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.dashboard-view__card {
-  display: grid;
-  gap: 10px;
-  padding: 20px;
-  border-radius: 20px;
-  background: #fffdfa;
-}
-
-.dashboard-view__label {
-  color: #866549;
-}
-
-.dashboard-view__card strong {
-  font-size: 32px;
-  line-height: 1;
-}
-
-@media (max-width: 900px) {
-  .dashboard-view__hero {
-    flex-direction: column;
-  }
-
-  .dashboard-view__grid {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 700px) {
+  .tasks { grid-template-columns: 1fr; gap: 8px; }
+  .tasks a { display: flex; padding: 14px 16px; border-radius: 14px; }
+  .tasks strong { font-size: 24px; margin-left: auto; }
+  .overview section { padding: 16px 10px; }
+  .days { font-size: 10px; }
+  .catalog { grid-template-columns: 1fr 1fr; }
+  .catalog h2 { grid-column: 1 / -1; }
+  .catalog a { padding: 10px 6px; gap: 4px; }
 }
 </style>

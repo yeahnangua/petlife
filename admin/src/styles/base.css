@@ -1,0 +1,60 @@
+@import './tokens.css';
+
+* { box-sizing: border-box; }
+body, h1, h2, h3, h4, p { margin: 0; }
+body { font: 14px/1.55 var(--font-body); color: #20392f; background: #f4f5ef; }
+button, input, select, textarea { color: inherit; font: inherit; }
+button, select { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .6; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid #ce822e; outline-offset: 3px; }
+h1 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -.03em; }
+h2 { font-size: 19px; }
+h3 { font-size: 16px; }
+.admin-layout__content :is(.admin-list-page, .operations-page, .operations-panel, .admin-table, .admin-list-page__header, .issued-section) {
+  min-width: 0; grid-template-columns: minmax(0, 1fr);
+}
+.admin-layout__content :is(.admin-list-page__header, .admin-list-page__filters, .operations-page__toolbar, .operations-page__filters, .operations-detail__header, .operations-detail__actions, .admin-table__actions) {
+  flex-wrap: wrap; gap: 10px;
+}
+.admin-layout__content .button-primary { background: #194b3a; color: white; min-height: 40px; }
+.admin-layout__content .button-primary:hover { background: #23634c; }
+.admin-layout__content .admin-table { border: 1px solid #e6e9e0; border-radius: 16px; }
+.admin-layout__content .admin-table .admin-table__row {
+  display: grid; grid-template-columns: 1.55fr 1.15fr 1.25fr .86fr 180px;
+  padding: 14px 18px; gap: 12px; align-items: center;
+  background: white; border-bottom: 1px solid #eef0eb; overflow-wrap: anywhere;
+}
+.admin-layout__content .admin-table .issued-row { grid-template-columns: 1.5fr 1fr 1fr 144px; }
+.admin-layout__content .admin-table .admin-table__row--head { background: #eef3ec; color: #44594c; font-size: 13px; }
+.admin-layout__content .admin-table article:hover { background: #fafbf7; }
+.admin-layout__content .admin-table__actions { justify-content: start; gap: 6px; }
+.admin-layout__content .admin-table__actions button { min-height: 38px; padding: 0 12px; border: 0; color: #25513e; background: #e9f0e8; border-radius: 10px; }
+.admin-layout__content .admin-table__actions button + button { color: #99402e; background: #fbece6; }
+.admin-layout__content .operations-panel { background: #f4f6f0; overflow-wrap: anywhere; }
+.admin-layout__content .operations-list-item.is-active { outline: 2px solid #43745c; }
+.admin-layout__content .operations-list-item { background: white; min-width: 0; }
+.admin-layout__content .operations-panel__state { background: #fff; color: #5d7065; }
+@media (max-width: 1140px) {
+  .admin-layout__content .operations-page__layout { grid-template-columns: minmax(0, 1fr); }
+  .admin-layout__content .operations-page__layout aside { max-height: 340px; overflow: auto; }
+  .admin-layout__content .admin-table .admin-table__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-layout__content .admin-table .admin-table__row--head { display: none; }
+  .admin-layout__content .admin-table article > :first-child { grid-column: 1 / -1; font-weight: 650; }
+  .admin-layout__content .admin-table__actions { grid-column: 1 / -1; }
+  .admin-layout__content .admin-table [data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: #60776b; }
+}
+@media (max-width: 600px) {
+  .admin-layout__content :is(.coupon-form, .coupon-issue, .coupon-filter) label { min-width: 0; width: 100%; }
+  .admin-layout__content :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+  .admin-layout__content .operations-panel { padding: 14px; }
+  .admin-layout__content .dialog-backdrop { padding: 10px; }
+  .admin-layout__content .dialog-card { max-height: calc(100dvh - 24px); overflow: auto; padding: 16px; }
+  .admin-layout__content .dialog-card__grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-layout__content .operations-list-item { flex-wrap: wrap; gap: 6px; }
+}
+
+.admin-layout__content .operations-detail__grid > div { display: grid; gap: 4px; }
+.admin-layout__content .dialog-backdrop { z-index: 20; }
+.admin-layout__content .dialog-card__grid > * { min-width: 0; }
+.admin-layout__content .operations-page [role=status] { color: #23533d; background: #edf6ef; padding: 12px; border-radius: 12px; }

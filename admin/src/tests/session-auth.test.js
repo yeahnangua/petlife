@@ -48,7 +48,7 @@ async function mountAdminApp(path = '/', adminKey = '') {
 describe('admin session auth', () => {
   beforeEach(() => {
     localStorage.clear()
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createApiResponse({ list: [] })))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(createApiResponse({ counts: {}, activity: [] })))
   })
 
   it('redirects unauthenticated visitors to the login page', async () => {
@@ -56,6 +56,17 @@ describe('admin session auth', () => {
 
     expect(router.currentRoute.value.fullPath).toBe('/login')
     expect(wrapper.text()).toContain('管理员登录')
+  })
+
+  it('restores a filtered queue after login', async () => {
+    const path = '/orders?status=pendingShipment'
+    const { router, wrapper } = await mountAdminApp(path)
+    expect(router.currentRoute.value.query.redirect).toBe(path)
+    await wrapper.get('input[type=password]').setValue('demo-admin-key')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(path)
+    expect(wrapper.get('[aria-label="订单状态"]').element.value).toBe('pendingShipment')
   })
 
   it('allows entering the admin shell once an admin key exists', async () => {
@@ -78,13 +89,10 @@ describe('admin session auth', () => {
   })
 
   it('loads the dashboard summary and sends x-admin-key on every admin request', async () => {
-    global.fetch
-      .mockResolvedValueOnce(createApiResponse({ list: [{ id: 'cat-1' }, { id: 'cat-2' }] }))
-      .mockResolvedValueOnce(createApiResponse({ list: [{ id: 'prod-1' }, { id: 'prod-2' }, { id: 'prod-3' }] }))
-      .mockResolvedValueOnce(createApiResponse({ list: [{ id: 'svc-1' }, { id: 'svc-2' }] }))
-      .mockResolvedValueOnce(createApiResponse({ list: [{ id: 'store-1' }] }))
-      .mockResolvedValueOnce(createApiResponse({ list: [{ id: 'order-1' }, { id: 'order-2' }] }))
-      .mockResolvedValueOnce(createApiResponse({ list: [{ id: 'booking-1' }] }))
+    global.fetch.mockResolvedValueOnce(createApiResponse({
+      counts: { categories: 2, products: 3, services: 2, stores: 1, orders: 2, bookings: 1, soldOut: 1 },
+      activity: [{ day: '2026-12-24', orders: 1, bookings: 0 }]
+    }))
 
     const { wrapper } = await mountAdminApp('/', 'demo-admin-key')
 
@@ -102,12 +110,12 @@ describe('admin session auth', () => {
     expect(wrapper.get('[data-test="stat-stores"]').text()).toContain('1')
     expect(wrapper.get('[data-test="stat-orders"]').text()).toContain('2')
     expect(wrapper.get('[data-test="stat-bookings"]').text()).toContain('1')
-    expect(global.fetch.mock.calls[0][0]).toBe('/api/admin/categories')
+    expect(global.fetch).toHaveBeenCalledOnce()
+    expect(global.fetch.mock.calls[0][0]).toBe('/api/admin/dashboard')
     expect(global.fetch.mock.calls[0][1].headers.get('x-admin-key')).toBe('demo-admin-key')
-    expect(global.fetch.mock.calls[4][0]).toBe('/api/admin/orders?status=pendingShipment')
-    expect(global.fetch.mock.calls[4][1].headers.get('x-admin-key')).toBe('demo-admin-key')
-    expect(global.fetch.mock.calls[5][0]).toBe('/api/admin/bookings?status=pendingService')
-    expect(global.fetch.mock.calls[5][1].headers.get('x-admin-key')).toBe('demo-admin-key')
+    expect(wrapper.get('[data-test="stat-orders"]').attributes('href')).toContain('/orders?status=pendingShipment')
+    expect(wrapper.get('[data-test="stat-bookings"]').attributes('href')).toContain('/bookings?status=pendingService')
+    expect(wrapper.get('[data-test="stat-soldOut"]').attributes('href')).toContain('/products?stock=soldOut')
   })
 
   it('clears session and returns to login when an admin request gets 401', async () => {
