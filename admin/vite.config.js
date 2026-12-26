@@ -17,7 +17,7 @@ export default defineConfig({
   },
   server: {
     port: 5174,
-    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../src/lib/storeTime.js', import.meta.url)), fileURLToPath(new URL('../src/shared/support', import.meta.url))] },
+    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../src/lib/storeTime.js', import.meta.url)), fileURLToPath(new URL('../src/shared', import.meta.url))] },
     host: '0.0.0.0',
     proxy: {
       '/api': {

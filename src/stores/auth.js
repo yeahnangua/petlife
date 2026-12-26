@@ -74,13 +74,22 @@ export const useAuthStore = defineStore('mobile-auth', {
         return true
       }
 
+      const token = this.token
       try {
         const data = await getSession()
-        this.user = data.user ?? null
+        if (token !== this.token || token !== getMobileToken()) return false
+        if (!data?.user?.id) throw new Error('暂时无法核对登录状态')
+        this.user = data.user
         this.checked = true
+        this.error = ''
         return true
       } catch (error) {
-        this.clearSession()
+        if (token !== this.token || token !== getMobileToken()) return false
+        if (error.status === 401) this.clearSession()
+        else {
+          this.checked = false
+          this.error = '暂时无法核对登录状态，请检查网络后重试'
+        }
         return false
       }
     },
@@ -105,20 +114,15 @@ export const useAuthStore = defineStore('mobile-auth', {
     async consumeWechatOAuthToken(token) {
       this.loading = true
       this.error = ''
+      if (this.token !== token) clearAccountState()
+      this.user = null
+      this.checked = false
       this.token = token || ''
       setMobileToken(this.token)
 
       try {
-        const data = await getSession()
-        this.setSession({
-          token: this.token,
-          user: data.user
-        })
-        return data
-      } catch (error) {
-        this.clearSession()
-        this.error = error instanceof Error ? error.message : '登录失败'
-        throw error
+        if (!await this.ensureSession()) throw new Error(this.error || '登录失败')
+        return { user: this.user }
       } finally {
         this.loading = false
       }
@@ -129,7 +133,8 @@ export const useAuthStore = defineStore('mobile-auth', {
           await logoutSession()
         }
       } finally {
-        this.clearSession()
+        if (this.token === getMobileToken()) this.clearSession()
+        else this.loadFromStorage()
       }
     }
   }

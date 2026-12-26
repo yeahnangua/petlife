@@ -1,4 +1,5 @@
 <script setup>
+import NetworkNotice from './shared/network/NetworkNotice.vue'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import StoreHeader from '@/components/StoreHeader.vue'
@@ -31,6 +32,7 @@ const shellBottomOffset = computed(() =>
         </router-view>
       </main>
       <TabBar v-if="!hideShell && isTabRoute" />
+      <NetworkNotice />
       <Toast />
     </div>
   </div>

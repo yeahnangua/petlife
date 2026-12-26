@@ -1,0 +1,12 @@
+{
+  "name": "PetLife 宠物生活馆",
+  "short_name": "PetLife",
+  "description": "选购宠物好物，预约到店洗护，记录宠物成长。",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fffcf8",
+  "theme_color": "#fffcf8",
+  "icons": [{ "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any maskable" }]
+}

@@ -21,7 +21,7 @@ export function getWechatOAuthStartUrl(redirect = '/') {
 }
 
 export function getSession() {
-  return request('/api/auth/session')
+  return request('/api/auth/session', { timeoutMs: 10000 })
 }
 
 export function logoutSession() {

@@ -1,3 +1,4 @@
+import { fetchJson } from '../shared/network/transport'
 import { getMobileToken, handleUnauthorized } from './mobileSession'
 
 function isPlainObject(value) {
@@ -25,6 +26,7 @@ export async function request(path, options = {}) {
     method = 'GET',
     headers = {},
     body,
+    timeoutMs,
     ...rest
   } = options
 
@@ -53,16 +55,9 @@ export async function request(path, options = {}) {
     }
   }
 
-  let response
-  try {
-    response = await fetch(`${base}${path}`, init)
-  } catch (error) {
-    if (error?.name === 'AbortError') throw error
-    throw new Error('暂时无法连接服务，请检查网络后重试')
-  }
-
-  // Read the body only once. A gateway may return HTML or no body, even on 401.
-  const payload = await response.json().catch(() => null)
+  const { response, payload } = await fetchJson(
+    `${base}${path}`, init, '暂时无法连接服务，请检查网络后重试', timeoutMs
+  )
   if (token !== getMobileToken()) throw new Error('登录状态已变化，请刷新后再试')
   if (response.status === 401) handleUnauthorized()
 

@@ -1,3 +1,4 @@
+import RecoveryView from '@/shared/network/RecoveryView.vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { registerUnauthorizedHandler } from '@/api/mobileSession'
 import { useAuthStore } from '@/stores/auth'
@@ -7,6 +8,18 @@ import { useAuthStore } from '@/stores/auth'
  * 后续 Codex 可在 meta 上追加权限/埋点/过渡方向等字段。
  */
 export const routes = [
+  {
+    path: '/reconnect',
+    name: 'reconnect',
+    component: RecoveryView,
+    meta: { public: true, hideShell: true, title: '重新连接' }
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: RecoveryView,
+    meta: { public: true, hideShell: true, title: '页面不存在' }
+  },
   {
     path: '/login',
     name: 'login',
@@ -192,7 +205,8 @@ export function createMobileRouter(pinia, routeDefinitions = routes) {
     const authStore = useAuthStore(pinia)
     authStore.clearSession()
 
-    if (!router.currentRoute.value.meta.browse && router.currentRoute.value.path !== '/login') {
+    const current = router.currentRoute.value
+    if (current.matched.length && !current.meta.browse && !current.meta.public) {
       router.replace({
         path: '/login',
         query: { redirect: router.currentRoute.value.fullPath || '/' }
@@ -210,6 +224,7 @@ export function createMobileRouter(pinia, routeDefinitions = routes) {
         await authStore.consumeWechatOAuthToken(to.query.wechat_token)
         return redirectPath
       } catch {
+        if (authStore.token) return { path: '/reconnect', query: { redirect: redirectPath }, replace: true }
         return {
           path: '/login',
           query: redirectPath === '/' ? {} : { redirect: redirectPath }
@@ -232,6 +247,7 @@ export function createMobileRouter(pinia, routeDefinitions = routes) {
     if (to.meta.browse) return true
 
     if (!authenticated) {
+      if (authStore.token) return { path: '/reconnect', query: { redirect: to.fullPath } }
       return {
         path: '/login',
         query: { redirect: to.fullPath }

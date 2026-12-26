@@ -1,3 +1,4 @@
+import RecoveryView from '../../../src/shared/network/RecoveryView.vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import { registerUnauthorizedHandler } from '@/api/auth'
@@ -23,6 +24,11 @@ export function createAdminRouter(pinia) {
   const router = createRouter({
     history: createWebHashHistory(),
     routes: [
+      {
+        path: '/:pathMatch(.*)*',
+        component: RecoveryView,
+        meta: { title: '页面不存在' }
+      },
       {
         path: '/login',
         name: 'login',

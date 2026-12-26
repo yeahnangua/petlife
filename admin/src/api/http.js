@@ -1,3 +1,4 @@
+import { fetchJson } from '../../../src/shared/network/transport'
 import { getAdminKey, handleUnauthorized } from '@/api/auth'
 
 function buildHeaders(adminKey, body, headers = {}) {
@@ -19,22 +20,13 @@ function buildHeaders(adminKey, body, headers = {}) {
 }
 
 export async function request(path, options = {}) {
-  const { body, headers, ...rest } = options
+  const { body, headers, timeoutMs, ...rest } = options
   const adminKey = getAdminKey()
-  let response
-
-  try {
-    response = await fetch(path, {
-      ...rest,
-      headers: buildHeaders(adminKey, body, headers),
-      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined
-    })
-  } catch (error) {
-    if (error?.name === 'AbortError') throw error
-    throw new Error('暂时无法连接后台，请确认服务已启动后重试')
-  }
-
-  const payload = await response.json().catch(() => null)
+  const { response, payload } = await fetchJson(path, {
+    ...rest,
+    headers: buildHeaders(adminKey, body, headers),
+    body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined
+  }, '暂时无法连接后台，请确认服务已启动后重试', timeoutMs)
   if (adminKey !== getAdminKey()) throw new Error('登录状态已变化，请刷新后再试')
   if (response.status === 401) {
     handleUnauthorized()
