@@ -128,6 +128,7 @@ function mapProfile(db, userId, user) {
     member_level: user.member_level,
     points: user.points,
     join_date: user.created_at.slice(0, 7),
+    support_answers: db.prepare("SELECT COUNT(*) AS n FROM support_threads WHERE user_id=? AND status='answered'").get(userId).n,
     coupon_count: getAvailableCouponCount(db, userId),
     pet_count: listPetsByUserId(db, userId).length,
     ...memberActivity(db, userId)

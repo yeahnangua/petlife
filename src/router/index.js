@@ -146,6 +146,20 @@ export const routes = [
     meta: { title: '会员权益' }
   },
   {
+    path: '/support',
+    name: 'support',
+    component: () => import('@/shared/support/SupportList.vue'),
+    props: route => ({ staff: false, filters: route.query }),
+    meta: { title: '售后与咨询' }
+  },
+  {
+    path: '/support/:kind(order|booking)/:id',
+    name: 'support-thread',
+    component: () => import('@/shared/support/SupportThread.vue'),
+    props: route => ({ staff: false, params: route.params, filters: route.query }),
+    meta: { title: '联系商家' }
+  },
+  {
     path: '/coupons',
     name: 'coupons',
     component: () => import('@/views/CouponListView.vue'),

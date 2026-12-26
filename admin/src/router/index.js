@@ -88,6 +88,20 @@ export function createAdminRouter(pinia) {
             meta: { title: '门店日程' }
           },
           {
+            path: 'support',
+            name: 'support',
+            component: () => import('../../../src/shared/support/SupportList.vue'),
+            props: route => ({ staff: true, filters: route.query }),
+            meta: { title: '售后与咨询' }
+          },
+          {
+            path: 'support/:kind(order|booking)/:id',
+            name: 'support-thread',
+            component: () => import('../../../src/shared/support/SupportThread.vue'),
+            props: route => ({ staff: true, params: route.params, filters: route.query }),
+            meta: { title: '售后详情' }
+          },
+          {
             path: 'reviews',
             name: 'reviews',
             component: () => import('@/views/ReviewsView.vue'),

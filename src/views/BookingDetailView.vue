@@ -127,6 +127,7 @@ async function cancelCurrentBooking() {
           </div>
         </section>
 
+        <router-link class="button-secondary" :to="'/support/booking/' + booking.id">联系商家 · 预约咨询</router-link>
         <p v-if="bookingStore.error" role="alert">{{ bookingStore.error }}</p>
         <div v-if="bookingDetail?.can_reschedule" class="bdetail__manage">
           <button class="button-primary" :disabled="bookingStore.submitting" @click="editing = true">更改时间</button>

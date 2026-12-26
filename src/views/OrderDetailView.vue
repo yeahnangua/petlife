@@ -166,6 +166,7 @@ onMounted(() => {
             </div>
           </div>
         </section>
+        <router-link class="button-secondary" :to="'/support/order/' + order.id">联系商家 · 订单售后</router-link>
         <button v-if="order.status === 'pendingShipment'" type="button" class="button-secondary"
           :disabled="saving" @click="confirmOpen = true">{{ saving ? '取消中…' : '取消订单' }}</button>
         <button type="button" class="button-primary" @click="router.replace('/orders')">查看全部订单</button>

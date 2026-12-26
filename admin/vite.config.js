@@ -5,6 +5,7 @@ import { fileURLToPath, URL } from 'node:url'
 export default defineConfig({
   plugins: [vue()],
   resolve: {
+    dedupe: ['vue', 'vue-router'],
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
     }
@@ -16,7 +17,7 @@ export default defineConfig({
   },
   server: {
     port: 5174,
-    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../src/lib/storeTime.js', import.meta.url))] },
+    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../src/lib/storeTime.js', import.meta.url)), fileURLToPath(new URL('../src/shared/support', import.meta.url))] },
     host: '0.0.0.0',
     proxy: {
       '/api': {

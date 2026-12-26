@@ -26,6 +26,8 @@ const expectedTables = [
   'services',
   'store_slot_limits',
   'stores',
+  'support_messages',
+  'support_threads',
   'time_slots',
   'user_coupons',
   'user_identities',

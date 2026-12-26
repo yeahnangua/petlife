@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
+import { updateSupport } from '../server/src/services/support.js'
 import { preview } from './local-preview.mjs'
 
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
@@ -9,15 +10,15 @@ const storefront = [
   '/login', '/', '/category', '/products', '/product/p-001', '/service', '/service/s-001',
   '/search', '/collection', '/cart', '/order/confirm', '/orders', '/orders/order_001',
   '/bookings/booking_001', '/profile', '/profile/edit', '/member', '/addresses',
-  '/addresses/new', '/pets', '/coupons', '/ai-consult'
+  '/support', '/support/order/order_001', '/support/booking/booking_001', '/addresses/new', '/pets', '/coupons', '/ai-consult'
 ]
 const operations = [
   '/login', '/', '/orders', '/bookings', '/products', '/stores', '/services',
-  '/categories', '/time-slots', '/coupons', '/reviews', '/schedule'
+  '/categories', '/time-slots', '/coupons', '/reviews', '/schedule', '/support', '/support/order/order_001'
 ]
 const widths = [320, 390, 768, 1024, 1360]
 const failures = []
-const { shop, admin, ctx, close } = await preview()
+const { shop, admin, ctx, db, close } = await preview()
 let browser
 
 // axe can skip text with identical foreground and background colors.
@@ -93,6 +94,9 @@ async function audit(base, paths) {
 }
 
 try {
+  updateSupport(db, { user: 'u_demo_001' }, 'order', 'order_001', {
+    revision: 0, action: 'message', topic: '配送问题', content: '请帮我查一下配送情况' + 'a'.repeat(200)
+  })
   browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH })
   const checks = await Promise.allSettled([audit(shop, storefront), audit(admin, operations)])
   for (const check of checks) if (check.status === 'rejected') throw check.reason

@@ -13,7 +13,7 @@ export function useOperationPage(kind) {
   const select = isOrder ? store.fetchOrderDetail : store.fetchBookingDetail
   const change = isOrder ? store.changeOrderStatus : store.changeBookingStatus
   const current = computed(() => isOrder ? store.currentOrder : store.currentBooking)
-  const query = ref(!isOrder && typeof route.query.number === 'string' ? route.query.number : '')
+  const query = ref(typeof route.query.number === 'string' ? route.query.number : '')
   const list = isOrder ? 'orders' : 'bookings'
   const searching = ref(false)
   const records = computed(() => searching.value ? [] : store[list])
@@ -39,9 +39,9 @@ export function useOperationPage(kind) {
     pending.value = null
     // Store actions keep the error in state for display alongside the retry button.
     return load(statusFilter.value, { page, q: query.value.trim() }).then(rows => {
-      if (!isOrder && route.query.number) {
-        const appointment = rows?.find(item => item.booking_no === route.query.number)
-        if (appointment && appointment.id !== current.value?.id) return selectItem(appointment.id)
+      if (route.query.number) {
+        const match = rows?.find(item => item[isOrder ? 'order_no' : 'booking_no'] === route.query.number)
+        if (match && match.id !== current.value?.id) return selectItem(match.id)
       }
     }).catch(() => {})
   }

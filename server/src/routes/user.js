@@ -1,3 +1,4 @@
+import { supportRouter } from './support.js'
 import { writeReview } from '../controllers/reviewController.js'
 import { listFavorites, saveFavorites, deleteFavorite } from '../controllers/favoriteController.js'
 import { Router } from 'express'
@@ -34,6 +35,7 @@ export function createUserRouter() {
   const router = Router()
 
   router.use(requireUserAuth)
+  router.use('/support', supportRouter())
   router.get('/favorites', listFavorites)
   router.post('/favorites', saveFavorites)
   router.delete('/favorites/:id', deleteFavorite)

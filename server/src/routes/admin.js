@@ -1,3 +1,4 @@
+import { supportRouter } from './support.js'
 import { listReviews, updateReview } from '../controllers/reviewController.js'
 import { Router } from 'express'
 import { getAdminDashboard } from '../controllers/adminDashboardController.js'
@@ -61,6 +62,7 @@ export function createAdminRouter() {
   const router = Router()
 
   router.use(adminAuth)
+  router.use('/support', supportRouter(true))
   router.get('/reviews', listReviews)
   router.put('/reviews/:id', updateReview)
   router.get('/dashboard', getAdminDashboard)
