@@ -92,11 +92,13 @@ onBeforeUnmount(close)
 <template>
   <section class="gallery" :aria-label="label" @keydown.left.prevent="select(index - 1)" @keydown.right.prevent="select(index + 1)">
     <template v-if="current">
-      <div ref="track" class="gallery__track hide-scroll" @scroll.passive="scrolled">
+      <div ref="track" class="gallery__track hide-scroll" @scroll.passive="scrolled"
+        :tabindex="photos.length > 1 ? 0 : undefined" role="group" aria-label="图片浏览"
+        @keydown.enter.prevent="open" @keydown.space.prevent="open">
         <img v-for="(photo, i) in photos" :key="photo" :src="photo" :alt="item.title" :aria-hidden="i !== index"
           :loading="i ? 'lazy' : 'eager'" :fetchpriority="i ? 'auto' : 'high'" @click="open" @error="skip(photo)" />
       </div>
-      <button type="button" class="gallery__open" aria-label="查看大图" @click="open">
+      <button type="button" class="gallery__open" :aria-label="photos.length > 1 ? '查看大图 ' + position : '查看大图'" aria-haspopup="dialog" @click="open">
         <IconSvg name="expand" :size="18" />
         <span v-if="photos.length > 1">{{ position }}</span>
       </button>
@@ -141,6 +143,7 @@ onBeforeUnmount(close)
   position: absolute; inset: 0; display: flex; overflow: auto hidden;
   scroll-snap-type: x mandatory; overscroll-behavior-inline: contain;
 }
+.gallery__track:focus-visible { outline: 3px solid var(--color-primary-deep); outline-offset: -4px; }
 .gallery__track img {
   flex: none; width: 100%; height: 100%; object-fit: cover;
   scroll-snap-align: start; scroll-snap-stop: always; cursor: zoom-in;
