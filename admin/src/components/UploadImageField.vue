@@ -19,7 +19,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'promote'])
 const formats = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']
 const imageHint = '支持 JPG、PNG、WebP、GIF 和 AVIF，每张最多 5 MB'
 const importErrors = {
@@ -37,6 +37,17 @@ const dialogMode = ref('choices')
 const sourceUrl = ref('')
 const uploading = ref(false)
 const error = ref('')
+const progress = ref('')
+const announcement = ref('')
+const broken = ref(new Set())
+function move(index, offset) {
+  const next = imageList.value.slice()
+  const to = index + offset
+  if (!props.multiple || uploading.value || !next[to]) return
+  next.splice(to, 0, next.splice(index, 1)[0])
+  emit('update:modelValue', next)
+  announcement.value = '图片已移至第 ' + (to + 1) + ' 位'
+}
 
 const imageList = computed(() => {
   if (props.multiple) {
@@ -73,7 +84,7 @@ function closeDialog() {
   showDialog.value = false
 }
 
-function applyUploadedUrls(urls) {
+function applyUploadedUrls(urls, done = true) {
   const cleanUrls = urls.filter(Boolean)
 
   if (!cleanUrls.length) {
@@ -86,7 +97,7 @@ function applyUploadedUrls(urls) {
     emit('update:modelValue', cleanUrls[0])
   }
 
-  showDialog.value = false
+  if (done) showDialog.value = false
 }
 
 function removeImage(index) {
@@ -105,22 +116,28 @@ async function uploadFiles(files) {
   uploading.value = true
   error.value = ''
 
+  const uploadedUrls = []
   try {
     if (files.some(file => !formats.includes(file.type) || file.size > 5 * 1024 * 1024)) {
       error.value = imageHint
       return
     }
-    const uploadedUrls = []
-
     for (const file of files) {
+      progress.value = '正在上传第 ' + (uploadedUrls.length + 1) + ' 张，共 ' + files.length + ' 张'
       const data = await uploadImage(file)
       uploadedUrls.push(data.file.url)
     }
 
     applyUploadedUrls(uploadedUrls)
   } catch (requestError) {
-    error.value = importErrors[requestError?.message] || requestError?.message || '图片上传失败'
+    applyUploadedUrls(uploadedUrls, false)
+    const message = importErrors[requestError?.message] || requestError?.message || '图片上传失败'
+    const count = uploadedUrls.length
+    error.value = props.multiple
+      ? '已添加 ' + count + ' 张。请从第 ' + (count + 1) + ' 张（' + files[count].name + '）起重新选择。' + message
+      : message
   } finally {
+    progress.value = ''
     uploading.value = false
   }
 }
@@ -215,24 +232,26 @@ async function importFromClipboard() {
     <div v-if="imageList.length" class="upload-image-field__preview-list">
       <figure
         v-for="(item, index) in imageList"
-        :key="`${item}-${index}`"
+        :key="item"
         class="upload-image-field__preview"
       >
-        <img :src="catalogImage(item)" :alt="label" loading="lazy" />
-        <figcaption>{{ item }}</figcaption>
-        <button
-          v-if="multiple"
-          type="button"
-          class="upload-image-field__remove"
-          :data-test="`remove-image-${item}`"
-          :disabled="uploading"
-          @click="removeImage(index)"
-        >
-          删除
-        </button>
+        <img :src="catalogImage(item)" :alt="label" loading="lazy" @error="broken.add(item)" @load="broken.delete(item)" />
+        <figcaption>
+          <strong v-if="multiple">第 {{ index + 1 }} 张</strong>
+          <span v-if="broken.has(item)" class="is-error">无法预览，请检查图片</span>
+          <span :title="item">{{ item.split('?')[0].split('/').pop() }}</span>
+        </figcaption>
+        <div v-if="multiple" class="photo-actions">
+          <button type="button" :disabled="uploading || !index" :aria-label="'上移第 ' + (index + 1) + ' 张'" @click="move(index, -1)">上移</button>
+          <button type="button" :disabled="uploading || index === imageList.length - 1" :aria-label="'下移第 ' + (index + 1) + ' 张'" @click="move(index, 1)">下移</button>
+          <button type="button" :disabled="uploading || broken.has(item)" :aria-label="'第 ' + (index + 1) + ' 张设为封面'" @click="emit('promote', index)">设为封面</button>
+          <button type="button" :disabled="uploading" class="upload-image-field__remove"
+            :aria-label="'删除第 ' + (index + 1) + ' 张'" :data-test="'remove-image-' + item" @click="removeImage(index)">删除</button>
+        </div>
       </figure>
     </div>
     <p v-else class="upload-image-field__hint">{{ imageHint }}</p>
+    <span v-if="multiple" role="status" class="sr-only">{{ announcement }}</span>
     <p v-if="error && !showDialog" class="upload-image-field__hint is-error" role="alert">{{ error }}</p>
 
     <dialog v-if="showDialog" v-modal class="upload-image-field__backdrop" :aria-label="label" @cancel.prevent="closeDialog" @click.self="closeDialog">
@@ -292,7 +311,7 @@ async function importFromClipboard() {
           </div>
         </form>
 
-        <p v-if="uploading" class="upload-image-field__hint">上传中...</p>
+        <p v-if="uploading" class="upload-image-field__hint" role="status">{{ progress || '上传中…' }}</p>
         <p v-else-if="error" class="upload-image-field__hint is-error" role="alert">{{ error }}</p>
       </section>
     </dialog>
@@ -348,7 +367,7 @@ async function importFromClipboard() {
 
 .upload-image-field__preview {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) auto;
+  grid-template-columns: 72px minmax(0, 1fr);
   align-items: center;
   gap: 10px;
   margin: 0;
@@ -374,23 +393,28 @@ async function importFromClipboard() {
   overflow-wrap: anywhere;
 }
 
-.upload-image-field__remove {
-  min-height: 34px;
-  padding: 0 12px;
+.upload-image-field__preview figcaption span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.photo-actions { grid-column: 1 / -1; display: flex; gap: 6px; flex-wrap: wrap; }
+.photo-actions button {
+  min-height: 40px;
+  flex: auto;
+  padding: 0 8px;
   border: 0;
   border-radius: 10px;
-  background: #f4e4d8;
-  color: #86381a;
+  background: #f4ecdf;
+  color: #453328;
   cursor: pointer;
   font: inherit;
   font-size: 13px;
   font-weight: 700;
 }
 
-.upload-image-field__remove:disabled {
-  cursor: wait;
-  opacity: 0.65;
-}
+.photo-actions .upload-image-field__remove { background: #f4e4d8; color: #86381a; }
+.photo-actions button:disabled { cursor: default; opacity: .52; }
+.photo-actions button:enabled:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.sr-only { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.upload-image-field { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.upload-image-field__hint { overflow-wrap: anywhere; }
 
 .upload-image-field__hint {
   margin: 0;
@@ -398,7 +422,7 @@ async function importFromClipboard() {
   font-size: 13px;
 }
 
-.upload-image-field__hint.is-error {
+.is-error {
   color: #90391c;
 }
 

@@ -5,7 +5,7 @@ import SpecificationEditor from './SpecificationEditor.vue'
 import { readSpecifications } from '@/utils/specifications'
 import { computed, reactive, ref, watch } from 'vue'
 import { generateProductAiDraft } from '@/api/catalog'
-import UploadImageField from '@/components/UploadImageField.vue'
+import CatalogPhotos from './CatalogPhotos.vue'
 import {
   getPetTypeLabel,
   petTypeOptions,
@@ -370,8 +370,8 @@ function submitForm() {
       <button type="button" class="button-secondary" data-test="open-specs-ai" @click="openSpecsAiDialog">AI 生成规格</button>
     </SpecificationEditor>
     <h4>封面与图集</h4>
-    <UploadImageField @update:model-value="formError = ''" v-model="form.cover_url" label="商品封面" class="dialog-card__full" />
-    <UploadImageField v-model="form.image_urls" label="商品图集" multiple class="dialog-card__full" />
+    <CatalogPhotos :key="initialValue?.id" v-model:cover="form.cover_url" v-model:images="form.image_urls"
+      kind="商品" @update:cover="formError = ''" />
   </CatalogEditor>
 
   <dialog v-if="modelValue && specsAiOpen" v-modal class="ai-modal-backdrop" data-test="specs-ai-backdrop"

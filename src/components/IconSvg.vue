@@ -39,6 +39,9 @@ const props = defineProps({
     </template>
 
     <!-- close / x -->
+    <template v-else-if="name === 'expand'">
+      <path d="M9 4H4v5 M15 4h5v5 M4 15v5h5 M20 15v5h-5" />
+    </template>
     <template v-else-if="name === 'close'">
       <path d="M6 6l12 12M18 6L6 18" />
     </template>

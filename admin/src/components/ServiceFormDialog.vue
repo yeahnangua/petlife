@@ -4,7 +4,7 @@ import CatalogEditor from './CatalogEditor.vue'
 import { serviceCategories } from '../../../src/content/catalog'
 import { computed, reactive, ref, watch } from 'vue'
 import { generateServiceAiDraft } from '@/api/catalog'
-import UploadImageField from '@/components/UploadImageField.vue'
+import CatalogPhotos from './CatalogPhotos.vue'
 import { petTypeOptions, publishStatusOptions } from '@/utils/enumLabels'
 
 const props = defineProps({
@@ -241,7 +241,7 @@ async function generateServiceIntro() {
       <textarea v-model="form.notice_text" rows="3" placeholder="每行一条" data-test="service-notice" />
     </label>
     <h4>封面与图集</h4>
-    <UploadImageField @update:model-value="formError = ''" v-model="form.cover_url" label="服务封面" class="dialog-card__full" />
-    <UploadImageField v-model="form.image_urls" label="服务图集" multiple class="dialog-card__full" />
+    <CatalogPhotos :key="initialValue?.id" v-model:cover="form.cover_url" v-model:images="form.image_urls"
+      kind="服务" @update:cover="formError = ''" />
   </CatalogEditor>
 </template>

@@ -7,7 +7,7 @@ import { preview } from './local-preview.mjs'
 
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
 const storefront = [
-  '/login', '/', '/category', '/products', '/products?minPrice=0&maxPrice=100', '/compare', '/product/p-001', '/service', '/service/s-001',
+  '/login', '/', '/category', '/products', '/products?minPrice=0&maxPrice=100', '/compare', '/product/p-001', '/service', '/service/s-001', '/service/s-001?gallery',
   '/search', '/collection', '/cart', '/order/confirm', '/orders', '/orders/order_001', '/inbox', '/product/p-008',
   '/bookings/booking_001', '/booking/confirm?service=s-001', '/profile', '/profile/edit', '/member', '/addresses',
   '/support', '/support/order/order_001', '/support/booking/booking_001', '/addresses/new', '/pets', '/coupons', '/ai-consult'
@@ -73,6 +73,10 @@ async function audit(base, paths) {
     if (path.startsWith('/products?minPrice')) {
       await page.getByRole('button', { name: '价格，已筛选' }).click()
       await page.getByRole('dialog', { name: '单件价格' }).waitFor()
+    }
+    if (path.endsWith('?gallery')) {
+      await page.getByRole('button', { name: '查看大图' }).click()
+      await page.getByRole('dialog', { name: /大图/ }).waitFor()
     }
     if (path === '/compare') await page.locator('thead th').nth(2).waitFor()
     if (path === '/products?ledger') {

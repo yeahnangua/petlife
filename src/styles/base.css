@@ -280,7 +280,9 @@ input, textarea, select {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -304,9 +306,6 @@ button:disabled { cursor: not-allowed; }
 .service-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr)); }
 @media (min-width: 720px) {
   .product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
 
 :where(h1, h2, h3, h4, p, button, a) { overflow-wrap: anywhere; }

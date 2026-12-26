@@ -1,4 +1,5 @@
 <script setup>
+import CatalogGallery from '@/components/CatalogGallery.vue'
 import RestockButton from '@/components/RestockButton.vue'
 import VerifiedReviews from '@/components/VerifiedReviews.vue'
 import { computed, reactive, ref, watch } from 'vue'
@@ -31,21 +32,10 @@ const { success, error: toastError } = useToast()
 
 const product = computed(() => catalogStore.currentProduct)
 const relatedProducts = computed(() => catalogStore.relatedProducts)
-const galleryImages = computed(() => {
-  if (!product.value) {
-    return []
-  }
-
-  const sourceImages = product.value.images?.length ? product.value.images : [product.value.cover]
-  return [...new Set(sourceImages.filter(Boolean))]
-})
-
 const selectedSpecs = reactive({})
 const sheetOpen = ref(false)
 const quantity = ref(1)
 const pendingAction = ref('')
-const activeSlide = ref(0)
-const sliderEl = ref(null)
 const motionRoot = ref(null)
 
 watch(
@@ -67,7 +57,6 @@ watch(
     sheetOpen.value = false
     pendingAction.value = ''
     quantity.value = 1
-    activeSlide.value = 0
     if (product.value && product.value.id === route.params.id) {
       collection.remember(product.value.id)
       if (route.query.add === '1' && auth.isAuthenticated) openSheet('add')
@@ -106,21 +95,8 @@ useGsapMotion(
   [product]
 )
 
-function goToImage(index) {
-  const el = sliderEl.value
-  if (!el) return
-  const target = (index + galleryImages.value.length) % galleryImages.value.length
-  el.scrollTo({ left: el.clientWidth * target, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
-}
-
 function chooseSpec(group, option) {
   selectedSpecs[group] = option
-}
-
-function onSlideScroll() {
-  const el = sliderEl.value
-  if (!el) return
-  activeSlide.value = Math.round(el.scrollLeft / el.clientWidth)
 }
 
 function openSheet(action) {
@@ -186,25 +162,10 @@ async function confirmSheet() {
   </div>
 
   <div v-else-if="product" ref="motionRoot" class="detail">
-    <!-- 通栏轮播 -->
-    <section class="detail__slider-wrap" aria-label="商品图片" @keydown.left.prevent="goToImage(activeSlide - 1)" @keydown.right.prevent="goToImage(activeSlide + 1)">
-      <div ref="sliderEl" class="detail__slider hide-scroll" @scroll.passive="onSlideScroll">
-        <div v-for="(image, index) in galleryImages" :key="image" class="detail__slide">
-          <img :src="image" :alt="product.title" :loading="index ? 'lazy' : 'eager'" />
-        </div>
-      </div>
-      <div v-if="galleryImages.length > 1" class="detail__dots">
-        <button type="button" @click="goToImage(index)" :aria-label="'查看第 ' + (index + 1) + ' 张图片'"
-          :aria-pressed="activeSlide === index"
-          v-for="(image, index) in galleryImages"
-          :key="image"
-          :class="{ 'detail__dot--active': activeSlide === index }"
-          class="detail__dot"
-        ><i /></button>
-      </div>
+    <CatalogGallery class="detail__slider-wrap" :item="product" label="商品图片">
       <FavoriteButton :product="product" />
       <span v-if="soldOut" class="detail__soldout-flag">已售罄</span>
-    </section>
+    </CatalogGallery>
 
     <div class="detail__content page-pad">
       <!-- 标题与价格 -->
@@ -329,60 +290,11 @@ async function confirmSheet() {
 }
 
 /* ---------- 轮播 ---------- */
-.detail__slider-wrap {
-  position: relative;
-}
-
-.detail__slider {
-  display: flex;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-}
-
-.detail__slide {
-  flex: 0 0 100%;
-  scroll-snap-align: center;
-  aspect-ratio: 1 / 0.94;
-  background: var(--color-surface-warm);
-}
-
-.detail__slide img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.detail__dots {
-  position: absolute;
-  bottom: var(--space-6);
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 5px;
-  padding: 5px 8px;
-  border-radius: var(--radius-full);
-  background: rgba(35, 33, 28, 0.32);
-  backdrop-filter: blur(4px);
-}
-
-.detail__dot { display: grid; place-items: center; width: 24px; height: 24px; }
-.detail__dot i {
-  width: 5px;
-  height: 5px;
-  border-radius: var(--radius-full);
-  background: rgba(255, 255, 255, 0.55);
-  transition: all var(--dur-base) var(--ease-out);
-}
-
-.detail__dot--active i {
-  width: 14px;
-  background: #fff;
-}
-
 .detail__soldout-flag {
   position: absolute;
-  top: var(--space-4);
-  right: var(--space-4);
+  bottom: 42px;
+  left: var(--space-4);
+  pointer-events: none;
   padding: 5px 12px;
   border-radius: var(--radius-full);
   background: rgba(35, 33, 28, 0.72);
@@ -674,7 +586,6 @@ async function confirmSheet() {
 }
 
 .detail__related-block { margin-top: 22px; }
-.detail__slide { min-width: 0; }
 @media (max-width: 380px) {
   .detail__add-btn, .detail__buy-btn { font-size: 14px; padding-inline: 6px; }
 }
@@ -695,7 +606,7 @@ async function confirmSheet() {
   .detail__summary { padding: 26px; }
   .detail__action-bar { position: sticky; grid-column: 2; grid-row: 2; left: auto; right: auto; bottom: 15px; }
 
-  .detail__slide { aspect-ratio: 1; }
+  .detail__soldout-flag { bottom: 20px; }
   .detail__ai-consult { position: absolute; top: 28px; left: calc(var(--page-padding) + 18px); bottom: auto; right: auto; }
   .detail { position: relative; }
   .detail__related-block { grid-column: 1 / -1; grid-row: 3; padding: 0; }

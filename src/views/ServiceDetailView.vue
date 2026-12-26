@@ -1,4 +1,5 @@
 <script setup>
+import CatalogGallery from '@/components/CatalogGallery.vue'
 import { slotText } from '@/lib/storeTime'
 import VerifiedReviews from '@/components/VerifiedReviews.vue'
 import { computed, nextTick, ref, watch } from 'vue'
@@ -96,11 +97,7 @@ function bookService() {
   </div>
 
   <div v-else-if="service" class="sdetail">
-    <!-- 主视觉 -->
-    <section class="sdetail__hero">
-      <img :src="service.cover" :alt="service.title" />
-      <div class="sdetail__hero-scrim" />
-    </section>
+    <CatalogGallery class="sdetail__hero" :item="service" label="服务图片" />
 
     <div class="sdetail__content page-pad">
       <!-- 摘要 -->
@@ -272,23 +269,8 @@ function bookService() {
   padding-top: var(--space-4);
 }
 
-.sdetail__hero {
-  position: relative;
-  aspect-ratio: 1 / 0.82;
-}
-
-.sdetail__hero img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.sdetail__hero-scrim {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  height: 60px;
-  background: linear-gradient(180deg, transparent, rgba(250, 248, 243, 0.9));
+@media (max-width: 819px) {
+  .sdetail__hero { aspect-ratio: 1 / .82; }
 }
 
 .sdetail__content {
@@ -665,8 +647,6 @@ function bookService() {
   .sdetail__summary { padding: 26px; }
   .sdetail__action-bar { position: sticky; grid-column: 2; grid-row: 2; left: auto; right: auto; bottom: 15px; }
 
-  .sdetail__hero-scrim { display: none; }
-  .sdetail__hero { aspect-ratio: 1; }
   .sdetail__panel { padding: 22px; }
   .sdetail__panel-title { font-size: 19px; }
 }

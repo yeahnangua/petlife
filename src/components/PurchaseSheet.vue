@@ -17,7 +17,7 @@ defineEmits(['choose', 'confirm', 'close'])
 <template>
   <BottomSheet :open="open" title="选择规格" @close="!busy && $emit('close')" >
     <div class="sheet-product">
-      <img :src="product.images?.[0] || product.cover" :alt="product.title" class="sheet-product__thumb" />
+      <img :src="product.cover || product.images?.[0]" :alt="product.title" class="sheet-product__thumb" />
       <div class="sheet-product__info">
         <strong>{{ product.title }}</strong>
         <PriceText :value="product.memberPrice ?? product.price" size="lg" />
