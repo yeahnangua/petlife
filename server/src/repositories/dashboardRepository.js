@@ -31,7 +31,7 @@ export function getDashboardSummary(db, period = '7') {
       SELECT date(created_at, '+8 hours') AS day, COUNT(*) AS total,
         SUM(status = 'cancelled') AS cancelled,
         SUM(CASE WHEN status = 'cancelled' THEN 0
-          WHEN subtotal_amount = 0 AND payable_amount = 0 THEN total_amount
+          WHEN subtotal_amount = 0 AND payable_amount = 0 AND discount_amount = 0 THEN total_amount
           ELSE payable_amount END) AS amount
       FROM bounds JOIN orders ON created_at >= first AND created_at < next
       GROUP BY day
@@ -39,7 +39,7 @@ export function getDashboardSummary(db, period = '7') {
       SELECT date(created_at, '+8 hours') AS day, COUNT(*) AS total,
         SUM(status = 'cancelled') AS cancelled,
         SUM(CASE WHEN status = 'cancelled' THEN 0
-          WHEN subtotal_amount = 0 AND payable_amount = 0 THEN service_price_snapshot
+          WHEN subtotal_amount = 0 AND payable_amount = 0 AND discount_amount = 0 THEN service_price_snapshot
           ELSE payable_amount END) AS amount
       FROM bounds JOIN bookings ON created_at >= first AND created_at < next
       GROUP BY day

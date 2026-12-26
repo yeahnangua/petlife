@@ -1,3 +1,4 @@
+import { pricingSnapshot } from '../utils/pricingSnapshot.js'
 import { groupOrderItems, listOrderItemsByOrderId } from '../repositories/orderRepository.js'
 
 export const ORDER_STATUS_LABELS = {
@@ -34,10 +35,8 @@ function mapOrder(row, rows, admin) {
     status: row.status,
     status_label: row.status_label,
     total_amount: row.total_amount,
-    subtotal_amount: row.subtotal_amount,
+    ...pricingSnapshot(row),
     shipping_fee: row.shipping_fee,
-    discount_amount: row.discount_amount,
-    payable_amount: row.payable_amount,
     coupon_id: row.coupon_id,
     coupon_name_snapshot: row.coupon_name_snapshot,
     remark: row.remark,

@@ -74,6 +74,26 @@ describe('admin order and booking operations apis', () => {
     ])
   })
 
+  it('reads pre-breakdown totals consistently across both clients without undoing full discounts', async () => {
+    const { app, ctx, db, authHeader } = createSeededApp(cleanups)
+    const read = async (kind, id) => {
+      const admin = await withAdminKey(ctx, request(app).get('/api/admin/' + kind + 's/' + id))
+      const shopper = await request(app).get('/api/user/' + kind + 's/' + id).set(authHeader)
+      return [admin.body.data[kind], shopper.body.data[kind]]
+    }
+    for (const [kind, original] of [['order', 248], ['booking', 108]]) {
+      const id = kind + '_001'
+      for (const record of await read(kind, id)) {
+        expect(record).toMatchObject({ subtotal_amount: original, payable_amount: original })
+        if (kind === 'order') expect(record.shipping_fee).toBe(0)
+      }
+      db.prepare('UPDATE ' + kind + 's SET subtotal_amount=?, discount_amount=? WHERE id=?').run(original, original, id)
+      for (const record of await read(kind, id)) {
+        expect(record).toMatchObject({ subtotal_amount: original, payable_amount: 0, discount_amount: original })
+      }
+    }
+  })
+
   it('records one shipment, rejects stale cancellation and completes on a verified receipt', async () => {
     const { app, ctx, db, authHeader } = createSeededApp(cleanups)
     const result = await request(app).post('/api/user/orders').set(authHeader).send({ address_id: 'addr_001' })

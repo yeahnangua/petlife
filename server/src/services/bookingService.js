@@ -1,3 +1,4 @@
+import { pricingSnapshot } from '../utils/pricingSnapshot.js'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../utils/appError.js'
 import { requireDateString, requireString } from '../utils/validators.js'
@@ -72,9 +73,7 @@ function mapBooking(row) {
     service_title_snapshot: row.service_title_snapshot,
     service_cover_snapshot: row.service_cover_snapshot,
     service_price_snapshot: row.service_price_snapshot,
-    subtotal_amount: row.subtotal_amount ?? row.service_price_snapshot,
-    discount_amount: row.discount_amount ?? 0,
-    payable_amount: row.payable_amount ?? row.service_price_snapshot,
+    ...pricingSnapshot(row),
     coupon_id: row.coupon_id || '',
     coupon_name_snapshot: row.coupon_name_snapshot || '',
     store_id: row.store_id,

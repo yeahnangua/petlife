@@ -1,3 +1,4 @@
+import { pricingSnapshot } from '../utils/pricingSnapshot.js'
 import { AppError } from '../utils/appError.js'
 import { requireEnum, requireString } from '../utils/validators.js'
 import {
@@ -36,9 +37,7 @@ function mapBooking(row) {
     service_title_snapshot: row.service_title_snapshot,
     service_cover_snapshot: row.service_cover_snapshot,
     service_price_snapshot: row.service_price_snapshot,
-    subtotal_amount: row.subtotal_amount,
-    discount_amount: row.discount_amount,
-    payable_amount: row.payable_amount,
+    ...pricingSnapshot(row),
     coupon_name_snapshot: row.coupon_name_snapshot,
     store_id: row.store_id,
     store_name_snapshot: row.store_name_snapshot,
