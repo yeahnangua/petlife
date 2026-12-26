@@ -1,6 +1,8 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AddressEditor from '@/components/AddressEditor.vue'
+import BottomSheet from '@/components/BottomSheet.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
@@ -27,7 +29,30 @@ const loading = ref(false)
 const note = ref('')
 const addresses = ref([])
 const selectedAddressId = ref('')
+const editing = ref(null)
+const savingAddress = ref(false)
 const selectedCouponId = ref('')
+
+function chooseAddress(saved, latest) {
+  addresses.value = latest ?? [saved, ...addresses.value.filter(item => item.id !== saved.id)]
+  selectedAddressId.value = saved.id
+  editing.value = null
+  if (!stale.value) submitError.value = ''
+}
+
+async function reloadAddresses() {
+  savingAddress.value = true
+  try {
+    const data = await getAddresses()
+    addresses.value = data.list.map(adaptAddress)
+    editing.value = null
+  } catch (error) {
+    submitError.value = error.message || '地址加载失败'
+    editing.value = null
+  } finally {
+    savingAddress.value = false
+  }
+}
 const submitError = ref('')
 const submitting = ref(false)
 const stale = ref(false)
@@ -93,6 +118,7 @@ async function submitOrder() {
   const address = selectedAddress.value
   if (!address) {
     submitError.value = '下单前需要先添加收货地址'
+    editing.value = {}
     return
   }
 
@@ -147,9 +173,9 @@ onMounted(() => {
         <section class="oconfirm__card surface-card">
           <header class="oconfirm__card-head">
             <h2 class="oconfirm__card-title">收货地址</h2>
-            <button type="button" class="oconfirm__manage" @click="router.push('/addresses')">
-              管理地址
-              <IconSvg name="arrow-right" :size="12" :stroke="2.4" />
+            <button v-if="addresses.length" type="button" class="oconfirm__manage" :disabled="submitting" @click="editing = {}">
+              <IconSvg name="plus" :size="15" />
+              新增地址
             </button>
           </header>
 
@@ -160,7 +186,7 @@ onMounted(() => {
               class="oconfirm__address"
               :class="{ 'oconfirm__address--active': selectedAddressId === address.id }"
             >
-              <input v-model="selectedAddressId" type="radio" :value="address.id" class="sr-only" />
+              <input v-model="selectedAddressId" name="destination" :disabled="submitting" type="radio" :value="address.id" class="sr-only" />
               <span class="oconfirm__address-radio" />
               <span class="oconfirm__address-body">
                 <strong>
@@ -173,12 +199,19 @@ onMounted(() => {
               </span>
             </label>
           </div>
-          <button v-else type="button" class="oconfirm__no-address" @click="router.push('/addresses/new')">
+          <button v-else type="button" class="oconfirm__no-address" @click="editing = {}">
             <IconSvg name="plus" :size="16" :stroke="2.2" />
             还没有收货地址，点击新增
           </button>
-
-
+          <button v-if="selectedAddress" class="oconfirm__manage" type="button" :disabled="submitting"
+            @click="editing = selectedAddress">
+            <IconSvg name="edit" :size="15" />编辑选中地址
+          </button>
+          <BottomSheet v-if="editing" open :title="editing.id ? '编辑收货地址' : '新增收货地址'"
+            @close="!savingAddress && (editing = null)">
+            <AddressEditor :address="editing" :first="!addresses.length" confirm-label="保存并使用"
+              @busy="savingAddress = $event" @cancel="editing = null" @saved="chooseAddress" @reload="reloadAddresses" />
+          </BottomSheet>
         </section>
 
         <!-- 商品清单 -->
@@ -212,7 +245,7 @@ onMounted(() => {
           </div>
           <label class="oconfirm__note">
             <span>订单备注</span>
-            <textarea v-model="note" rows="3" placeholder="告诉门店你的额外需求" />
+            <textarea v-model="note" :disabled="submitting" rows="3" placeholder="告诉门店你的额外需求" />
           </label>
         </section>
 
@@ -229,7 +262,7 @@ onMounted(() => {
           </p>
           <div v-if="couponStore.availableCoupons.length" class="oconfirm__coupons">
             <label class="oconfirm__coupon" :class="{ 'oconfirm__coupon--active': !selectedCouponId }">
-              <input v-model="selectedCouponId" type="radio" value="" class="sr-only" />
+              <input v-model="selectedCouponId" name="coupon" :disabled="submitting" type="radio" value="" class="sr-only" />
               <span class="oconfirm__coupon-main"><strong>本次不使用优惠券</strong></span>
             </label>
             <label
@@ -238,7 +271,7 @@ onMounted(() => {
               class="oconfirm__coupon"
               :class="{ 'oconfirm__coupon--active': selectedCouponId === coupon.id }"
             >
-              <input v-model="selectedCouponId" type="radio" :value="coupon.id" class="sr-only" />
+              <input v-model="selectedCouponId" name="coupon" :disabled="submitting" type="radio" :value="coupon.id" class="sr-only" />
               <span class="oconfirm__coupon-main">
                 <strong>{{ coupon.name }}</strong>
                 <small>{{ coupon.description || `满 ${coupon.minOrderAmount} 减 ${coupon.amount}` }}</small>
@@ -301,7 +334,7 @@ onMounted(() => {
           :disabled="submitting || stale"
           @click="submitOrder"
         >
-          {{ submitting ? '提交中…' : '提交订单' }}
+          {{ submitting ? '提交中…' : selectedAddress ? '提交订单' : '新增收货地址' }}
         </button>
       </StickyActionBar>
     </template>
@@ -353,7 +386,14 @@ onMounted(() => {
   font-weight: var(--weight-semibold);
 }
 
+:is(.oconfirm__address, .oconfirm__coupon):focus-within {
+  outline: 2px solid var(--color-primary-deep);
+  outline-offset: 2px;
+}
+
 .oconfirm__manage {
+  min-height: 42px;
+  width: fit-content;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -399,12 +439,14 @@ onMounted(() => {
 }
 
 .oconfirm__address-body {
+  overflow-wrap: anywhere;
   display: grid;
   gap: 2px;
   min-width: 0;
 }
 
 .oconfirm__address-body strong {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: var(--space-2);

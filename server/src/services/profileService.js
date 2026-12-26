@@ -39,6 +39,7 @@ function toBoolean(value) {
 function mapAddress(row) {
   return {
     id: row.id,
+    revision: row.revision ?? 0,
     receiver_name: row.receiver_name,
     receiver_phone: row.receiver_phone,
     region: row.region,
@@ -70,14 +71,23 @@ function mapPet(row) {
 }
 
 function validateAddressPayload(payload) {
-  return {
+  const receiver_phone = requireString(payload.receiver_phone, 'receiver_phone').replace(/[ ()-]/g, '')
+  if (!/^\+?\d{7,15}$/.test(receiver_phone)) {
+    throw new AppError(400, 40000, '请填写可联系的手机号或座机号')
+  }
+  const address = {
     receiver_name: requireString(payload.receiver_name, 'receiver_name'),
-    receiver_phone: requireString(payload.receiver_phone, 'receiver_phone'),
+    receiver_phone,
     region: requireString(payload.region, 'region'),
     detail_address: requireString(payload.detail_address, 'detail_address'),
-    tag: requireString(payload.tag ?? '其他', 'tag'),
+    tag: typeof payload.tag === 'string' ? payload.tag.trim() : '',
     is_default: toBoolean(payload.is_default)
   }
+  if (address.receiver_name.length > 50 || address.region.length > 100 ||
+      address.detail_address.length > 200 || address.tag.length > 16) {
+    throw new AppError(400, 40000, '收货信息过长，请精简后再保存')
+  }
+  return address
 }
 
 function requireMobilePhone(value, fieldName) {
@@ -171,88 +181,59 @@ export function getAddresses(db, userId) {
 
 export function createUserAddress(db, userId, payload) {
   const address = validateAddressPayload(payload)
-  const existingAddresses = listAddressesByUserId(db, userId)
-  const nextIsDefault = address.is_default || existingAddresses.length === 0
-  const timestamp = now()
-
-  const transaction = db.transaction(() => {
-    if (nextIsDefault) {
-      clearDefaultAddresses(db, userId)
-    }
-
+  return db.transaction(() => {
+    const isDefault = address.is_default || !listAddressesByUserId(db, userId).some(row => row.is_default)
+    if (isDefault) clearDefaultAddresses(db, userId)
+    const timestamp = now()
     const record = {
-      id: `addr_${randomUUID().slice(0, 8)}`,
+      id: `addr_${randomUUID()}`,
       user_id: userId,
       ...address,
-      is_default: nextIsDefault ? 1 : 0,
+      is_default: Number(isDefault),
       created_at: timestamp,
       updated_at: timestamp
     }
-
     createAddress(db, record)
     return mapAddress(record)
-  })
+  }).immediate()
+}
 
-  return transaction()
+// Optional for older clients. A revision also changes when another address becomes the default.
+function currentAddress(db, userId, addressId, revision) {
+  const address = findAddressById(db, userId, addressId)
+  if (!address) throw new AppError(404, 40400, '地址不存在或已删除')
+  if (revision !== undefined && address.revision !== revision) {
+    throw new AppError(409, 40900, '地址已在其他页面修改，请刷新后再操作')
+  }
+  return address
 }
 
 export function updateUserAddress(db, userId, addressId, payload) {
-  const currentAddress = findAddressById(db, userId, addressId)
-  if (!currentAddress) {
-    throw new AppError(404, 40400, 'address not found')
-  }
-
-  const address = validateAddressPayload(payload)
-  const timestamp = now()
-
-  const transaction = db.transaction(() => {
-    if (address.is_default) {
-      clearDefaultAddresses(db, userId, addressId)
-    }
-
-    const record = {
-      id: addressId,
-      user_id: userId,
+  return db.transaction(() => {
+    const previous = currentAddress(db, userId, addressId, payload.revision)
+    const address = validateAddressPayload(payload)
+    const makeDefault = address.is_default || Boolean(previous.is_default)
+    if (makeDefault) clearDefaultAddresses(db, userId, addressId)
+    updateAddress(db, {
+      ...previous,
       ...address,
-      is_default: address.is_default ? 1 : 0,
-      updated_at: timestamp
-    }
-
-    updateAddress(db, record)
-    return mapAddress({
-      ...currentAddress,
-      ...record
+      is_default: Number(makeDefault),
+      updated_at: now()
     })
-  })
-
-  return transaction()
+    return mapAddress(findAddressById(db, userId, addressId))
+  }).immediate()
 }
 
-export function deleteUserAddress(db, userId, addressId) {
-  const currentAddress = findAddressById(db, userId, addressId)
-  if (!currentAddress) {
-    throw new AppError(404, 40400, 'address not found')
-  }
-
-  const transaction = db.transaction(() => {
+export function deleteUserAddress(db, userId, addressId, revision) {
+  return db.transaction(() => {
+    const address = currentAddress(db, userId, addressId, revision)
     deleteAddress(db, userId, addressId)
-
-    if (currentAddress.is_default) {
-      const nextAddress = listAddressesByUserId(db, userId)[0]
-      if (nextAddress) {
-        updateAddress(db, {
-          ...nextAddress,
-          user_id: userId,
-          is_default: 1,
-          updated_at: now()
-        })
-      }
+    if (address.is_default) {
+      const next = listAddressesByUserId(db, userId)[0]
+      if (next) updateAddress(db, { ...next, is_default: 1, updated_at: now() })
     }
-  })
-
-  transaction()
-
-  return { id: addressId }
+    return { id: addressId }
+  }).immediate()
 }
 
 export function getPets(db, userId) {

@@ -75,6 +75,37 @@ describe('user profile, address, and pet apis', () => {
     expect(response.body.data.profile.nickname).toBe('拾柒')
   })
 
+  it('allows empty labels and rejects bad contact data before switching defaults', async () => {
+    const { app, authHeader, db } = createSeededApp(cleanups)
+    const url = '/api/user/addresses'
+    const create = data => request(app).post(url).set(authHeader).send(data)
+    const { id, ...payload } = (await request(app).get(url).set(authHeader)).body.data.list[0]
+    await create({ ...payload, receiver_phone: 'not a number' }).expect(400)
+    await create({ ...payload, detail_address: '长'.repeat(201) }).expect(400)
+    expect(db.prepare('SELECT id FROM addresses WHERE is_default = 1').get().id).toBe(id)
+    const result = await create({ ...payload, tag: '  ', receiver_phone: '025-1234 5678' }).expect(201)
+    expect(result.body.data.item).toMatchObject({ tag: '', revision: 0, receiver_phone: '02512345678' })
+  })
+
+  it('rejects stale writes, including default changes, and promotes a remaining address on removal', async () => {
+    const { app, authHeader } = createSeededApp(cleanups)
+    const url = '/api/user/addresses'
+    const list = async () => (await request(app).get(url).set(authHeader)).body.data.list
+    const update = row => request(app).put(url + '/' + row.id).set(authHeader).send(row)
+    const remove = row => request(app).delete(url + '/' + row.id).set(authHeader).send({ revision: row.revision })
+    const [first] = await list()
+    const second = (await request(app).post(url).set(authHeader).send({ ...first, tag: '新地址' })).body.data.item
+    await update(first).expect(409)
+    await remove(first).expect(409)
+    const changed = (await update({ ...second, detail_address: '一号楼', is_default: false }).expect(200)).body.data.item
+    expect(changed).toMatchObject({ revision: 1, is_default: true })
+    await update(second).expect(409)
+    await remove(second).expect(409)
+    await remove(changed).expect(200)
+    const remaining = await list()
+    expect(remaining).toEqual([expect.objectContaining({ id: first.id, revision: 2, is_default: true })])
+  })
+
   it('clears the previous default address when creating a new default one', async () => {
     const { app, authHeader } = createSeededApp(cleanups)
 

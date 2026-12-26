@@ -30,14 +30,15 @@ async function loadAddresses() {
   }
 }
 
-async function removeAddress(id) {
+async function removeAddress({ id, revision }) {
   removingId.value = id
   pendingDelete.value = null
 
   try {
-    await deleteAddress(id)
+    await deleteAddress(id, revision)
     await loadAddresses()
   } catch (requestError) {
+    if ([404, 409].includes(requestError.status)) await loadAddresses()
     error.value = requestError instanceof Error ? requestError.message : '删除地址失败'
   } finally {
     removingId.value = ''
@@ -76,7 +77,7 @@ onMounted(() => {
     />
 
     <template v-else-if="addresses.length">
-      <p v-if="error" class="alist__error">{{ error }}</p>
+      <p v-if="error" role="alert" class="alist__error">{{ error }}</p>
       <section class="alist__stack">
         <article v-for="address in addresses" :key="address.id" class="alist__card surface-card">
           <div class="alist__icon">
@@ -104,7 +105,7 @@ onMounted(() => {
               type="button"
               class="alist__action alist__action--danger"
               aria-label="删除地址"
-              :disabled="removingId === address.id"
+              :disabled="Boolean(removingId)"
               @click="pendingDelete = address"
             >
               <IconSvg name="trash" :size="15" :stroke="1.8" />
@@ -129,7 +130,7 @@ onMounted(() => {
       :desc="pendingDelete ? `${pendingDelete.name} · ${pendingDelete.displayAddress}` : ''"
       confirm-label="删除"
       danger
-      @confirm="removeAddress(pendingDelete.id)"
+      @confirm="removeAddress(pendingDelete)"
       @cancel="pendingDelete = null"
     />
   </div>
@@ -207,6 +208,7 @@ onMounted(() => {
 }
 
 .alist__body {
+  overflow-wrap: anywhere;
   flex: 1;
   min-width: 0;
   display: grid;

@@ -18,7 +18,7 @@ export function listUserAddresses(req, res, next) {
 export function createAddress(req, res, next) {
   try {
     const item = createUserAddress(req.app.locals.db, req.user.id, req.body)
-    res.status(201).json(success({ item }))
+    res.status(201).json(success({ item, list: getAddresses(req.app.locals.db, req.user.id) }))
   } catch (error) {
     next(error)
   }
@@ -27,7 +27,7 @@ export function createAddress(req, res, next) {
 export function updateAddress(req, res, next) {
   try {
     const item = updateUserAddress(req.app.locals.db, req.user.id, req.params.id, req.body)
-    res.json(success({ item }))
+    res.json(success({ item, list: getAddresses(req.app.locals.db, req.user.id) }))
   } catch (error) {
     next(error)
   }
@@ -35,7 +35,7 @@ export function updateAddress(req, res, next) {
 
 export function deleteAddress(req, res, next) {
   try {
-    const item = deleteUserAddress(req.app.locals.db, req.user.id, req.params.id)
+    const item = deleteUserAddress(req.app.locals.db, req.user.id, req.params.id, req.body?.revision)
     res.json(success({ item }))
   } catch (error) {
     next(error)

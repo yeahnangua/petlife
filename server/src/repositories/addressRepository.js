@@ -26,11 +26,11 @@ export function findAddressById(db, userId, addressId) {
 
 export function clearDefaultAddresses(db, userId, excludeId = null) {
   if (excludeId) {
-    db.prepare('UPDATE addresses SET is_default = 0 WHERE user_id = ? AND id != ?').run(userId, excludeId)
+    db.prepare('UPDATE addresses SET is_default = 0, revision = revision + 1 WHERE user_id = ? AND is_default = 1 AND id != ?').run(userId, excludeId)
     return
   }
 
-  db.prepare('UPDATE addresses SET is_default = 0 WHERE user_id = ?').run(userId)
+  db.prepare('UPDATE addresses SET is_default = 0, revision = revision + 1 WHERE user_id = ? AND is_default = 1').run(userId)
 }
 
 export function createAddress(db, address) {
@@ -68,6 +68,7 @@ export function updateAddress(db, address) {
     `
       UPDATE addresses
       SET
+        revision = revision + 1,
         receiver_name = @receiver_name,
         receiver_phone = @receiver_phone,
         region = @region,

@@ -29,9 +29,10 @@ export function updateAddress(id, payload) {
   })
 }
 
-export function deleteAddress(id) {
+export function deleteAddress(id, revision) {
   return request(`/api/user/addresses/${id}`, {
-    method: 'DELETE'
+    method: 'DELETE',
+    body: revision === undefined ? undefined : { revision }
   })
 }
 

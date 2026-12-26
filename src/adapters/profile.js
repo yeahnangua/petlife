@@ -61,6 +61,7 @@ export function adaptProfile(profile = {}) {
 export function adaptAddress(item = {}) {
   return {
     id: item.id,
+    revision: item.revision,
     name: item.receiver_name,
     phone: item.receiver_phone,
     region: item.region,
