@@ -20,3 +20,5 @@ server/.env
 server/*.sqlite
 server/*.sqlite3
 server/*.db
+
+server/backups

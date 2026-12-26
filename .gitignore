@@ -26,3 +26,7 @@ admin/dist/
 # Local FRP client configuration (contains credentials)
 /frpc.ini
 /frpc2.ini
+
+# Private SQLite and upload snapshots
+/backups/
+/server/backups/

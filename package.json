@@ -21,7 +21,9 @@
     "test:smoke": "npm run build:all && node scripts/smoke.mjs",
     "demo": "npm run build:all && node scripts/local-preview.mjs",
     "test:accessibility": "npm run build:all && node scripts/accessibility.mjs",
-    "verify": "npm run test:all && npm run test:smoke && node scripts/accessibility.mjs"
+    "verify": "npm run test:all && npm run test:smoke && node scripts/accessibility.mjs",
+    "db:backup": "node server/src/db/snapshot.js backup",
+    "db:restore": "node server/src/db/snapshot.js restore"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "6.0.0",

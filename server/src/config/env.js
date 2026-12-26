@@ -8,7 +8,7 @@ const projectEnvPath = resolve(projectRoot, '.env')
 
 // A local checkout may supply development defaults, but must not silently
 // override security settings injected into a production process.
-const injected = Object.fromEntries(['NODE_ENV', 'DEMO_LOGIN_ENABLED', 'ADMIN_KEY', 'ALLOW_PRIVATE_IMAGE_URLS']
+const injected = Object.fromEntries(['NODE_ENV', 'DEMO_LOGIN_ENABLED', 'ADMIN_KEY', 'ALLOW_PRIVATE_IMAGE_URLS', 'DB_PATH', 'UPLOAD_DIR']
   .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]))
 dotenv.config({ quiet: true })
 dotenv.config({ path: projectEnvPath, override: true, quiet: true })
