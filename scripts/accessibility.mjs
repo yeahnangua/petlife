@@ -20,6 +20,29 @@ const failures = []
 const { shop, admin, ctx, close } = await preview()
 let browser
 
+// axe can skip text with identical foreground and background colors.
+async function checkDates(page) {
+  const days = page.locator('.sdetail__date')
+  assert.equal(await days.count(), 7)
+  assert.equal(await page.locator('.sdetail__date[aria-pressed=true]').count(), 1)
+  const ratios = await days.evaluateAll(buttons => {
+    function luminance(color) {
+      const rgb = color.match(/[0-9.]+/g).slice(0, 3).map(c => c / 255)
+      const [r, g, b] = rgb.map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+      return .2126 * r + .7152 * g + .0722 * b
+    }
+    return buttons.flatMap(button => {
+      const bg = luminance(getComputedStyle(button).backgroundColor)
+      return [...button.children].map(child => {
+        const fg = luminance(getComputedStyle(child).color)
+        return [child.textContent, (Math.max(fg, bg) + .05) / (Math.min(fg, bg) + .05)]
+      })
+    })
+  })
+  assert.equal(ratios.length, 21)
+  for (const [text, value] of ratios) assert.ok(value >= 4.5, text + ' contrast ' + value)
+}
+
 async function audit(base, paths) {
   const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } })
   page.setDefaultTimeout(10000)
@@ -55,6 +78,7 @@ async function audit(base, paths) {
       })
       if (state.width > width + 1 || state.broken.length) failures.push([site, path, width, state])
       if (width !== 390 && width !== 1360) continue
+      if (path === '/service/s-001') await checkDates(page)
       const issues = await page.evaluate(async () => {
         const { violations } = await window.axe.run({
           runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }

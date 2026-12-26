@@ -123,8 +123,24 @@ try {
   assert.equal(cart().length, before.length - 1)
   const orderId = phone.url().split('/orders/')[1].split('?')[0]
   await phone.goto(shop + '/service/s-001')
-  // Today can contain only already-started slots. Select tomorrow so the
-  // browser check exercises the normal booking path after the live-time rule.
+  const earliestButton = phone.getByRole('button', { name: /最早可约/ })
+  const firstTime = (await earliestButton.innerText()).match(/\d\d:\d\d/)[0]
+  await earliestButton.click()
+  const chosen = phone.locator('.sdetail__slot[aria-pressed=true]')
+  assert.ok((await chosen.innerText()).includes(firstTime))
+  assert.equal(await phone.locator('.sdetail__date-remaining').count(), 7)
+  // Recheck the advertised slot before selecting it. If it closed in the
+  // meantime, do not pick a different time on the customer's behalf.
+  db.prepare('UPDATE time_slots SET is_enabled=0 WHERE start_time=?').run(firstTime)
+  try {
+    await earliestButton.click()
+    await phone.getByText('这个时段已变化，请重新选择').waitFor()
+    assert.ok(await phone.locator('.sdetail__book-btn').isDisabled())
+    assert.equal(await chosen.count(), 0)
+  } finally {
+    db.prepare('UPDATE time_slots SET is_enabled=1 WHERE start_time=?').run(firstTime)
+  }
+  console.log('Passed earliest time selection and recovery from an unavailable slot')
   await phone.locator('.sdetail__date').nth(1).click()
   await phone.locator('.sdetail__book-btn:not([disabled])').waitFor()
   await phone.locator('.sdetail__book-btn').click()
@@ -203,6 +219,13 @@ try {
   await customerSlots.goto(shop + '/service/' + appointment.service_id)
   await customerSlots.locator('.sdetail__date').nth(2).click()
   await customerSlots.getByText('暂停预约', { exact: true }).waitFor()
+  const capacity = customerSlots.locator('.sdetail__date-remaining').nth(2)
+  const openSeats = db.prepare('SELECT SUM(capacity) AS n FROM time_slots WHERE is_enabled=1 AND id<>?')
+    .get(appointment.time_slot_id).n
+  assert.equal(await capacity.innerText(), '余 ' + openSeats)
+  await customerSlots.locator('.sdetail__store').nth(1).click()
+  await customerSlots.locator('.sdetail__date--active').getByText('余 6').waitFor()
+  assert.equal(await customerSlots.getByText('暂停预约', { exact: true }).count(), 0)
   await slotRow.getByText('调整').click()
   await slotRow.getByText('恢复默认', { exact: false }).click()
   await desktop.locator('dialog[open] .confirm__ok').click()

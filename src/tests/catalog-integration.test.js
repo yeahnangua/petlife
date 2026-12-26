@@ -360,9 +360,30 @@ describe('catalog request ordering', () => {
     await store.selectServiceDate('2026-06-11')
     reject(new Error('older request'))
     await first
-    expect(publicApi.getStoreSlots).toHaveBeenLastCalledWith('new-store', { date: '2026-06-11', serviceId: 'service' })
+    expect(publicApi.getStoreSlots).toHaveBeenLastCalledWith('new-store', { date: '2026-06-11', serviceId: 'service', week: 1 })
     expect(store.serviceSlots[0].id).toBe('new-slot')
     expect(store.error.slots).toBe('')
+  })
+
+  it('replaces the previous store week and reconciles the device date with the server clock', async () => {
+    const store = useCatalogStore()
+    store.currentService = { id: 'service' }
+    store.serviceDates = [{ date: '2026-12-31', remaining: 25 }]
+    store.selectedStoreId = 'before'
+    store.selectedSlotDate = '2026-12-31'
+    publicApi.getStoreSlots.mockResolvedValue({
+      list: [{ id: 't-2', isAvailable: true }],
+      week: [{ date: '2027-01-01', remaining: 1, earliest: { id: 't-2', start: '14:30' } }]
+    })
+    const pending = store.selectServiceStore('after')
+    expect(store.serviceDates[0].remaining).toBeUndefined()
+    await pending
+    expect(publicApi.getStoreSlots).toHaveBeenCalledTimes(2)
+    expect(publicApi.getStoreSlots).toHaveBeenLastCalledWith('after', {
+      date: '2027-01-01', serviceId: 'service', week: 1
+    })
+    expect(store.selectedSlotDate).toBe('2027-01-01')
+    expect(store.serviceDates[0]).toMatchObject({ label: '今天', weekday: '周五', remaining: 1 })
   })
 
   it('retains product details when recommendations are offline', async () => {

@@ -115,7 +115,6 @@ export const useCatalogStore = defineStore('catalog', {
     currentService: null,
     serviceStores: [],
     serviceDates: buildStoreDates(),
-    serviceWeek: [],
     serviceSlots: [],
     selectedStoreId: '',
     selectedSlotDate: '',
@@ -334,8 +333,7 @@ export const useCatalogStore = defineStore('catalog', {
           await this.fetchServiceSlots({
             serviceId: id,
             storeId: selectedStoreId,
-            date: selectedSlotDate,
-            week: 1
+            date: selectedSlotDate
           })
         }
       } catch (error) {
@@ -351,7 +349,7 @@ export const useCatalogStore = defineStore('catalog', {
       }
     },
 
-    async fetchServiceSlots({ serviceId, storeId, date, week = false } = {}) {
+    async fetchServiceSlots({ serviceId, storeId, date } = {}) {
       const targetServiceId = serviceId || this.currentService?.id
       const targetStoreId = storeId || this.selectedStoreId
       const targetDate = date || this.selectedSlotDate
@@ -361,6 +359,9 @@ export const useCatalogStore = defineStore('catalog', {
         return []
       }
 
+      if (targetStoreId !== this.selectedStoreId) {
+        this.serviceDates = this.serviceDates.map(({ date, label, weekday }) => ({ date, label, weekday }))
+      }
       this.selectedStoreId = targetStoreId
       this.selectedSlotDate = targetDate
       this.serviceSlots = []
@@ -372,17 +373,18 @@ export const useCatalogStore = defineStore('catalog', {
         const data = await getStoreSlots(targetStoreId, {
           date: targetDate,
           serviceId: targetServiceId,
-          ...(week ? { week: 1 } : {})
+          week: 1
         })
         if (request !== this.requests.slots) return []
         const slots = (data.list || []).map(adaptStoreSlot)
         if (Array.isArray(data.week) && data.week.length) {
-          const base = buildStoreDates(data.week.length)
-          this.serviceWeek = data.week.map((day, index) => ({
-            ...base[index], ...day,
-            label: index === 0 ? '今天' : index === 1 ? '明天' : base[index].label
-          }))
-          this.serviceDates = this.serviceWeek
+          // The server owns the shop calendar, even if the device clock is off.
+          const first = data.week[0].date
+          const base = buildStoreDates(data.week.length, Date.parse(first + 'T00:00:00+08:00'))
+          this.serviceDates = data.week.map((day, index) => ({ ...base[index], ...day }))
+          if (!data.week.some(day => day.date === targetDate)) {
+            return await this.fetchServiceSlots({ date: first })
+          }
         }
         this.serviceSlots = slots
 

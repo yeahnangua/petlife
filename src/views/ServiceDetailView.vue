@@ -1,7 +1,7 @@
 <script setup>
 import { slotText } from '@/lib/storeTime'
 import VerifiedReviews from '@/components/VerifiedReviews.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
@@ -20,17 +20,41 @@ const storeOptions = computed(() => catalogStore.serviceStores)
 const dateOptions = computed(() => catalogStore.serviceDates)
 const timeSlots = computed(() => catalogStore.serviceSlots)
 const preferredSlot = ref('')
-watch([() => catalogStore.selectedSlotDate, () => catalogStore.selectedStoreId], () => { preferredSlot.value = '' })
+const picker = ref(null)
+const notice = ref('')
+const earliest = computed(() => dateOptions.value.find(day => day.earliest))
+watch(() => catalogStore.requests.slots, () => {
+  preferredSlot.value = ''
+  notice.value = ''
+}, { flush: 'sync' })
+
+async function chooseEarliest() {
+  const day = earliest.value
+  if (!day || catalogStore.loading.slots) return
+  const pending = catalogStore.selectServiceDate(day.date)
+  const request = catalogStore.requests.slots
+  const slots = await pending
+  if (request !== catalogStore.requests.slots || catalogStore.error.slots) return
+  const slot = slots.find(item => item.available && item.id === day.earliest.id && item.start === day.earliest.start)
+  if (slot) preferredSlot.value = slot.id
+  else notice.value = '这个时段已变化，请重新选择'
+  await nextTick()
+  picker.value?.querySelector('.sdetail__date--active')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  picker.value?.querySelector('.sdetail__slot[aria-pressed=true]')?.focus()
+}
 const selectedStore = computed(() =>
   storeOptions.value.find((item) => item.id === catalogStore.selectedStoreId) ?? null
 )
 const canBook = computed(() =>
-  Boolean(service.value && storeOptions.value.length && catalogStore.serviceHasBookableSlot)
+  Boolean(service.value && !notice.value && storeOptions.value.length && catalogStore.serviceHasBookableSlot)
 )
 const bookLabel = computed(() => {
+  if (catalogStore.loading.slots) return '正在查询时段'
+  if (catalogStore.error.slots) return '查询失败'
+  if (notice.value) return '请重新选择时段'
   if (canBook.value) return '立即预约'
-  if (timeSlots.value.length && !catalogStore.serviceHasBookableSlot) return '请选择其他日期'
-  return '立即预约'
+  if (!storeOptions.value.length) return '暂无可约门店'
+  return earliest.value ? '请选择其他日期' : '暂无可约时段'
 })
 
 watch(
@@ -44,7 +68,7 @@ watch(
 )
 
 function bookService() {
-  if (!service.value) return
+  if (!canBook.value) return
   bookingStore.prepareFromService(
     {
       ...service.value,
@@ -127,6 +151,7 @@ function bookService() {
           :key="storeItem.id"
           type="button"
           class="sdetail__store"
+          :aria-pressed="catalogStore.selectedStoreId === storeItem.id"
           :class="{ 'sdetail__store--active': catalogStore.selectedStoreId === storeItem.id }"
           @click="catalogStore.selectServiceStore(storeItem.id)"
         >
@@ -143,24 +168,34 @@ function bookService() {
       </section>
 
       <!-- 日期与时段 -->
-      <section class="sdetail__panel surface-card anim-fade-up">
+      <section v-if="selectedStore" ref="picker" class="sdetail__panel surface-card anim-fade-up">
         <div class="sdetail__date-head">
           <h2 class="sdetail__panel-title">预约日期</h2>
           <span class="sdetail__date-hint">实时余量 · 北京时间</span>
         </div>
+        <button
+          v-if="earliest && !catalogStore.error.slots"
+          type="button" class="sdetail__earliest" :disabled="catalogStore.loading.slots"
+          @click="chooseEarliest"
+        >
+          <IconSvg name="clock" :size="16" />
+          最早可约 · {{ earliest.label }} {{ earliest.earliest.start }}
+          <strong>选此时段</strong>
+        </button>
         <div class="sdetail__dates hide-scroll">
           <button
             v-for="date in dateOptions"
             :key="date.date"
             type="button"
             class="sdetail__date"
+            :aria-pressed="catalogStore.selectedSlotDate === date.date"
             :class="{ 'sdetail__date--active': catalogStore.selectedSlotDate === date.date }"
             @click="catalogStore.selectServiceDate(date.date)"
           >
             <span class="sdetail__date-label">{{ date.label }}</span>
             <span class="sdetail__date-week">{{ date.weekday }}</span>
-            <small v-if="date.remaining != null" class="sdetail__date-remaining">
-              {{ date.remaining ? '余 ' + date.remaining : '已满' }}
+            <small v-if="date.remaining != null && !catalogStore.error.slots" class="sdetail__date-remaining">
+              {{ date.remaining ? '余 ' + date.remaining : '无余量' }}
             </small>
           </button>
         </div>
@@ -169,13 +204,18 @@ function bookService() {
           <h2 class="sdetail__panel-title">可选时段 · 北京时间</h2>
           <span class="sdetail__slots-store">{{ selectedStore?.name || '请选择门店' }}</span>
         </div>
-        <p v-if="catalogStore.loading.slots" class="sdetail__slot-state">正在查询实时余量…</p>
-        <p v-else-if="catalogStore.error.slots" class="sdetail__slot-state">{{ catalogStore.error.slots }}</p>
+        <p v-if="notice" role="alert" class="sdetail__slot-state">{{ notice }}</p>
+        <p v-if="catalogStore.loading.slots" role="status" class="sdetail__slot-state">正在查询实时余量…</p>
+        <div v-else-if="catalogStore.error.slots" role="alert" class="sdetail__slot-state">
+          <p>{{ catalogStore.error.slots }}</p>
+          <button type="button" class="sdetail__retry" @click="catalogStore.fetchServiceSlots()">重新查询</button>
+        </div>
+        <p v-else-if="!timeSlots.length" class="sdetail__slot-state">门店暂未安排时段</p>
         <div v-else class="sdetail__slots">
           <button type="button"
             v-for="slot in timeSlots"
             :disabled="!slot.available" :aria-pressed="preferredSlot === slot.id"
-            @click="preferredSlot = slot.id"
+            @click="preferredSlot = slot.id; notice = ''"
             :key="slot.id"
             class="sdetail__slot"
             :class="{ 'sdetail__slot--disabled': !slot.available }"
@@ -445,12 +485,12 @@ function bookService() {
 }
 
 .sdetail__date {
-  flex-shrink: 0;
   display: grid;
   justify-items: center;
   gap: 2px;
-  min-width: 62px;
-  padding: var(--space-2) var(--space-3);
+  min-width: 60px;
+  flex: 1 0 auto;
+  padding: var(--space-2);
   border: 1.5px solid var(--color-border-soft);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -467,21 +507,35 @@ function bookService() {
   font-weight: var(--weight-semibold);
 }
 
-.sdetail__date-remaining { color: var(--color-primary-deep); font-size: 10px; font-weight: 700; }
-.sdetail__date-week {
-  color: #241b16;
-  font-size: var(--text-2xs);
+.sdetail__date-remaining {
+  color: var(--color-success);
+  font-weight: var(--weight-bold);
+  font-size: var(--text-xs);
 }
 
-.sdetail__date--active .sdetail__date-remaining { color: rgba(247, 244, 236, 0.86); }
-.sdetail__date--active .sdetail__date-label {
+.sdetail__date-week {
+  color: var(--color-text-soft);
+  font-size: var(--text-xs);
+}
+
+.sdetail__date--active > * {
   color: var(--color-text-invert);
 }
 
-.sdetail__date--active .sdetail__date-remaining { color: var(--color-primary-deep); font-size: 10px; font-weight: 700; }
-.sdetail__date-week {
-  color: #ffffff;
+.sdetail__earliest {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--color-success-soft);
+  color: var(--color-success);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
 }
+
+.sdetail__earliest strong { margin-left: auto; }
+.sdetail__retry { min-height: 44px; color: var(--color-primary); font-weight: 700; }
 
 .sdetail__slots-head {
   display: flex;
