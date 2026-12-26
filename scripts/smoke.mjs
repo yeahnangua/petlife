@@ -103,6 +103,7 @@ try {
   await phone.goto(shop + '/products')
   const lastLink = phone.locator('.plist .product-card__title a').last()
   await lastLink.waitFor()
+  assert.equal(await phone.evaluate(() => history.scrollRestoration), 'manual')
   const bottom = await phone.evaluate(async () => {
     await document.fonts.ready
     window.scrollTo(0, document.documentElement.scrollHeight)

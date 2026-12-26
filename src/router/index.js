@@ -261,7 +261,11 @@ export function createMobileRouter(pinia, routeDefinitions = routes) {
     return true
   })
 
-  router.afterEach((to) => {
+  router.afterEach((to, from, failure) => {
+    if (failure) return
+    // WebKit can switch a new fragment history entry back to auto. Vue Router
+    // only records the outgoing position when this entry is in manual mode.
+    if (window.history.scrollRestoration === 'auto') window.history.scrollRestoration = 'manual'
     document.title = to.name === 'home' ? 'PetLife · 宠物生活馆' : (to.meta.title || '商城') + ' · PetLife'
   })
 
