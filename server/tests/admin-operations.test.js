@@ -244,4 +244,35 @@ describe('admin order and booking operations apis', () => {
     expect(res.text).not.toContain('receiver_')
     expect(res.headers['cache-control']).toBe('no-store')
   })
+  it('reports by local date, includes shipping and omits cancelled and fully discounted amounts', async () => {
+    const { app, ctx, db } = createSeededApp(cleanups)
+    const read = (days = 30) => withAdminKey(ctx, request(app).get('/api/admin/dashboard').query({ days }))
+    await read(0).expect(400)
+    await read('30 days').expect(400)
+    db.exec(`
+      UPDATE orders SET status='pendingReceipt', subtotal_amount=100, payable_amount=92, shipping_fee=12,
+        created_at=datetime('now', '+8 hours', 'start of day', '-8 hours');
+      UPDATE bookings SET status='cancelled', payable_amount=90,
+        created_at=datetime('now', '+8 hours', 'start of day', '-8 hours', '-1 second');
+      UPDATE products SET stock=11, stock_status='inStock', status='active';
+      UPDATE products SET stock=10 WHERE id='p-001';
+      UPDATE products SET stock=1, status='inactive' WHERE id='p-002';
+      UPDATE products SET stock=2, stock_status='soldOut' WHERE id='p-003';
+    `)
+    const { body: { data } } = await read().expect(200)
+    expect(data.lowStockThreshold).toBe(10)
+    expect(data.counts).toMatchObject({ inTransit: 1, lowStock: 1, soldOut: 1 })
+    expect(data.activity).toHaveLength(30)
+    expect(data.activity[28]).toMatchObject({ bookings: 1, cancelledBookings: 1, bookingAmount: 0, orders: 0 })
+    expect(data.activity[29]).toMatchObject({ orders: 1, cancelledOrders: 0, orderAmount: 92, bookings: 0 })
+    db.exec(`UPDATE orders SET payable_amount=0, total_amount=100;
+      UPDATE bookings SET status='completed', subtotal_amount=0, payable_amount=0, service_price_snapshot=68`)
+    const next = await read(7).expect(200)
+    expect(next.body.data.activity[6].orderAmount).toBe(0)
+    expect(next.body.data.activity[5].bookingAmount).toBe(68)
+    db.exec("UPDATE orders SET created_at=datetime('now', '-15 days'), subtotal_amount=0")
+    expect((await read(7)).body.data.activity.every(d => !d.orders)).toBe(true)
+    expect((await read()).body.data.activity[14].orderAmount).toBe(100)
+  })
+
 })

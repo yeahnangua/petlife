@@ -48,7 +48,9 @@ export function listAllServices(db, filters = {}) {
   return db
     .prepare(
       `
-        SELECT *
+        SELECT *,
+          (SELECT json_group_array(image_url ORDER BY sort_order, id)
+           FROM service_images WHERE service_id = services.id) AS image_urls_json
         FROM services
         WHERE ${clauses.join(' AND ')}
         ORDER BY created_at DESC, id DESC

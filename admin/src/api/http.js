@@ -45,7 +45,10 @@ export async function request(path, options = {}) {
     const fallback = response.ok
       ? '后台返回了无法识别的数据，请稍后重试'
       : `请求失败（${response.status}），请稍后重试`
-    throw new Error(payload?.message || fallback)
+    const error = new Error(payload?.message || fallback)
+    error.code = payload?.code
+    error.status = response.status
+    throw error
   }
 
   return payload.data ?? {}

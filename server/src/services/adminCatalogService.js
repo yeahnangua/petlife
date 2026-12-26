@@ -1,3 +1,4 @@
+import { isLowStock } from '../utils/inventory.js'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../utils/appError.js'
 import {
@@ -62,8 +63,8 @@ function toBoolean(value) {
 }
 
 function requireInteger(value, fieldName, { min = 0 } = {}) {
-  const parsed = Number.parseInt(value, 10)
-  if (!Number.isInteger(parsed) || parsed < min) {
+  const parsed = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value
+  if (!Number.isSafeInteger(parsed) || parsed < min) {
     throw new AppError(400, 40000, `${fieldName} must be an integer >= ${min}`)
   }
 
@@ -134,6 +135,8 @@ function mapProduct(db, row) {
     member_price: row.member_price,
     original_price: row.original_price,
     stock: row.stock,
+    revision: row.revision,
+    low_stock: isLowStock(row),
     stock_status: row.stock_status,
     badge: row.badge || '',
     tags: parseJsonArray(row.tags_json),
@@ -145,7 +148,8 @@ function mapProduct(db, row) {
     rating: row.rating,
     review_count: row.review_count,
     sold_count: row.sold_count,
-    image_urls: listProductImages(db, row.id).map((image) => image.image_url),
+    image_urls: row.image_urls_json ? parseJsonArray(row.image_urls_json)
+      : listProductImages(db, row.id).map((image) => image.image_url),
     created_at: row.created_at,
     updated_at: row.updated_at
   }
@@ -169,7 +173,8 @@ function mapService(db, row) {
     status: row.status,
     rating: row.rating,
     review_count: row.review_count,
-    image_urls: listServiceImages(db, row.id).map((image) => image.image_url),
+    image_urls: row.image_urls_json ? parseJsonArray(row.image_urls_json)
+      : listServiceImages(db, row.id).map((image) => image.image_url),
     created_at: row.created_at,
     updated_at: row.updated_at
   }
@@ -415,11 +420,14 @@ export function createAdminProduct(db, payload) {
 }
 
 export function updateAdminProduct(db, productId, payload) {
-  ensureProductExists(db, productId)
   const product = validateProductPayload(payload)
-  ensureCategoryExists(db, product.category_id)
-
+  const revision = requireInteger(payload.revision, 'revision')
   const transaction = db.transaction(() => {
+    const existing = ensureProductExists(db, productId)
+    if (existing.revision !== revision) {
+      throw new AppError(409, 40901, '商品资料或库存已变动，未覆盖最新数据。请重新载入后核对再保存。')
+    }
+    ensureCategoryExists(db, product.category_id)
     updateProduct(db, {
       id: productId,
       ...product,
@@ -431,7 +439,7 @@ export function updateAdminProduct(db, productId, payload) {
     replaceProductImages(db, productId, product.image_urls)
   })
 
-  transaction()
+  transaction.immediate()
 
   return mapProduct(db, ensureProductExists(db, productId))
 }

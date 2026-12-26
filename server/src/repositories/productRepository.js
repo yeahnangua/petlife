@@ -81,7 +81,9 @@ export function listAllProducts(db, filters = {}) {
       `
         SELECT
           p.*,
-          c.slug AS category_slug
+          c.slug AS category_slug,
+          (SELECT json_group_array(image_url ORDER BY sort_order, id)
+           FROM product_images WHERE product_id = p.id) AS image_urls_json
         FROM products p
         JOIN categories c ON c.id = p.category_id
         WHERE ${clauses.join(' AND ')}
@@ -250,6 +252,7 @@ export function updateProduct(db, product) {
     `
       UPDATE products
       SET
+        revision = revision + 1,
         category_id = @category_id,
         title = @title,
         subtitle = @subtitle,
@@ -277,6 +280,7 @@ export function updateProductStatus(db, product) {
     `
       UPDATE products
       SET
+        revision = revision + 1,
         status = @status,
         updated_at = @updated_at
       WHERE id = @id
@@ -327,6 +331,7 @@ export function updateProductInventory(db, product) {
     `
       UPDATE products
       SET
+        revision = revision + 1,
         stock = @stock,
         stock_status = @stock_status,
         updated_at = @updated_at

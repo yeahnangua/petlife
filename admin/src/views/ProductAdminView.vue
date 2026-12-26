@@ -1,4 +1,5 @@
 <script setup>
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import RemoveCatalogItem from '@/components/RemoveCatalogItem.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -16,15 +17,19 @@ const statusFilter = ref('all')
 const route = useRoute()
 const router = useRouter()
 const query = ref('')
-const soldOut = computed({
-  get: () => route.query.stock === 'soldOut',
-  set: enabled => router.replace({ query: { ...route.query, stock: enabled ? 'soldOut' : undefined } })
+const reloadOpen = ref(false)
+const conflict = ref(false)
+const saveError = ref('')
+const stock = computed({
+  get: () => ['soldOut', 'low'].includes(route.query.stock) ? route.query.stock : '',
+  set: value => router.replace({ query: { ...route.query, stock: value || undefined } })
 })
 const filteredProducts = computed(() => {
   const term = query.value.trim().toLowerCase()
   return catalogStore.products.filter(item => {
-    if (statusFilter.value !== 'all' && item.status !== statusFilter.value) return false
-    if (soldOut.value && (item.status !== 'active' || (item.stock !== 0 && item.stock_status !== 'soldOut'))) return false
+    if (!stock.value && statusFilter.value !== 'all' && item.status !== statusFilter.value) return false
+    if (stock.value === 'low' && !item.low_stock) return false
+    if (stock.value === 'soldOut' && (item.status !== 'active' || (item.stock !== 0 && item.stock_status !== 'soldOut'))) return false
     return !term || [item.title, item.id, categoryNameById.value.get(item.category_id)]
       .some(field => field?.toLowerCase().includes(term))
   })
@@ -41,9 +46,35 @@ async function loadPage() {
   ])
 }
 
+function edit(item = null) {
+  conflict.value = false
+  saveError.value = ''
+  catalogStore.openDialog('product', item)
+}
+
+async function reloadProduct() {
+  reloadOpen.value = false
+  const item = catalogStore.dialogs.product.item
+  try {
+    const products = await catalogStore.fetchProducts()
+    if (catalogStore.dialogs.product.item !== item || !catalogStore.dialogs.product.open) return
+    const latest = products.find(product => product.id === item.id)
+    if (!latest) throw new Error('该商品已删除')
+    edit(latest)
+  } catch (error) {
+    saveError.value = error.message
+  }
+}
+
 async function submitProduct(payload) {
-  const id = catalogStore.dialogs.product.item?.id ?? null
-  await catalogStore.saveProduct(payload, id).catch(() => {})
+  const item = catalogStore.dialogs.product.item
+  saveError.value = ''
+  try {
+    await catalogStore.saveProduct(item ? { ...payload, revision: item.revision } : payload, item?.id)
+  } catch (error) {
+    conflict.value = error.code === 40901
+    saveError.value = error.message
+  }
 }
 
 onMounted(() => {
@@ -60,11 +91,15 @@ onMounted(() => {
       </div>
       <div class="admin-list-page__filters">
         <input v-model="query" type="search" aria-label="搜索商品" placeholder="搜索名称、分类或编号" />
-        <label><input v-model="soldOut" type="checkbox" @change="statusFilter = 'all'" /> 在售缺货</label>
-        <select v-model="statusFilter" aria-label="商品状态" :disabled="soldOut">
+        <select v-model="stock" aria-label="库存筛选" @change="statusFilter = 'all'">
+          <option value="">全部库存</option>
+          <option value="soldOut">在售缺货</option>
+          <option value="low">在售低库存</option>
+        </select>
+        <select v-model="statusFilter" aria-label="商品状态" :disabled="!!stock">
           <option v-for="item in publishStatusFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
-        <button type="button" class="button-primary" @click="catalogStore.openDialog('product')">新增商品</button>
+        <button type="button" class="button-primary" @click="edit()">新增商品</button>
       </div>
     </div>
     <p v-if="catalogStore.error" class="admin-list-page__error" role="alert">{{ catalogStore.error }}</p>
@@ -81,10 +116,12 @@ onMounted(() => {
       <article v-for="item in filteredProducts" :key="item.id" class="admin-table__row">
         <span data-label="标题">{{ item.title }}</span>
         <span data-label="分类">{{ categoryNameById.get(item.category_id) || item.category_slug }}</span>
-        <span data-label="库存">{{ item.stock }} / {{ getStockStatusLabel(item.stock_status) }}</span>
+        <span data-label="库存" :class="{ warning: item.low_stock || !item.stock }">
+          {{ item.stock }} 件 · {{ item.low_stock ? '低库存' : getStockStatusLabel(item.stock ? item.stock_status : 'soldOut') }}
+        </span>
         <span data-label="状态">{{ getPublishStatusLabel(item.status) }}</span>
         <div class="admin-table__actions">
-          <button type="button" @click="catalogStore.openDialog('product', item)">编辑</button>
+          <button type="button" @click="edit(item)">编辑</button>
           <RemoveCatalogItem :item="item" label="删除/下架" :disabled="catalogStore.saving.product"
             :action="catalogStore.removeProduct" />
         </div>
@@ -95,13 +132,17 @@ onMounted(() => {
       v-model="catalogStore.dialogs.product.open"
       :initial-value="catalogStore.dialogs.product.item"
       :categories="catalogStore.categories"
-      :submitting="catalogStore.saving.product"
+      :submitting="catalogStore.saving.product || catalogStore.loading.products"
+      :save-error="saveError" :conflict="conflict" @reload="reloadOpen = true"
       @submit="submitProduct"
     />
+    <ConfirmDialog :open="reloadOpen" title="重新载入商品？" desc="这会丢弃当前草稿，载入最新资料和库存。"
+      confirm-label="重新载入" @confirm="reloadProduct" @cancel="reloadOpen = false" />
   </section>
 </template>
 
 <style scoped>
+.warning { color: #9d431e; font-weight: 650; }
 .admin-list-page {
   display: grid;
   gap: 20px;

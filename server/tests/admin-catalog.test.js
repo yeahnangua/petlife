@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import request from 'supertest'
+import { updateProductInventory } from '../src/repositories/productRepository.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 import { createDatabase } from '../src/db/index.js'
@@ -320,6 +321,7 @@ describe('admin upload and catalog apis', () => {
     const updateProduct = await withAdminKey(
       ctx,
       request(app).put(`/api/admin/products/${createProduct.body.data.item.id}`).send({
+        revision: createProduct.body.data.item.revision,
         category_id: 'cat-snack',
         title: '冻干鹌鹑小食 · 升级版',
         subtitle: '高蛋白 · 训练奖励',
@@ -419,4 +421,24 @@ describe('admin upload and catalog apis', () => {
     expect(deleteTimeSlot.body.data.item.is_enabled).toBe(false)
     expect(db.prepare('SELECT is_enabled FROM time_slots WHERE id = ?').get('t-2').is_enabled).toBe(0)
   })
+  it('rejects stale inventory and stale edits in the same second, without replacing photos', async () => {
+    const { app, ctx, db } = createSeededApp(cleanups)
+    const load = async () => (await withAdminKey(ctx, request(app).get('/api/admin/products')).expect(200))
+      .body.data.list.find(item => item.id === 'p-001')
+    const update = payload => withAdminKey(ctx, request(app).put('/api/admin/products/p-001').send(payload))
+    const old = await load()
+    expect(old.revision).toBe(0)
+    updateProductInventory(db, { id: old.id, stock: 3, stock_status: 'inStock', updated_at: old.updated_at })
+    await update({ ...old, image_urls: [] }).expect(409)
+    const current = await load()
+    expect(current).toMatchObject({ stock: 3, low_stock: true, revision: 1, image_urls: old.image_urls })
+    await update({ ...current, revision: undefined }).expect(400)
+    await update({ ...current, stock: '2.5' }).expect(400)
+    await update({ ...current, stock: 13, image_urls: ['/uploads/2.png', '/uploads/1.png'] }).expect(200)
+    await update(current).expect(409)
+    expect(await load()).toMatchObject({ revision: 2, stock: 13, low_stock: false, image_urls: ['/uploads/2.png', '/uploads/1.png'] })
+    migrate(db)
+    expect((await load()).revision).toBe(2)
+  })
+
 })

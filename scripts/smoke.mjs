@@ -1,5 +1,6 @@
 // Exercise production assets against disposable, locally seeded data.
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { preview } from './local-preview.mjs'
@@ -128,7 +129,20 @@ try {
   await checkPage(desktop, 'dashboard')
   await desktop.setViewportSize({ width: 390, height: 844 })
   await checkPage(desktop, 'dashboard-mobile')
-  console.log('Passed admin login recovery and dashboard')
+  await desktop.getByRole('button', { name: '近 30 天' }).click()
+  await desktop.locator('.monthly .days button').last().waitFor()
+  assert.equal(await desktop.locator('.days button').count(), 30)
+  await desktop.locator('.days button').first().click()
+  assert.equal(await desktop.locator('.days button').first().getAttribute('aria-pressed'), 'true')
+  const csvDownload = desktop.waitForEvent('download')
+  await desktop.getByRole('button', { name: '导出 CSV' }).click()
+  const csv = await readFile(await (await csvDownload).path(), 'utf8')
+  assert.equal(csv.trim().split('\r\n').length, 31)
+  assert.ok(csv.includes('订单应付') && !csv.includes('receiver'))
+  await checkPage(desktop, 'dashboard-monthly')
+  await desktop.getByRole('button', { name: '近 7 天' }).click()
+  await desktop.locator('.chart:not(.monthly)').waitFor()
+  console.log('Passed admin login recovery, date selection and CSV export')
 
   for (const [resource, id, status, label] of [
     ['orders', orderId, 'pendingShipment', '订单'],
@@ -200,8 +214,9 @@ try {
   console.log('Passed admin status filters, confirmation and user-visible updates')
 
   await desktop.locator('[data-test=stat-soldOut]').click()
-  await desktop.locator('.admin-list-page__filters input[type=checkbox]:checked').waitFor()
-  await desktop.locator('.admin-list-page__filters input[type=checkbox]').uncheck()
+  const inventory = desktop.getByLabel('库存筛选')
+  assert.equal(await inventory.inputValue(), 'soldOut')
+  await inventory.selectOption('')
   const find = desktop.getByLabel('搜索商品')
   await find.fill('鸡肉')
   const matching = desktop.locator('article.admin-table__row')
@@ -213,7 +228,30 @@ try {
   await row.getByText('编辑').click()
   await desktop.locator('.dialog-card').waitFor()
   await checkPage(desktop, 'edit-mobile')
+  const stockInput = desktop.getByLabel('库存', { exact: true })
+  const update = db.prepare("UPDATE products SET revision=revision+1,stock=3 WHERE id='p-002'")
+  update.run()
+  await stockInput.fill('84')
+  await desktop.getByRole('button', { name: '保存商品' }).click()
+  await desktop.getByRole('button', { name: '载入最新商品' }).waitFor()
+  assert.equal(await stockInput.inputValue(), '84')
+  await desktop.getByRole('button', { name: '载入最新商品' }).click()
+  await desktop.locator('dialog[open] .confirm__ok').click()
+  await desktop.locator('.dialog-card [role=alert]').waitFor({ state: 'hidden' })
+  assert.equal(await stockInput.inputValue(), '3')
   await desktop.locator('.dialog-card__close').first().click()
+  await desktop.goto(admin + '/')
+  await desktop.locator('[data-test=stat-lowStock]').click()
+  assert.equal(await inventory.inputValue(), 'low')
+  await row.getByText('编辑').click()
+  await stockInput.fill('33')
+  await desktop.getByRole('button', { name: '保存商品' }).click()
+  await desktop.locator('.dialog-card').waitFor({ state: 'hidden' })
+  assert.equal(db.prepare("SELECT stock FROM products WHERE id='p-002'").get().stock, 33)
+  assert.equal(await row.count(), 0)
+  await inventory.selectOption('')
+  await desktop.waitForURL('**/#/products')
+  console.log('Passed stale edit protection and low stock replenishment')
   for (const path of ['products', 'stores', 'services', 'categories', 'time-slots', 'coupons']) {
     await desktop.locator('[data-path="/' + path + '"]').click()
     await desktop.waitForURL('**/#/' + path)

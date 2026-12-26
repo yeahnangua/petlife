@@ -19,10 +19,12 @@ const props = defineProps({
     type: Array,
     default: () => []
   },
+  saveError: String,
+  conflict: Boolean,
   submitting: Boolean
 })
 
-const emit = defineEmits(['update:modelValue', 'submit'])
+const emit = defineEmits(['update:modelValue', 'submit', 'reload'])
 const specsError = ref('')
 const introGenerating = ref(false)
 const introAiError = ref('')
@@ -358,9 +360,13 @@ function submitForm() {
         <UploadImageField v-model="form.cover_url" label="商品封面" class="dialog-card__full" />
         <UploadImageField v-model="form.image_urls" label="商品图集" multiple class="dialog-card__full" />
       </div>
+      <div v-if="saveError" role="alert" class="dialog-card__error">
+        {{ saveError }}
+        <button v-if="conflict" type="button" class="button-secondary" :disabled="submitting" @click="$emit('reload')">载入最新商品</button>
+      </div>
       <footer class="dialog-card__footer">
         <button type="button" class="button-secondary" @click="closeDialog">取消</button>
-        <button type="button" class="button-primary" :disabled="submitting" @click="submitForm">
+        <button type="button" class="button-primary" :disabled="submitting || conflict" @click="submitForm">
           {{ submitting ? '保存中...' : '保存商品' }}
         </button>
       </footer>
