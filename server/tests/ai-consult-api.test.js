@@ -1,3 +1,4 @@
+import { AppError } from '../src/utils/appError.js'
 import request from 'supertest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
@@ -201,4 +202,33 @@ describe('public AI consult api', () => {
     expect(payloadMessages.at(-2)).toMatchObject({ role: 'assistant', content: '你好' })
     expect(payloadMessages.at(-1)).toMatchObject({ role: 'user', content: '怎么选' })
   })
+  it('honors catalog-only requests and filters species, price and stock without sending a prompt', async () => {
+    const aiChatClient = vi.fn()
+    const { app, db } = createSeededApp(cleanups, { aiChatClient })
+    const ask = async body => (await request(app).post('/api/public/ai-consult')
+      .send({ ...body, catalogOnly: true }).expect(200)).body.data
+    expect((await ask({ message: '狗狗零食，预算 80 元' })).recommendations.map(p => p.id)).toEqual(['p-011'])
+    const followup = await ask({ message: '40元以下呢', messages: [{ role: 'user', content: '猫咪玩具' }] })
+    expect(followup.recommendations.map(p => p.id)).toEqual(['p-009'])
+    expect(followup.mode).toBe('catalog')
+    db.exec("UPDATE products SET stock=0 WHERE id='p-001'")
+    expect((await ask({ message: '猫粮' })).recommendations).toEqual([])
+    expect((await ask({ message: '猫粮过敏怎么办' })).recommendations).toEqual([])
+    expect((await ask({ message: '规格和库存', productId: 'p-001' })).reply).toContain('目前缺货')
+    expect(aiChatClient).not.toHaveBeenCalled()
+  })
+
+  it('provides a budget-aware alternative without a model key or on upstream timeouts', async () => {
+    for (const aiApiKey of ['', 'test-configured']) {
+      const aiChatClient = vi.fn().mockRejectedValue(new AppError(504, 50400, 'timeout'))
+      const { app } = createSeededApp(cleanups, { aiApiKey, aiChatClient })
+      const { body: { data } } = await request(app).post('/api/public/ai-consult')
+        .send({ message: '新手猫咪礼包，预算 95 元' }).expect(200)
+      expect(data.mode).toBe('catalog')
+      expect(data.recommendations).toHaveLength(2)
+      expect(data.recommendations.reduce((sum, row) => sum + row.memberPrice, 0)).toBeLessThanOrEqual(95)
+      expect(aiChatClient).toHaveBeenCalledTimes(aiApiKey ? 1 : 0)
+    }
+  })
+
 })

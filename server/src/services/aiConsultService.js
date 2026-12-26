@@ -1,3 +1,4 @@
+import { matchCatalog } from './catalogConsult.js'
 import { getProductDetail } from './catalogService.js'
 import { listActiveProductsByIds, listActiveProductsForAi } from '../repositories/productRepository.js'
 import { AppError } from '../utils/appError.js'
@@ -242,7 +243,7 @@ function resolveRecommendations(db, structured) {
 
   return requestedIds
     .map((id) => rowsById.get(id))
-    .filter((row) => row && row.stock_status !== 'soldOut')
+    .filter((row) => row && row.stock > 0 && row.stock_status !== 'soldOut')
     .slice(0, MAX_RECOMMENDATIONS)
     .map(mapRecommendation)
 }
@@ -338,11 +339,25 @@ export async function createAiConsultReply({ db, config, chatClient, body = {} }
   const product = productId ? getProductDetail(db, productId) : null
   const history = normalizeMessages(body.messages, latestMessage)
   const productRows = listActiveProductsForAi(db)
-  const result = await chatClient({
-    model: config.aiModel,
-    messages: buildChatMessages({ product, productRows, history }),
-    responseFormat: { type: 'json_object' }
-  })
+  const local = () => {
+    const { reply, rows } = matchCatalog(productRows, product, history)
+    return {
+      reply, mode: 'catalog', model: null, usage: null,
+      recommendations: rows.map(row => ({ ...mapRecommendation(row, 0), tagline: '目录匹配' }))
+    }
+  }
+  if (body.catalogOnly === true || !config.aiApiKey) return local()
+  let result
+  try {
+    result = await chatClient({
+      model: config.aiModel,
+      messages: buildChatMessages({ product, productRows, history }),
+      responseFormat: { type: 'json_object' }
+    })
+  } catch (error) {
+    if (error instanceof AppError && (error.statusCode >= 500 || error.statusCode === 429)) return local()
+    throw error
+  }
   const structured = parseStructuredContent(result.content)
   const recommendations = resolveRecommendations(db, structured)
 

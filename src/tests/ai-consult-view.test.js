@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sendAiConsultMessage } from '@/api/public'
+import { useAuthStore } from '@/stores/auth'
 import { useCatalogStore } from '@/stores/catalog'
 import AiConsultView from '@/views/AiConsultView.vue'
 
@@ -285,4 +286,36 @@ describe('AiConsultView', () => {
 
     expect(wrapper.text()).toContain('AI 服务暂时不可用，请稍后再试')
   })
+  it('isolates directory-only chats and prevents a late response leaking to another account', async () => {
+    const { wrapper } = await mountAiConsult()
+    const auth = useAuthStore()
+    auth.user = { id: 'member-a' }
+    await wrapper.vm.$nextTick()
+    sendAiConsultMessage.mockResolvedValueOnce({ reply: '目录结果', mode: 'catalog', recommendations: [] })
+    const mode = wrapper.get('.consult__mode input')
+    await mode.setValue(true)
+    await wrapper.get('[data-test=consult-input]').setValue('猫咪玩具')
+    await wrapper.get('[data-test=consult-send]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('来自店铺商品目录')
+    expect(sendAiConsultMessage.mock.calls[0][0].catalogOnly).toBe(true)
+    await mode.setValue(false)
+    expect(wrapper.text()).not.toContain('目录结果')
+    let finish
+    sendAiConsultMessage.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    await wrapper.get('[data-test=consult-input]').setValue('零食')
+    await wrapper.get('[data-test=consult-send]').trigger('click')
+    expect(sendAiConsultMessage.mock.calls[1][0].messages).toEqual([{ role: 'user', content: '零食' }])
+    auth.user = { id: 'member-b' }
+    await wrapper.vm.$nextTick()
+    finish({ reply: '甲的答复' })
+    await finishAssistantAnimation()
+    expect(wrapper.text()).not.toContain('甲的答复')
+    await mode.setValue(true)
+    expect(wrapper.text()).not.toContain('目录结果')
+    auth.user = { id: 'member-a' }
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('目录结果')
+  })
+
 })

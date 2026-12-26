@@ -1,6 +1,10 @@
 export const AI_CONSULT_HISTORY_VERSION = 1
 export const AI_CONSULT_HISTORY_LIMIT = 30
 
+function browserStorage() {
+  try { return globalThis.localStorage } catch { return null }
+}
+
 function normalizeProductId(productId = '') {
   return String(productId || '').trim()
 }
@@ -28,6 +32,7 @@ function normalizeMessage(message = {}) {
     id: message.id || `${role}-${Date.now()}`,
     role,
     content,
+    mode: message.mode === 'catalog' ? 'catalog' : 'ai',
     recommendations: Array.isArray(message.recommendations)
       ? message.recommendations.map(normalizeRecommendation).filter((item) => item.id)
       : []
@@ -42,20 +47,21 @@ function emptyHistory(productId = '') {
   }
 }
 
-export function getAiConsultStorageKey(productId = '') {
+export function getAiConsultStorageKey(productId = '', scope = '') {
+  const prefix = scope ? 'petlifeAiConsult:scope:' + encodeURIComponent(scope) + ':' : 'petlifeAiConsult:'
   const normalizedProductId = normalizeProductId(productId)
   return normalizedProductId
-    ? `petlifeAiConsult:product:${normalizedProductId}`
-    : 'petlifeAiConsult:general'
+    ? prefix + `product:${normalizedProductId}`
+    : prefix + 'general'
 }
 
-export function loadAiConsultHistory(productId = '', storage = globalThis.localStorage) {
+export function loadAiConsultHistory(productId = '', storage = browserStorage(), scope = '') {
   if (!storage) {
     return emptyHistory(productId)
   }
 
   try {
-    const parsed = JSON.parse(storage.getItem(getAiConsultStorageKey(productId)) || 'null')
+    const parsed = JSON.parse(storage.getItem(getAiConsultStorageKey(productId, scope)) || 'null')
     if (!parsed || parsed.version !== AI_CONSULT_HISTORY_VERSION || !Array.isArray(parsed.messages)) {
       return emptyHistory(productId)
     }
@@ -63,14 +69,14 @@ export function loadAiConsultHistory(productId = '', storage = globalThis.localS
     return {
       version: AI_CONSULT_HISTORY_VERSION,
       productId: normalizeProductId(productId),
-      messages: parsed.messages.map(normalizeMessage).filter((message) => message.content)
+      messages: parsed.messages.slice(-AI_CONSULT_HISTORY_LIMIT).map(normalizeMessage).filter((message) => message.content)
     }
   } catch {
     return emptyHistory(productId)
   }
 }
 
-export function saveAiConsultHistory({ productId = '', messages = [] } = {}, storage = globalThis.localStorage) {
+export function saveAiConsultHistory({ productId = '', messages = [] } = {}, storage = browserStorage(), scope = '') {
   const normalizedProductId = normalizeProductId(productId)
   const normalizedMessages = Array.isArray(messages)
     ? messages.map(normalizeMessage).filter((message) => message.content).slice(-AI_CONSULT_HISTORY_LIMIT)
@@ -87,7 +93,7 @@ export function saveAiConsultHistory({ productId = '', messages = [] } = {}, sto
   }
 
   try {
-    storage.setItem(getAiConsultStorageKey(normalizedProductId), JSON.stringify(history))
+    storage.setItem(getAiConsultStorageKey(normalizedProductId, scope), JSON.stringify(history))
   } catch {
     return history
   }
@@ -95,11 +101,11 @@ export function saveAiConsultHistory({ productId = '', messages = [] } = {}, sto
   return history
 }
 
-export function clearAiConsultHistory(productId = '', storage = globalThis.localStorage) {
+export function clearAiConsultHistory(productId = '', storage = browserStorage(), scope = '') {
   if (!storage) return
 
   try {
-    storage.removeItem(getAiConsultStorageKey(productId))
+    storage.removeItem(getAiConsultStorageKey(productId, scope))
   } catch {
     return
   }

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { sendAiConsultMessage } from '@/api/public'
 import IconSvg from '@/components/IconSvg.vue'
@@ -11,11 +11,20 @@ import {
   loadAiConsultHistory,
   saveAiConsultHistory
 } from '@/lib/aiConsultHistory'
+import { catalogImage } from '@/lib/catalogImage'
+import { useAuthStore } from '@/stores/auth'
 import { useCatalogStore } from '@/stores/catalog'
 
 const route = useRoute()
 const router = useRouter()
 const catalogStore = useCatalogStore()
+const auth = useAuthStore()
+const catalogOnly = ref(false)
+const scope = computed(() => {
+  const user = auth.user?.id
+  return user || catalogOnly.value ? JSON.stringify([user || '', catalogOnly.value]) : ''
+})
+let alive = true
 
 const inputText = ref('')
 const messages = ref([])
@@ -75,6 +84,11 @@ function clearScheduledTimers() {
   scheduledTimers.clear()
 }
 
+onBeforeUnmount(() => {
+  alive = false
+  clearScheduledTimers()
+})
+
 function scrollMessages() {
   nextTick(() => {
     const messagesEl = motionRoot.value?.querySelector('.consult__messages')
@@ -87,19 +101,21 @@ function scrollMessages() {
 function restoreMessages(id = productId.value) {
   clearScheduledTimers()
   sending.value = false
-  messages.value = loadAiConsultHistory(id).messages
+  inputText.value = ''
+  messages.value = loadAiConsultHistory(id, undefined, scope.value).messages
+  scrollMessages()
 }
 
 function persistMessages() {
   saveAiConsultHistory({
     productId: productId.value,
     messages: messages.value
-  })
+  }, undefined, scope.value)
 }
 
 function resetChat() {
   clearScheduledTimers()
-  clearAiConsultHistory(productId.value)
+  clearAiConsultHistory(productId.value, undefined, scope.value)
   messages.value = []
   sending.value = false
   scrollMessages()
@@ -120,7 +136,7 @@ function messageHistoryPayload() {
 }
 
 function isActiveMessage(message) {
-  return messages.value.includes(message)
+  return alive && messages.value.includes(message)
 }
 
 function finishAssistantResponse(message, recommendations = []) {
@@ -143,26 +159,35 @@ function finishAssistantResponse(message, recommendations = []) {
   scrollMessages()
 }
 
-function streamAssistantReply(message, reply, recommendations = []) {
+function streamAssistantReply(message, reply, recommendations = [], mode = 'ai') {
+  if (!isActiveMessage(message)) return
+  message.mode = mode
   const text = typeof reply === 'string' ? reply : ''
   message.isWaiting = false
   message.content = ''
   message.recommendations = []
 
-  if (!text) {
-    finishAssistantResponse(message, recommendations)
+  if (!text || mode === 'catalog' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    message.content = text
+    message.recommendations = recommendations
+    sending.value = false
+    persistMessages()
+    scrollMessages()
     return
   }
 
+  // Bound type-on time even for very long replies, and keep emoji intact.
+  const characters = Array.from(text)
+  const chunk = Math.ceil(characters.length / 40)
   let index = 0
   const appendNextCharacter = () => {
     if (!isActiveMessage(message)) return
 
-    index += 1
-    message.content = text.slice(0, index)
+    index += chunk
+    message.content = characters.slice(0, index).join('')
     scrollMessages()
 
-    if (index < text.length) {
+    if (index < characters.length) {
       scheduleTimer(appendNextCharacter, FAKE_STREAM_CHAR_DELAY_MS)
       return
     }
@@ -173,17 +198,10 @@ function streamAssistantReply(message, reply, recommendations = []) {
   scheduleTimer(appendNextCharacter, FAKE_STREAM_CHAR_DELAY_MS)
 }
 
-watch(
-  productId,
-  (id) => {
-    restoreMessages(id)
-
-    if (id) {
-      catalogStore.fetchProductDetail(id)
-    }
-  },
-  { immediate: true }
-)
+watch([productId, scope], ([id]) => restoreMessages(id), { immediate: true })
+watch(productId, id => {
+  if (id) catalogStore.fetchProductDetail(id)
+}, { immediate: true })
 
 async function sendMessage(text = inputText.value) {
   const content = text.trim()
@@ -208,16 +226,17 @@ async function sendMessage(text = inputText.value) {
   try {
     const response = await sendAiConsultMessage({
       message: content,
+      ...(catalogOnly.value ? { catalogOnly: true } : {}),
       messages: messageHistoryPayload(),
       productId: productId.value || undefined
     })
 
-    streamAssistantReply(assistantMessage, response.reply, response.recommendations || [])
+    streamAssistantReply(assistantMessage, response.reply, response.recommendations || [], response.mode)
   } catch {
     streamAssistantReply(
       assistantMessage,
-      'AI 服务暂时不可用，请稍后再试。你也可以先补充宠物年龄、体重、预算和过敏情况。',
-      []
+      catalogOnly.value ? '暂时无法连接店铺目录，请稍后再试。' : 'AI 服务暂时不可用，请稍后再试。也可以切换到仅查商品目录。',
+      [], catalogOnly.value ? 'catalog' : 'ai'
     )
   }
 }
@@ -266,12 +285,17 @@ function animateLatestRecommendation() {
               <IconSvg name="chat" :size="24" :stroke="1.9" />
             </span>
             <div>
-              <p class="consult__status">PetLife AI · 在线</p>
-              <h1 class="consult__title font-display">AI 售前咨询</h1>
-              <p class="consult__copy">告诉我宠物情况、预算和想解决的问题，先帮你把商品范围缩小。</p>
+              <p class="consult__status">PetLife · 选购助手</p>
+              <h1 class="consult__title font-display">{{ catalogOnly ? '商品目录查询' : 'AI 售前咨询' }}</h1>
+              <p class="consult__copy">{{ catalogOnly ? '按店内现货和会员价筛选，问题仅发送给本店服务。' : '可按品类和预算提问。AI 不可用时将改查商品目录。' }}</p>
             </div>
           </div>
         </section>
+
+        <label class="consult__mode">
+          <input v-model="catalogOnly" type="checkbox" />仅查商品目录
+          <small>两种模式的聊天记录分开保存</small>
+        </label>
 
         <section v-if="catalogStore.loading.productDetail && productId" class="consult__product-loading">
           <SkeletonBlock variant="card" />
@@ -349,6 +373,7 @@ function animateLatestRecommendation() {
               <span>•</span>
             </p>
             <p v-else>{{ message.content }}</p>
+            <small v-if="message.mode === 'catalog'" class="consult__source">来自店铺商品目录</small>
             <div
               v-if="message.role === 'assistant' && message.recommendations?.length"
               class="consult__recommendations"
@@ -361,7 +386,7 @@ function animateLatestRecommendation() {
                 data-test="consult-recommendation-card"
                 @click="openRecommendation(item)"
               >
-                <img :src="item.cover" :alt="item.title" />
+                <img :src="catalogImage(item.cover)" :alt="item.title" />
                 <span class="consult__recommendation-body">
                   <strong>{{ item.title }}</strong>
                   <span class="consult__recommendation-meta">
@@ -379,7 +404,7 @@ function animateLatestRecommendation() {
     <form class="consult__composer" @submit.prevent="sendMessage()">
       <input
         v-model="inputText"
-        data-test="consult-input"
+        data-test="consult-input" maxlength="1200"
         type="text"
         placeholder="输入你的问题"
         aria-label="输入咨询问题"
@@ -399,6 +424,18 @@ function animateLatestRecommendation() {
   overflow: hidden;
 }
 
+.consult__mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-weight: 600;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.consult__mode input { width: 18px; height: 18px; accent-color: var(--color-primary-deep); }
+.consult__mode small, .consult__source { color: var(--color-text-mute); font-weight: 400; font-size: 12px; }
+.consult__message-content p { white-space: pre-line; overflow-wrap: anywhere; }
 .consult__hero {
   padding-top: 0;
 }
@@ -427,7 +464,7 @@ function animateLatestRecommendation() {
 }
 
 .consult__status {
-  color: rgba(247, 244, 236, 0.72);
+  color: #fff;
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
 }
@@ -440,7 +477,7 @@ function animateLatestRecommendation() {
 
 .consult__copy {
   margin-top: 4px;
-  color: rgba(247, 244, 236, 0.76);
+  color: #fff;
   font-size: var(--text-sm);
   line-height: var(--leading-relaxed);
 }
@@ -657,7 +694,9 @@ function animateLatestRecommendation() {
 
 .consult__recommendation-card {
   display: grid;
-  width: 190px;
+  width: min(100%, 310px);
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
   overflow: hidden;
   border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-lg);
@@ -674,6 +713,7 @@ function animateLatestRecommendation() {
 }
 
 .consult__recommendation-body {
+  min-width: 0;
   display: grid;
   gap: 5px;
   padding: var(--space-2) var(--space-3);
