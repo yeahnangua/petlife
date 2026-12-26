@@ -229,6 +229,49 @@ describe('cart and order flow', () => {
     wrapper.unmount()
   })
 
+  it('selects only purchasable lines and blocks checkout until a stale basket is refreshed', async () => {
+    const cart = useCartStore()
+    const data = makeCartResponse()
+    userApi.getCart.mockResolvedValue(data)
+    userApi.updateCartSelection.mockRejectedValueOnce(new Error('购物车已变化，请刷新后重试'))
+    const router = createTestRouter([{ path: '/cart', component: CartView }, { path: '/product/:id', component: {} }])
+    await router.push('/cart')
+    const wrapper = mount(CartView, { global: { plugins: [router] } })
+    await flushPromises()
+    await wrapper.get('.cart__bulk button').trigger('click')
+    await flushPromises()
+    expect(userApi.updateCartSelection).toHaveBeenCalledWith({
+      selected: false, expected: [{ id: 'ci_001', spec_key: '3kg|鸡肉', quantity: 1, selected: true }]
+    })
+    expect(wrapper.get('[role="alert"]').text()).toContain('购物车已变化')
+    expect(wrapper.get('.cart__checkout').element.disabled).toBe(true)
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.cart__checkout').element.disabled).toBe(false)
+    expect(cart.invalidItems).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('ignores an older cart read after an edit or account reset', async () => {
+    const cart = useCartStore()
+    let resolve
+    const delayed = () => new Promise(done => { resolve = done })
+    userApi.getCart.mockImplementation(delayed)
+    const read = cart.fetchCart()
+    userApi.updateCartSelection.mockResolvedValueOnce(makeCartResponse({ list: [] }))
+    await cart.selectAll(false)
+    resolve(makeCartResponse())
+    await read
+    expect(cart.items).toEqual([])
+    userApi.updateCartSelection.mockImplementationOnce(delayed)
+    const edit = cart.selectAll(false)
+    cart.$reset()
+    resolve(makeCartResponse())
+    await edit
+    expect(cart.hydrated).toBe(false)
+    expect(cart.items).toEqual([])
+  })
+
   it('requires at least one address before creating an order', async () => {
     userApi.getCart.mockResolvedValue(makeCartResponse({
       list: [makeCartResponse().list[0]],

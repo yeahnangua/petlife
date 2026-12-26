@@ -33,7 +33,12 @@ const stockAlerts = computed(() => {
 const removeTarget = ref(null)
 const choiceTarget = ref(null)
 const allValidSelected = computed(() => validItems.value.length > 0 && validItems.value.every(item => item.selected))
-function toggleAll() { changeCart(() => cartStore.selectAll(!allValidSelected.value)) }
+const confirmClear = ref(false)
+const pending = computed(() => cartStore.loading || cartStore.submitting)
+function clearInvalid() {
+  confirmClear.value = false
+  changeCart(() => cartStore.clearInvalidItems())
+}
 
 async function changeCart(action) {
   if (cartStore.submitting) return
@@ -85,7 +90,16 @@ function setQuantity(item, value) {
       <p v-for="item in stockAlerts" :key="item.id" role="alert" class="cart__alert">
         {{ item.title }}各规格共选 {{ item.quantity }} 件，库存仅 {{ item.stock }} 件，请减少数量或取消勾选。
       </p>
-      <section class="cart__stack" :inert="cartStore.submitting" :aria-busy="cartStore.submitting">
+      <div v-if="validItems.length" class="cart__bulk">
+        <button type="button" :disabled="pending" @click="changeCart(() => cartStore.selectAll(!allValidSelected))">
+          <span class="cart__check" :class="{ 'cart__check--on': allValidSelected }" aria-hidden="true">
+            <IconSvg v-if="allValidSelected" name="check" :size="12" :stroke="3" />
+          </span>
+          {{ allValidSelected ? '取消全选' : '全选可购买商品' }}
+        </button>
+        <span aria-live="polite">已选 {{ cartStore.selectedItems.length }} / {{ validItems.length }} 项</span>
+      </div>
+      <section v-if="validItems.length" class="cart__stack" :inert="pending" :aria-busy="pending">
         <article v-for="item in validItems" :key="item.id" class="cart__item surface-card">
           <button
             type="button"
@@ -119,10 +133,10 @@ function setQuantity(item, value) {
         </article>
       </section>
 
-      <section v-if="invalidItems.length" class="cart__invalid">
+      <section v-if="invalidItems.length" class="cart__invalid" :inert="pending">
         <div class="cart__invalid-head">
           <h2 class="cart__invalid-title">失效商品</h2>
-          <button type="button" class="cart__clear" @click="changeCart(() => cartStore.clearInvalidItems())">
+          <button type="button" class="cart__clear" @click="confirmClear = true">
             <IconSvg name="trash" :size="13" :stroke="2" />
             清空
           </button>
@@ -138,7 +152,7 @@ function setQuantity(item, value) {
               </button>
             </div>
             <button v-if="item.canChangeSpec" type="button" class="cart__spec cart__spec--edit"
-              @click="choiceTarget = item">{{ item.invalidReason }} · 重新选择规格</button>
+              @click="choiceTarget = item">{{ item.specLabel }} · 重新选择规格</button>
             <p v-else class="cart__spec cart__spec--reason">{{ item.invalidReason }}</p>
           </div>
         </article>
@@ -148,7 +162,10 @@ function setQuantity(item, value) {
       <ConfirmDialog v-if="removeTarget" open danger title="移出购物车？"
         :desc="removeTarget.product.title + ' · ' + removeTarget.specLabel"
         confirm-label="确认移除" @confirm="removeProduct" @cancel="removeTarget = null" />
-      <StickyActionBar>
+      <ConfirmDialog v-if="confirmClear" open danger title="清空失效商品？"
+        :desc="'将移除 ' + invalidItems.length + ' 项失效商品，包含可重新选择规格的商品。'"
+        confirm-label="确认清空" @confirm="clearInvalid" @cancel="confirmClear = false" />
+      <StickyActionBar v-if="validItems.length">
         <div class="cart__summary">
           <span class="cart__summary-count">已选 {{ cartStore.summary.selectedCount }} 件</span>
           <PriceText :value="cartStore.summary.total" size="lg" />
@@ -156,7 +173,7 @@ function setQuantity(item, value) {
         <button
           type="button"
           class="button-primary cart__checkout"
-          :disabled="cartStore.loading || cartStore.submitting || !cartStore.selectedItems.length || !!stockAlerts.length"
+          :disabled="pending || !!cartStore.error || !cartStore.selectedItems.length || !!stockAlerts.length"
           @click="router.push('/order/confirm')"
         >
           去结算
@@ -242,10 +259,14 @@ function setQuantity(item, value) {
 }
 
 .cart__bulk { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--color-text-mute); font-size: var(--text-sm); }
-.cart__bulk button { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--color-text); font-weight: var(--weight-semibold); }
-.cart__bulk-check { display: grid; place-items: center; width: 21px; height: 21px; border: 1.5px solid var(--color-border); border-radius: 50%; }
-.cart__bulk button[aria-pressed=true] .cart__bulk-check { color: white; border-color: var(--color-primary-deep); background: var(--color-primary-deep); }
-.cart__spec--edit { border: 0; cursor: pointer; text-align: left; }
+.cart__bulk button { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 var(--space-3); color: var(--color-text); font-weight: var(--weight-semibold); }
+.cart__bulk button:disabled { opacity: .6; }
+.cart__item .cart__check { position: relative; }
+.cart__item .cart__check::after { content: ''; position: absolute; inset: -10px; }
+.cart__spec.cart__spec--edit { min-height: 34px; text-align: left; color: var(--color-primary-deep); background: var(--color-primary-tint); font-weight: 600; overflow-wrap: anywhere; }
+.cart__spec.cart__spec--edit:hover { text-decoration: underline; }
+.cart__row { flex-wrap: wrap; }
+.cart__clear { min-height: 40px; }
 .cart__check--on {
   border-color: var(--color-primary-deep);
   background: var(--color-primary-deep);
