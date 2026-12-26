@@ -288,6 +288,42 @@ describe('admin upload and catalog apis', () => {
     )
   })
 
+  it('filters across the complete admin catalog before paging with a stable order', async () => {
+    const { app, db, ctx } = createSeededApp(cleanups)
+    const read = (path, query) => withAdminKey(ctx, request(app).get('/api/admin/' + path).query(query))
+    for (const table of ['products', 'services']) {
+      const row = db.prepare('SELECT * FROM ' + table + ' LIMIT 1').get()
+      const insert = db.prepare('INSERT INTO ' + table + ' VALUES (' + Object.keys(row).map(k => '@' + k).join(',') + ')')
+      for (let n = 0; n < 51; n++) {
+        insert.run({ ...row, id: 'sample-' + String(n).padStart(2, '0'), title: '门店%_' + n, status: 'active' })
+      }
+      const query = { keyword: '门店%_', status: 'active', page: 3, pageSize: 20 }
+      const { list, pagination } = (await read(table, query).expect(200)).body.data
+      expect(pagination).toEqual({ page: 3, pageSize: 20, total: 51, totalPages: 3 })
+      expect(list).toHaveLength(11)
+      expect(list[10].id).toBe('sample-00')
+      const match = await read(table, { keyword: 'SAMPLE-00', page: 1 }).expect(200)
+      expect(match.body.data.list).toHaveLength(1)
+      expect((await read(table, { id: row.id })).body.data.list).toHaveLength(1)
+      expect((await read(table, {})).body.data.list.length).toBeGreaterThan(51)
+      await read(table, { status: 'bogus' }).expect(400)
+      await read(table, { keyword: ['a', 'b'] }).expect(400)
+      await read(table, { pageSize: 101 }).expect(400)
+    }
+    db.exec(`UPDATE products SET stock=50, stock_status='inStock';
+      UPDATE products SET stock=5, status='active' WHERE id IN ('p-002','p-003');
+      UPDATE products SET stock_status='soldOut' WHERE id='p-003';
+      UPDATE products SET stock=0, status='inactive' WHERE id='p-001'`)
+    const byStock = async stock => (await read('products', { stock, page: 1 })).body.data.list.map(i => i.id)
+    expect(await byStock('low')).toEqual(['p-002'])
+    expect(await byStock('soldOut')).toEqual(['p-003'])
+    expect(await byStock('waiting')).toEqual([])
+    await read('products', { stock: 'bogus' }).expect(400)
+    await read('services', { category: 'bogus' }).expect(400)
+    const result = await read('services', { category: 'bath', pageSize: 2 }).expect(200)
+    expect(result.body.data.list.every(row => row.category === 'bath')).toBe(true)
+  })
+
   it('creates and updates products and services', async () => {
     const { app, ctx } = createSeededApp(cleanups)
 

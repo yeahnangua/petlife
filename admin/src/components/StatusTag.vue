@@ -14,7 +14,7 @@ const props = defineProps({
 })
 
 const tone = computed(() => {
-  if (props.status === 'completed') {
+  if (props.status === 'completed' || props.status === 'active') {
     return 'is-success'
   }
 
@@ -44,16 +44,16 @@ const displayLabel = computed(() => getDisplayStatusLabel(props.status, props.la
 
 .status-tag.is-pending {
   background: #efe3d3;
-  color: #8c5d2e;
+  color: #73471f;
 }
 
 .status-tag.is-success {
   background: #dcebd6;
-  color: #45663a;
+  color: #31572e;
 }
 
 .status-tag.is-danger {
   background: #f1d9d2;
-  color: #a55541;
+  color: #803723;
 }
 </style>

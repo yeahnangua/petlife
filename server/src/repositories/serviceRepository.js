@@ -33,6 +33,19 @@ function buildAdminServiceFilters(filters = {}) {
     params.status = filters.status
   }
 
+  if (filters.category) {
+    clauses.push('category=@category')
+    params.category = filters.category
+  }
+  if (filters.id) {
+    clauses.push('id=@id')
+    params.id = filters.id
+  }
+  if (filters.keyword) {
+    clauses.push("instr(lower(title || ' ' || id || ' ' || COALESCE(subtitle,'')), lower(@term)) > 0")
+    params.term = filters.keyword
+  }
+
   return { clauses, params }
 }
 
@@ -58,7 +71,13 @@ export function listServices(db, filters = {}, pagination = {}) {
     })
 }
 
-export function listAllServices(db, filters = {}) {
+export function countAdminServices(db, filters) {
+  const { clauses, params } = buildAdminServiceFilters(filters)
+  return db.prepare(`SELECT count(*) AS n FROM services
+    WHERE ${clauses.join(' AND ')}`).get(params).n
+}
+
+export function listAllServices(db, filters, pagination) {
   const { clauses, params } = buildAdminServiceFilters(filters)
 
   return db
@@ -70,9 +89,10 @@ export function listAllServices(db, filters = {}) {
         FROM services
         WHERE ${clauses.join(' AND ')}
         ORDER BY created_at DESC, id DESC
+        LIMIT @limit OFFSET @offset
       `
     )
-    .all(params)
+    .all({ ...params, limit: pagination?.limit ?? -1, offset: pagination?.offset ?? 0 })
 }
 
 export function countServices(db, filters = {}) {

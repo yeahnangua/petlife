@@ -37,8 +37,8 @@ export function deleteCategory(id) {
   })
 }
 
-export function listProducts(query = {}) {
-  return request(withQuery('/api/admin/products', query))
+export function listProducts(query = {}, signal) {
+  return request(withQuery('/api/admin/products', query), { signal })
 }
 
 export function createProduct(payload) {
@@ -75,8 +75,8 @@ export function generateServiceAiDraft(payload) {
   })
 }
 
-export function listServices(query = {}) {
-  return request(withQuery('/api/admin/services', query))
+export function listServices(query = {}, signal) {
+  return request(withQuery('/api/admin/services', query), { signal })
 }
 
 export function createService(payload) {

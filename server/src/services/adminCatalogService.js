@@ -1,3 +1,4 @@
+import { parsePagination, formatPagination } from '../utils/pagination.js'
 import { legacyCategory, serviceCategories } from '../utils/serviceCategory.js'
 import { recordMovement } from './inventory.js'
 import { isLowStock } from '../utils/inventory.js'
@@ -22,6 +23,7 @@ import {
   createProduct,
   deleteProduct,
   findAnyProductById,
+  countAdminProducts,
   listAllProducts,
   listProductImages,
   replaceProductImages,
@@ -32,6 +34,7 @@ import {
   createService,
   deleteService,
   findServiceById,
+  countAdminServices,
   listAllServices,
   listServiceImages,
   replaceServiceImages,
@@ -400,8 +403,32 @@ export function deleteAdminCategory(db, categoryId) {
   return { id: categoryId }
 }
 
-export function getAdminProducts(db) {
-  return listAllProducts(db).map((row) => mapProduct(db, row))
+function catalogPage(db, query, filters, count, list, map) {
+  for (const field of ['keyword', 'id', 'categoryId']) {
+    if (query[field] == null) continue
+    if (typeof query[field] !== 'string' || query[field].length > 100) {
+      throw new AppError(400, 40000, '查询条件须为 100 字以内的文本')
+    }
+    filters[field] = query[field].trim()
+  }
+  if (query.status) filters.status = requireEnum(query.status, ['active', 'inactive'], 'status')
+  // Older clients expect the complete directory when they omit both parameters.
+  if (query.page == null && query.pageSize == null) {
+    return { list: list(db, filters).map(row => map(db, row)) }
+  }
+  const pagination = parsePagination(query)
+  return db.transaction(() => {
+    const total = count(db, filters)
+    return {
+      list: list(db, filters, pagination).map(row => map(db, row)),
+      pagination: formatPagination(pagination.page, pagination.pageSize, total)
+    }
+  })()
+}
+
+export function getAdminProducts(db, query = {}) {
+  const stock = query.stock && requireEnum(query.stock, ['soldOut', 'low', 'waiting'], 'stock')
+  return catalogPage(db, query, { stock }, countAdminProducts, listAllProducts, mapProduct)
 }
 
 export function createAdminProduct(db, payload) {
@@ -473,8 +500,9 @@ export function deleteAdminProduct(db, productId) {
   return { id: productId }
 }
 
-export function getAdminServices(db) {
-  return listAllServices(db).map((row) => mapService(db, row))
+export function getAdminServices(db, query = {}) {
+  const category = query.category && requireEnum(query.category, serviceCategories, 'category')
+  return catalogPage(db, query, { category }, countAdminServices, listAllServices, mapService)
 }
 
 export function createAdminService(db, payload) {

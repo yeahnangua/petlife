@@ -93,6 +93,25 @@ describe('admin catalog store', () => {
     uploadApi.uploadImage.mockReset()
   })
 
+  it.each(['Products', 'Services'])('ignores an aborted %s response after the next filter loads', async kind => {
+    const store = useCatalogStore()
+    const key = kind.toLowerCase()
+    let release
+    const delayed = new Promise(resolve => { release = resolve })
+    const pagination = { page: 1, pageSize: 20, total: 1, totalPages: 1 }
+    catalogApi['list' + kind].mockReturnValueOnce(delayed)
+      .mockResolvedValueOnce({ list: [{ id: 'second' }], pagination })
+    const controller = new AbortController()
+    const pending = store['fetch' + kind]({ keyword: 'first' }, controller.signal)
+    controller.abort()
+    await store['fetch' + kind]({ keyword: 'second' })
+    release({ list: [{ id: 'first' }] })
+    await pending
+    expect(store[key]).toEqual([{ id: 'second' }])
+    expect(store.pages[key]).toEqual(pagination)
+    expect(store.loading[key]).toBe(false)
+  })
+
   it('creates updates and deletes categories', async () => {
     catalogApi.listCategories.mockResolvedValue({ list: [makeCategory()] })
     catalogApi.createCategory.mockResolvedValue({

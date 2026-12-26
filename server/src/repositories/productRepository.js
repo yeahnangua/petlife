@@ -1,3 +1,4 @@
+import { LOW_STOCK } from '../utils/inventory.js'
 import { ratingColumns } from './reviewStats.js'
 
 function buildProductFilters(filters = {}) {
@@ -56,6 +57,23 @@ function buildAdminProductFilters(filters = {}) {
     params.status = filters.status
   }
 
+  if (filters.stock === 'waiting') {
+    clauses.push('EXISTS (SELECT 1 FROM restock_watches w WHERE w.product_id=p.id)')
+  } else if (filters.stock === 'low') {
+    clauses.push("p.status='active' AND p.stock_status='inStock' AND p.stock BETWEEN 1 AND @low")
+    params.low = LOW_STOCK
+  } else if (filters.stock === 'soldOut') {
+    clauses.push("p.status='active' AND (p.stock=0 OR p.stock_status='soldOut')")
+  }
+  if (filters.id) {
+    clauses.push('p.id=@id')
+    params.id = filters.id
+  }
+  if (filters.keyword) {
+    clauses.push(`instr(lower(p.title || ' ' || p.id || ' ' || c.name || ' ' || COALESCE(p.subtitle,'')), lower(@term)) > 0`)
+    params.term = filters.keyword
+  }
+
   return { clauses, params }
 }
 
@@ -110,7 +128,13 @@ export function listVisualProducts(db, after, limit) {
   }
 }
 
-export function listAllProducts(db, filters = {}) {
+export function countAdminProducts(db, filters) {
+  const { clauses, params } = buildAdminProductFilters(filters)
+  return db.prepare(`SELECT count(*) AS n FROM products p JOIN categories c ON c.id = p.category_id
+    WHERE ${clauses.join(' AND ')}`).get(params).n
+}
+
+export function listAllProducts(db, filters, pagination) {
   const { clauses, params } = buildAdminProductFilters(filters)
 
   return db
@@ -126,9 +150,10 @@ export function listAllProducts(db, filters = {}) {
         JOIN categories c ON c.id = p.category_id
         WHERE ${clauses.join(' AND ')}
         ORDER BY p.created_at DESC, p.id DESC
+        LIMIT @limit OFFSET @offset
       `
     )
-    .all(params)
+    .all({ ...params, limit: pagination?.limit ?? -1, offset: pagination?.offset ?? 0 })
 }
 
 export function listActiveProductsForAi(db) {

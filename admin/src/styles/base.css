@@ -58,3 +58,13 @@ h3 { font-size: 16px; }
 .admin-layout__content .dialog-backdrop { z-index: 20; }
 .admin-layout__content .dialog-card__grid > * { min-width: 0; }
 .admin-layout__content .operations-page [role=status] { color: #23533d; background: #edf6ef; padding: 12px; border-radius: 12px; }
+
+.catalog-count { font-weight: 500; color: #52665c; font-size: 14px; }
+.admin-list-page__header { scroll-margin-top: 18px; }
+.admin-layout__content .admin-list-page__filters { min-width: 0; }
+@media (min-width: 1141px) {
+  .admin-layout__content .admin-table .admin-table__row:has(.identity),
+  .admin-layout__content .admin-table:has(.identity) .admin-table__row--head {
+    grid-template-columns: minmax(225px, 2fr) .84fr 1.1fr 84px 180px;
+  }
+}

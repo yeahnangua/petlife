@@ -10,8 +10,7 @@ import { createAdminProductAiDraft } from '../services/adminProductAiDraftServic
 
 export function listAdminProducts(req, res, next) {
   try {
-    const list = getAdminProducts(req.app.locals.db)
-    res.json(success({ list }))
+    res.json(success(getAdminProducts(req.app.locals.db, req.query)))
   } catch (error) {
     next(error)
   }

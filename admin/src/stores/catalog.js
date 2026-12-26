@@ -39,6 +39,7 @@ function removeById(list, id) {
 export const useCatalogStore = defineStore('admin-catalog', {
   state: () => ({
     categories: [],
+    pages: { products: null, services: null },
     products: [],
     services: [],
     stores: [],
@@ -128,19 +129,17 @@ export const useCatalogStore = defineStore('admin-catalog', {
         this.saving.category = false
       }
     },
-    async fetchProducts() {
-      this.loading.products = true
+    async fetchProducts(filters, signal) {
       this.error = ''
-
+      this.loading.products = true
       try {
-        const data = await listProducts()
+        const data = await listProducts(filters, signal)
+        if (signal?.aborted) return
         this.products = data.list || []
+        this.pages.products = data.pagination || null
         return this.products
-      } catch (error) {
-        this.error = error instanceof Error ? error.message : '商品加载失败'
-        throw error
       } finally {
-        this.loading.products = false
+        if (!signal?.aborted) this.loading.products = false
       }
     },
     async saveProduct(payload, id = null) {
@@ -174,19 +173,17 @@ export const useCatalogStore = defineStore('admin-catalog', {
         this.saving.product = false
       }
     },
-    async fetchServices() {
-      this.loading.services = true
+    async fetchServices(filters, signal) {
       this.error = ''
-
+      this.loading.services = true
       try {
-        const data = await listServices()
+        const data = await listServices(filters, signal)
+        if (signal?.aborted) return
         this.services = data.list || []
+        this.pages.services = data.pagination || null
         return this.services
-      } catch (error) {
-        this.error = error instanceof Error ? error.message : '服务加载失败'
-        throw error
       } finally {
-        this.loading.services = false
+        if (!signal?.aborted) this.loading.services = false
       }
     },
     async saveService(payload, id = null) {

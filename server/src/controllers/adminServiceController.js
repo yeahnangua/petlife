@@ -9,8 +9,7 @@ import { createAdminServiceAiDraft } from '../services/adminServiceAiDraftServic
 
 export function listAdminServices(req, res, next) {
   try {
-    const list = getAdminServices(req.app.locals.db)
-    res.json(success({ list }))
+    res.json(success(getAdminServices(req.app.locals.db, req.query)))
   } catch (error) {
     next(error)
   }
