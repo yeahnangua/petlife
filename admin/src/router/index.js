@@ -1,17 +1,8 @@
+import { loginDestination } from './destination'
 import RecoveryView from '../../../src/shared/network/RecoveryView.vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
-import AdminLayout from '@/layouts/AdminLayout.vue'
 import { registerUnauthorizedHandler } from '@/api/auth'
 import { useSessionStore } from '@/stores/session'
-import DashboardView from '@/views/DashboardView.vue'
-import CategoryAdminView from '@/views/CategoryAdminView.vue'
-import ProductAdminView from '@/views/ProductAdminView.vue'
-import ServiceAdminView from '@/views/ServiceAdminView.vue'
-import StoreAdminView from '@/views/StoreAdminView.vue'
-import TimeSlotAdminView from '@/views/TimeSlotAdminView.vue'
-import OrderAdminView from '@/views/OrderAdminView.vue'
-import BookingAdminView from '@/views/BookingAdminView.vue'
-import CouponAdminView from '@/views/CouponAdminView.vue'
 import LoginView from '@/views/LoginView.vue'
 
 function loginRoute(to) {
@@ -38,54 +29,54 @@ export function createAdminRouter(pinia) {
       },
       {
         path: '/',
-        component: AdminLayout,
+        component: () => import('@/layouts/AdminLayout.vue'),
         children: [
           {
             path: '',
             name: 'dashboard',
-            component: DashboardView,
+            component: () => import('@/views/DashboardView.vue'),
             meta: { title: '后台概览' }
           },
           {
             path: 'categories',
             name: 'categories',
-            component: CategoryAdminView,
+            component: () => import('@/views/CategoryAdminView.vue'),
             meta: { title: '分类' }
           },
           {
             path: 'products',
             name: 'products',
-            component: ProductAdminView,
+            component: () => import('@/views/ProductAdminView.vue'),
             meta: { title: '商品' }
           },
           {
             path: 'services',
             name: 'services',
-            component: ServiceAdminView,
+            component: () => import('@/views/ServiceAdminView.vue'),
             meta: { title: '服务' }
           },
           {
             path: 'stores',
             name: 'stores',
-            component: StoreAdminView,
+            component: () => import('@/views/StoreAdminView.vue'),
             meta: { title: '门店' }
           },
           {
             path: 'time-slots',
             name: 'time-slots',
-            component: TimeSlotAdminView,
+            component: () => import('@/views/TimeSlotAdminView.vue'),
             meta: { title: '时段' }
           },
           {
             path: 'orders',
             name: 'orders',
-            component: OrderAdminView,
+            component: () => import('@/views/OrderAdminView.vue'),
             meta: { title: '订单' }
           },
           {
             path: 'bookings',
             name: 'bookings',
-            component: BookingAdminView,
+            component: () => import('@/views/BookingAdminView.vue'),
             meta: { title: '预约' }
           },
           {
@@ -117,7 +108,7 @@ export function createAdminRouter(pinia) {
           {
             path: 'coupons',
             name: 'coupons',
-            component: CouponAdminView,
+            component: () => import('@/views/CouponAdminView.vue'),
             meta: { title: '优惠券' }
           }
         ]
@@ -135,7 +126,7 @@ export function createAdminRouter(pinia) {
     const sessionStore = useSessionStore(pinia)
 
     if (to.path === '/login' && sessionStore.isAuthenticated) {
-      return { path: '/' }
+      return loginDestination(router, to.query.redirect)
     }
 
     if (to.path !== '/login' && !sessionStore.isAuthenticated) {

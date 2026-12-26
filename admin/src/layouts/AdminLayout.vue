@@ -5,10 +5,11 @@ import AppSidebar from '@/components/AppSidebar.vue'
 
 <template>
   <div class="admin-layout">
+    <a class="skip" href="#admin-content" @click.prevent="$refs.content.focus()">跳到正文</a>
     <AppSidebar />
     <div class="admin-layout__main">
       <AppHeader />
-      <main class="admin-layout__content">
+      <main id="admin-content" ref="content" tabindex="-1" class="admin-layout__content">
         <router-view />
       </main>
     </div>
@@ -16,6 +17,10 @@ import AppSidebar from '@/components/AppSidebar.vue'
 </template>
 
 <style scoped>
+.skip { position: fixed; inset: 8px auto auto 8px; transform: translateY(-160%); z-index: 100; padding: 12px; color: #184c3f; background: white; }
+.skip:focus { transform: none; }
+.admin-layout__content:focus { outline-offset: 2px; }
+
 .admin-layout {
   min-height: 100vh;
   max-width: 1600px;

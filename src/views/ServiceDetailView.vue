@@ -50,6 +50,8 @@ const canBook = computed(() =>
   Boolean(service.value && !notice.value && storeOptions.value.length && catalogStore.serviceHasBookableSlot)
 )
 const bookLabel = computed(() => {
+  if (catalogStore.loading.stores) return '正在查询门店…'
+  if (catalogStore.error.stores) return '请重新查询门店'
   if (catalogStore.loading.slots) return '正在查询时段'
   if (catalogStore.error.slots) return '查询失败'
   if (notice.value) return '请重新选择时段'
@@ -143,6 +145,12 @@ function bookService() {
       <!-- 预约门店 -->
       <section class="sdetail__panel surface-card anim-fade-up">
         <h2 class="sdetail__panel-title">预约门店</h2>
+        <p v-if="catalogStore.loading.stores" role="status">正在查询门店…</p>
+        <div v-else-if="catalogStore.error.stores" class="sdetail__slot-state" role="alert">
+          <p>{{ catalogStore.error.stores }}</p>
+          <button type="button" class="button-secondary" @click="catalogStore.fetchServiceStores()">重新查询门店</button>
+        </div>
+        <p v-else-if="!storeOptions.length">暂时没有提供此服务的门店。</p>
         <button
           v-for="storeItem in storeOptions"
           :key="storeItem.id"

@@ -20,6 +20,8 @@ import {
   adaptStoreSlot
 } from '@/adapters/catalog'
 
+const pendingCategories = new WeakMap()
+
 function createPagination(overrides = {}) {
   return {
     page: 1,
@@ -54,10 +56,12 @@ function createServiceFilters(overrides = {}) {
 function createLoadingState() {
   return {
     home: false,
+    homeServices: false,
     products: false,
     productDetail: false,
     services: false,
     serviceDetail: false,
+    stores: false,
     slots: false
   }
 }
@@ -65,10 +69,12 @@ function createLoadingState() {
 function createErrorState() {
   return {
     home: '',
+    homeServices: '',
     products: '',
     productDetail: '',
     services: '',
     serviceDetail: '',
+    stores: '',
     slots: ''
   }
 }
@@ -80,7 +86,7 @@ function getErrorMessage(error) {
 export const useCatalogStore = defineStore('catalog', {
   state: () => ({
     // Ignore late responses after a filter or route has changed.
-    requests: { home: 0, products: 0, services: 0, productDetail: 0, serviceDetail: 0, slots: 0 },
+    requests: { home: 0, homeServices: 0, products: 0, services: 0, productDetail: 0, serviceDetail: 0, slots: 0 },
     categories: [],
     homeProducts: [],
     homeServices: [],
@@ -128,34 +134,53 @@ export const useCatalogStore = defineStore('catalog', {
         return this.categories
       }
 
-      const data = await getCategories()
-      this.categories = (data.list || []).map(adaptCategory)
-      return this.categories
+      // A shopper can switch pet types or open a list before the warm-up finishes.
+      if (!pendingCategories.has(this)) {
+        const request = getCategories().then(data => {
+          this.categories = (data.list || []).map(adaptCategory)
+          return this.categories
+        }).finally(() => pendingCategories.delete(this))
+        pendingCategories.set(this, request)
+      }
+      return pendingCategories.get(this)
     },
 
     async fetchHomeData(petType = 'cat') {
+      // Warm the filter list without delaying either visible section.
+      await Promise.allSettled([
+        this.ensureCategories(),
+        this.fetchHomeProducts(petType),
+        this.fetchHomeServices(petType)
+      ])
+    },
+
+    async fetchHomeProducts(petType) {
       const request = ++this.requests.home
       this.loading.home = true
       this.error.home = ''
-
+      this.homeProducts = []
       try {
-        const [, productData, serviceData] = await Promise.allSettled([
-          this.ensureCategories(),
-          getProducts({ petType, page: 1, pageSize: 8, sort: 'popular' }),
-          getServices({ petType, page: 1, pageSize: 4 })
-        ])
-
-        if (request !== this.requests.home) return
-        this.homeServices = (serviceData.value?.list || []).map(adaptService)
-        this.homeProducts = (productData.value?.list || []).map(adaptProduct)
-        if (productData.status === 'rejected') this.error.home = getErrorMessage(productData.reason)
+        const data = await getProducts({ petType, page: 1, pageSize: 8, sort: 'popular' })
+        if (request === this.requests.home) this.homeProducts = (data.list || []).map(adaptProduct)
       } catch (error) {
-        if (request !== this.requests.home) return
-        this.error.home = getErrorMessage(error)
-        this.homeProducts = []
-        this.homeServices = []
+        if (request === this.requests.home) this.error.home = getErrorMessage(error)
       } finally {
         if (request === this.requests.home) this.loading.home = false
+      }
+    },
+
+    async fetchHomeServices(petType) {
+      const request = ++this.requests.homeServices
+      this.loading.homeServices = true
+      this.error.homeServices = ''
+      this.homeServices = []
+      try {
+        const data = await getServices({ petType, page: 1, pageSize: 4 })
+        if (request === this.requests.homeServices) this.homeServices = (data.list || []).map(adaptService)
+      } catch (error) {
+        if (request === this.requests.homeServices) this.error.homeServices = getErrorMessage(error)
+      } finally {
+        if (request === this.requests.homeServices) this.loading.homeServices = false
       }
     },
 
@@ -244,57 +269,61 @@ export const useCatalogStore = defineStore('catalog', {
     },
 
     async fetchServiceDetail(id) {
+      const request = ++this.requests.serviceDetail
       ++this.requests.slots
       this.loading.slots = false
-      const request = ++this.requests.serviceDetail
       this.loading.serviceDetail = true
+      this.loading.stores = true
       this.error.serviceDetail = ''
+      this.error.stores = ''
       this.error.slots = ''
+      this.currentService = null
+      this.serviceStores = []
+      this.serviceSlots = []
+      this.serviceDates = buildStoreDates()
+      this.selectedStoreId = ''
+      this.selectedSlotDate = ''
 
+      // Start both requests now. A late or failed store lookup must not hide
+      // the service, or expose a previous service's booking controls.
+      const stores = getStores().then(data => ({ data }), error => ({ error }))
       try {
-        const [serviceData, storesData] = await Promise.all([
-          getServiceDetail(id),
-          getStores()
-        ])
-
+        const detail = await getServiceDetail(id)
         if (request !== this.requests.serviceDetail) return
-        const currentService = adaptServiceDetail(serviceData.item)
-        const serviceStores = (storesData.list || [])
-          .map(adaptStore)
-          .filter((item) => item.status === 'active' || !item.status)
-        const serviceDates = buildStoreDates()
-        const selectedStoreId = serviceStores[0]?.id ?? ''
-        const selectedSlotDate = serviceDates[0]?.date ?? ''
-
-        this.currentService = {
-          ...currentService,
-          storeOptions: serviceStores,
-          timeSlots: []
-        }
-        this.serviceStores = serviceStores
-        this.serviceDates = serviceDates
-        this.selectedStoreId = selectedStoreId
-        this.selectedSlotDate = selectedSlotDate
-        this.serviceSlots = []
-
-        if (selectedStoreId && selectedSlotDate) {
-          await this.fetchServiceSlots({
-            serviceId: id,
-            storeId: selectedStoreId,
-            date: selectedSlotDate
-          })
-        }
+        this.currentService = { ...adaptServiceDetail(detail.item), storeOptions: [], timeSlots: [] }
       } catch (error) {
         if (request !== this.requests.serviceDetail) return
         this.error.serviceDetail = getErrorMessage(error)
-        this.currentService = null
-        this.serviceStores = []
-        this.serviceSlots = []
-        this.selectedStoreId = ''
-        this.selectedSlotDate = ''
+        this.loading.stores = false
+        return
       } finally {
         if (request === this.requests.serviceDetail) this.loading.serviceDetail = false
       }
+      // Callers restoring a booking still await the complete initial selection.
+      await this.fetchServiceStores(stores)
+    },
+
+    async fetchServiceStores(pending) {
+      if (!this.currentService || (!pending && this.loading.stores)) return
+      const request = this.requests.serviceDetail
+      this.error.stores = ''
+      this.loading.stores = true
+      try {
+        const result = pending ? await pending : { data: await getStores() }
+        if (request !== this.requests.serviceDetail) return
+        if (result.error) throw result.error
+        this.serviceStores = (result.data.list || []).map(adaptStore)
+          .filter(item => item.status === 'active' || !item.status)
+        this.currentService.storeOptions = this.serviceStores
+        this.selectedStoreId = this.serviceStores[0]?.id || ''
+        this.selectedSlotDate = this.serviceDates[0]?.date || ''
+      } catch (error) {
+        if (request === this.requests.serviceDetail) this.error.stores = getErrorMessage(error)
+        return
+      } finally {
+        if (request === this.requests.serviceDetail) this.loading.stores = false
+      }
+      if (this.selectedStoreId) await this.fetchServiceSlots()
     },
 
     async fetchServiceSlots({ serviceId, storeId, date } = {}) {
@@ -313,6 +342,7 @@ export const useCatalogStore = defineStore('catalog', {
       this.selectedStoreId = targetStoreId
       this.selectedSlotDate = targetDate
       this.serviceSlots = []
+      if (this.currentService) this.currentService.timeSlots = []
       const request = ++this.requests.slots
       this.loading.slots = true
       this.error.slots = ''
@@ -337,11 +367,7 @@ export const useCatalogStore = defineStore('catalog', {
         this.serviceSlots = slots
 
         if (this.currentService) {
-          this.currentService = {
-            ...this.currentService,
-            storeOptions: this.serviceStores,
-            timeSlots: slots
-          }
+          this.currentService.timeSlots = slots
         }
 
         return slots

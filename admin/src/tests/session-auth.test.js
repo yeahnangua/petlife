@@ -69,8 +69,16 @@ describe('admin session auth', () => {
     expect(global.fetch.mock.calls[0][0]).toBe('/api/admin/session')
     expect(localStorage.getItem(SESSION_STORAGE)).toBe('session-only')
     expect(localStorage.getItem('petlife.admin.key')).toBeNull()
-    expect(router.currentRoute.value.fullPath).toBe(path)
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path))
     expect(wrapper.get('[aria-label="订单状态"]').element.value).toBe('pendingShipment')
+  })
+
+  it('restores a signed-in deep link on reload and avoids recursive redirects', async () => {
+    const path = '/orders?status=pendingShipment'
+    const { router } = await mountAdminApp('/login?redirect=' + encodeURIComponent(path), 'active')
+    expect(router.currentRoute.value.fullPath).toBe(path)
+    await router.push('/login?redirect=/login')
+    expect(router.currentRoute.value.fullPath).toBe('/')
   })
 
   it('keeps a failed login out of the shell and clears the password field', async () => {

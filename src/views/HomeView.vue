@@ -55,7 +55,7 @@ watch(pet, value => catalog.fetchHomeData(value), { immediate: true })
 </script>
 
 <template>
-  <div class="home page-pad" data-restore-list="home" :aria-busy="catalog.loading.home">
+  <div class="home page-pad" data-restore-list="home" :aria-busy="catalog.loading.home || catalog.loading.homeServices">
     <section
       class="campaign" :data-image="banner.image" aria-label="本期精选"
       @touchstart.passive="touchStart = $event.touches[0]" @touchend.passive="swipe"
@@ -114,7 +114,7 @@ watch(pet, value => catalog.fetchHomeData(value), { immediate: true })
       <div v-if="catalog.loading.home" class="product-grid" aria-label="正在加载商品" aria-busy="true">
         <SkeletonBlock v-for="n in 4" :key="n" variant="card" />
       </div>
-      <EmptyState v-else-if="catalog.error.home" title="暂时无法加载商品" :description="catalog.error.home" action-label="重新加载" @action="catalog.fetchHomeData(pet)" />
+      <EmptyState v-else-if="catalog.error.home" title="暂时无法加载商品" :description="catalog.error.home" action-label="重新加载" @action="catalog.fetchHomeProducts(pet)" />
       <div v-else-if="featured.length" class="product-grid">
         <ProductCard v-for="item in featured" :key="item.id" :product="item" />
       </div>
@@ -134,12 +134,18 @@ watch(pet, value => catalog.fetchHomeData(value), { immediate: true })
       </button>
     </section>
 
-    <section class="home__section home__more" v-if="catalog.homeServices.length && !catalog.loading.home">
+    <section class="home__section home__more" v-if="catalog.homeServices.length || catalog.loading.homeServices || catalog.error.homeServices"
+      :aria-busy="catalog.loading.homeServices">
       <header>
         <h2>到店服务</h2>
         <button type="button" class="more" @click="browse('/service')">全部服务 <IconSvg name="arrow-right" :size="15" /></button>
       </header>
-      <div class="service-grid">
+      <div v-if="catalog.loading.homeServices" class="service-grid" aria-label="正在加载服务">
+        <SkeletonBlock v-for="n in 4" :key="n" />
+      </div>
+      <EmptyState v-else-if="catalog.error.homeServices" title="暂时无法加载服务" :description="catalog.error.homeServices"
+        action-label="重新加载服务" @action="catalog.fetchHomeServices(pet)" />
+      <div v-else class="service-grid">
         <ServiceCard v-for="item in catalog.homeServices" :key="item.id" :service="item" />
       </div>
     </section>

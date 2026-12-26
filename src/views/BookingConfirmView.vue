@@ -37,15 +37,22 @@ async function useNewPet(pet) {
   await bookingStore.fetchSlots({ autoSelect: false })
 }
 
+const storeError = ref('')
 const stale = ref('')
 const refreshButton = ref(null)
 async function prepare(reload = false) {
   preparing.value = true
+  storeError.value = ''
   const { phone, note, petId, date: oldDate, storeId, requestId } = bookingStore
 
   const { service, store, date, request, slot, pet } = route.query
   if (typeof service === 'string' && service && (reload || bookingStore.serviceId !== service || (request && bookingStore.requestId !== request))) {
     await catalog.fetchServiceDetail(service)
+    if (catalog.error.stores) {
+      storeError.value = catalog.error.stores
+      preparing.value = false
+      return
+    }
     if (catalog.currentService?.id !== service) {
       if (reload) stale.value = '暂时无法刷新预约信息，请重试'
       preparing.value = false
@@ -54,6 +61,7 @@ async function prepare(reload = false) {
     if (typeof pet === 'string') bookingStore.setPet(pet)
     bookingStore.prepareFromService(catalog.currentService, {
       requestId: typeof request === 'string' && /^[a-f0-9]{32}$/.test(request) ? request : undefined,
+      dateOptions: catalog.serviceDates,
       slotId: typeof slot === 'string' ? slot : undefined,
       storeId: catalog.serviceStores.some((s) => s.id === store) ? store : catalog.selectedStoreId,
       date: catalog.serviceDates.some((d) => d.date === date) ? date : catalog.selectedSlotDate
@@ -123,6 +131,8 @@ async function submitBooking() {
 <template>
   <div class="booking page-pad page-with-submit-bar">
     <p v-if="preparing" role="status">正在确认门店和可预约时段…</p>
+    <EmptyState v-else-if="storeError" title="暂时无法查询门店" :description="storeError"
+      action-label="重新查询门店" @action="prepare(Boolean(stale))" />
     <EmptyState v-else-if="!currentService || (route.query.service && route.query.service !== currentService.id)"
       title="请重新选择预约服务" action-label="查看到店服务" @action="router.replace('/service')" />
     <EmptyState v-else-if="petsError" title="暂时无法获取宠物档案" :description="petsError"

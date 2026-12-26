@@ -1,4 +1,5 @@
 <script setup>
+import { loginDestination } from '@/router/destination'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import IconSvg from '@/components/IconSvg.vue'
@@ -24,10 +25,11 @@ async function submitLogin() {
     busy.value = false
   }
 
-  const redirectPath = typeof route.query.redirect === 'string' && /^\/(?!\/)/.test(route.query.redirect)
-    ? route.query.redirect : '/'
-  const destination = router.resolve(redirectPath)
-  router.replace(destination.matched.length && destination.name !== 'login' ? destination.fullPath : '/')
+  try {
+    await router.replace(loginDestination(router, route.query.redirect))
+  } catch {
+    sessionStore.message = '已登录，页面加载失败。请刷新后继续。'
+  }
 }
 </script>
 

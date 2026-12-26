@@ -107,6 +107,46 @@ describe('catalog integration', () => {
     expect(store.homeServices).toEqual([])
   })
 
+  it('renders each home section independently and disregards slow replies for a previous pet', async () => {
+    const oldCategories = Promise.withResolvers()
+    const oldServices = Promise.withResolvers()
+    const newProducts = Promise.withResolvers()
+    publicApi.getCategories.mockReturnValue(oldCategories.promise)
+    publicApi.getProducts.mockResolvedValueOnce({ list: [{ id: 'cat' }] }).mockReturnValueOnce(newProducts.promise)
+    publicApi.getServices.mockReturnValueOnce(oldServices.promise).mockResolvedValueOnce({ list: [{ id: 'dog-bath' }] })
+    const store = useCatalogStore()
+    const cat = store.fetchHomeData('cat')
+    await vi.waitFor(() => expect(store.loading.home).toBe(false))
+    expect(store.homeProducts[0].id).toBe('cat')
+    expect(store.loading.homeServices).toBe(true)
+    const dog = store.fetchHomeData('dog')
+    await vi.waitFor(() => expect(store.homeServices[0]?.id).toBe('dog-bath'))
+    expect(store.homeProducts).toEqual([])
+    oldServices.reject(new Error('stale error'))
+    expect(publicApi.getCategories).toHaveBeenCalledTimes(1)
+    oldCategories.resolve({ list: [] })
+    await cat
+    expect(store.error.homeServices).toBe('')
+    expect(store.loading.home).toBe(true)
+    newProducts.resolve({ list: [{ id: 'dog' }] })
+    await dog
+    expect(store.homeProducts[0].id).toBe('dog')
+    expect(store.homeServices[0].id).toBe('dog-bath')
+  })
+
+  it('can retry only the failed service section', async () => {
+    publicApi.getCategories.mockResolvedValue({ list: [] })
+    publicApi.getProducts.mockResolvedValue({ list: [{ id: 'cat' }] })
+    publicApi.getServices.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ list: [{ id: 'bath' }] })
+    const store = useCatalogStore()
+    await store.fetchHomeData('cat')
+    expect(store.error.homeServices).toBe('offline')
+    await store.fetchHomeServices('cat')
+    expect(store.error.homeServices).toBe('')
+    expect(store.homeServices[0].id).toBe('bath')
+    expect(publicApi.getProducts).toHaveBeenCalledTimes(1)
+  })
+
   it('supports product list filters and pagination', async () => {
     publicApi.getCategories.mockResolvedValue({
       list: [
@@ -269,6 +309,49 @@ describe('catalog integration', () => {
     expect(publicApi.getServices).toHaveBeenCalledWith(filters)
     expect(store.serviceList[0]).toMatchObject({ id: 's-083', category: 'boarding' })
     expect(store.servicePagination.total).toBe(61)
+  })
+
+  it('shows service details while stores load and retries just the store lookup', async () => {
+    const stores = Promise.withResolvers()
+    publicApi.getServiceDetail.mockResolvedValue({ item: { id: 'wash' } })
+    publicApi.getStores.mockReturnValueOnce(stores.promise).mockResolvedValueOnce({ list: [{ id: 'shop' }] })
+    publicApi.getStoreSlots.mockResolvedValue({ list: [{ id: 'evening', isAvailable: true }] })
+    const store = useCatalogStore()
+    const loading = store.fetchServiceDetail('wash')
+    await vi.waitFor(() => expect(store.loading.serviceDetail).toBe(false))
+    expect(store.currentService.id).toBe('wash')
+    expect(store.loading.stores).toBe(true)
+    expect(store.serviceHasBookableSlot).toBe(false)
+    stores.reject(new Error('offline'))
+    await loading
+    expect(store.error.stores).toBe('offline')
+    expect(store.error.serviceDetail).toBe('')
+    expect(publicApi.getStoreSlots).not.toHaveBeenCalled()
+    await store.fetchServiceStores()
+    expect(store.error.stores).toBe('')
+    expect(store.serviceHasBookableSlot).toBe(true)
+    expect(publicApi.getServiceDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores previous service stores and invalidates in-flight slots on navigation', async () => {
+    const slowStores = Promise.withResolvers()
+    const slowSlots = Promise.withResolvers()
+    const store = useCatalogStore()
+    publicApi.getServiceDetail.mockImplementation(async id => ({ item: { id } }))
+    publicApi.getStores.mockReturnValueOnce(slowStores.promise).mockResolvedValue({ list: [{ id: 'new' }] })
+    publicApi.getStoreSlots.mockReturnValueOnce(slowSlots.promise).mockResolvedValue({ list: [] })
+    const first = store.fetchServiceDetail('first')
+    await vi.waitFor(() => expect(store.currentService?.id).toBe('first'))
+    const second = store.fetchServiceDetail('second')
+    await vi.waitFor(() => expect(store.loading.slots).toBe(true))
+    await store.fetchServiceDetail('third')
+    slowStores.resolve({ list: [{ id: 'old' }] })
+    slowSlots.resolve({ list: [{ id: 'early', isAvailable: true }] })
+    await Promise.all([first, second])
+    expect(publicApi.getStoreSlots).toHaveBeenCalledTimes(2)
+    expect(store.selectedStoreId).toBe('new')
+    expect(store.currentService).toMatchObject({ id: 'third', timeSlots: [] })
+    expect(store.serviceHasBookableSlot).toBe(false)
   })
 
   it('loads service detail with stores, live slots, and a bookable current service', async () => {
