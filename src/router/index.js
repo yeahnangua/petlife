@@ -75,6 +75,12 @@ export const routes = [
     meta: { browse: true, wide: true, title: '服务详情' }
   },
   {
+    path: '/compare',
+    name: 'compare',
+    component: () => import('@/views/CompareView.vue'),
+    meta: { browse: true, wide: true, title: '商品对比' }
+  },
+  {
     path: '/collection',
     name: 'collection',
     component: () => import('@/views/CollectionView.vue'),

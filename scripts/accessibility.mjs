@@ -7,7 +7,7 @@ import { preview } from './local-preview.mjs'
 
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
 const storefront = [
-  '/login', '/', '/category', '/products', '/product/p-001', '/service', '/service/s-001',
+  '/login', '/', '/category', '/products', '/compare', '/product/p-001', '/service', '/service/s-001',
   '/search', '/collection', '/cart', '/order/confirm', '/orders', '/orders/order_001', '/inbox', '/product/p-008',
   '/bookings/booking_001', '/booking/confirm?service=s-001', '/profile', '/profile/edit', '/member', '/addresses',
   '/support', '/support/order/order_001', '/support/booking/booking_001', '/addresses/new', '/pets', '/coupons', '/ai-consult'
@@ -66,6 +66,11 @@ async function audit(base, paths) {
     await page.goto(base + path, { waitUntil: 'networkidle' })
     assert.equal(new URL(page.url()).hash.split('?')[0], '#' + path.split('?')[0], site + path)
     await page.locator('main').first().waitFor()
+    if (site === 'shop' && path === '/products') {
+      const picks = page.locator('.plist .compare-toggle')
+      for (let i = 0; i < 3; i++) await picks.nth(i).click()
+    }
+    if (path === '/compare') await page.locator('thead th').nth(2).waitFor()
     if (path === '/products?ledger') {
       await page.getByRole('button', { name: /调库存/ }).first().click()
       await page.getByLabel('变动类型').waitFor()

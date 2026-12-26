@@ -28,7 +28,7 @@ const links = [
   ['orders', '/orders', '我的订单']
 ]
 const active = computed(() => route.meta.tab || ({
-  'product-list': 'category', 'product-detail': 'category', search: 'category',
+  'product-list': 'category', compare: 'category', 'product-detail': 'category', search: 'category',
   'service-detail': 'service', 'booking-confirm': 'service',
   'order-detail': 'orders', 'booking-detail': 'orders'
 })[route.name])

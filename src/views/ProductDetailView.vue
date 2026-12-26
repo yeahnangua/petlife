@@ -3,6 +3,8 @@ import RestockButton from '@/components/RestockButton.vue'
 import VerifiedReviews from '@/components/VerifiedReviews.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import CompareToggle from '@/components/CompareToggle.vue'
+import { useComparison } from '@/stores/comparison'
 import FavoriteButton from '@/components/FavoriteButton.vue'
 import PurchaseSheet from '@/components/PurchaseSheet.vue'
 import { useCollectionStore } from '@/stores/collection'
@@ -21,6 +23,7 @@ import { useCatalogStore } from '@/stores/catalog'
 const route = useRoute()
 const router = useRouter()
 const cartStore = useCartStore()
+const comparison = useComparison()
 const collection = useCollectionStore()
 const auth = useAuthStore()
 const catalogStore = useCatalogStore()
@@ -216,6 +219,10 @@ async function confirmSheet() {
           <PriceText :value="product.memberPrice ?? product.price" size="xl" :original="product.originalPrice" />
           <span class="detail__member-chip">会员价</span>
         </div>
+        <div class="detail__compare">
+          <CompareToggle :product="product" />
+          <router-link v-if="comparison.ids.length" to="/compare">查看对比（{{ comparison.ids.length }}）</router-link>
+        </div>
         <div class="detail__stats">
           <span v-if="product.rating" class="detail__stat">
             <IconSvg name="star" :size="13" :stroke="2" />
@@ -304,6 +311,8 @@ async function confirmSheet() {
 </template>
 
 <style scoped>
+.detail__compare { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 13px; }
+.detail__compare a { font-weight: 650; color: var(--color-primary); padding-block: 6px; }
 .detail {
   padding-bottom: calc(var(--shell-bottom-offset) + var(--action-bar-height) + var(--space-8));
 }

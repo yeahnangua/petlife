@@ -5,12 +5,13 @@ import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
 import { useToast } from '@/composables/useToast'
 import { checkoutError } from '@/lib/checkout'
+import CompareToggle from './CompareToggle.vue'
 import FavoriteButton from './FavoriteButton.vue'
 import IconSvg from './IconSvg.vue'
 import PriceText from './PriceText.vue'
 
 const PurchaseSheet = defineAsyncComponent(() => import('./PurchaseSheet.vue'))
-const props = defineProps({ product: { type: Object, required: true } })
+const props = defineProps({ comparable: Boolean, product: { type: Object, required: true } })
 const router = useRouter()
 const auth = useAuthStore()
 const cart = useCartStore()
@@ -52,6 +53,7 @@ async function confirm() {
       <img :src="product.cover" alt="" width="440" height="410" loading="lazy" decoding="async" />
       <span v-if="product.badge" class="product-card__badge">{{ product.badge }}</span>
       <span v-if="soldOut" class="product-card__soldout">已售罄</span>
+      <CompareToggle v-if="comparable" :product="product" />
     </div>
     <div class="product-card__body">
       <h3 class="product-card__title">
@@ -97,6 +99,7 @@ async function confirm() {
   position: absolute; inset: 0; display: grid; place-items: center; background: #fffc;
   font-weight: 700; letter-spacing: .1em;
 }
+.product-card .compare-toggle { position: absolute; z-index: 1; bottom: 9px; left: 9px; }
 .product-card__body { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 5px; padding: clamp(10px, 6cqw, 19px); }
 .product-card__title { font-size: clamp(14px, 7cqw, 18px); line-height: 1.42; font-weight: 700; }
 .product-card__title a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

@@ -5,6 +5,7 @@ import { useCollectionStore } from '@/stores/collection'
 import { lookupProducts } from '@/api/collection'
 import { adaptProduct } from '@/adapters/catalog'
 import EmptyState from '@/components/EmptyState.vue'
+import CompareTray from '@/components/CompareTray.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -65,7 +66,7 @@ watch([ids, page], () => {
     <EmptyState v-if="failed || (!history && store.error)" title="暂时无法加载" action-label="重新加载"
       @action="store.error && !history ? store.reload() : load()" />
     <div v-else-if="items.length" class="product-grid" :aria-busy="loading">
-      <ProductCard v-for="product in items" :key="product.id" :product="product" />
+      <ProductCard comparable v-for="product in items" :key="product.id" :product="product" />
     </div>
     <div v-else-if="loading || (!history && store.busy)" class="product-grid" aria-busy="true">
       <SkeletonBlock v-for="i in 4" :key="i" variant="card" />
@@ -81,6 +82,7 @@ watch([ids, page], () => {
     </div>
     <ConfirmDialog :open="confirm" title="清空最近浏览？" desc="本机当前身份下的浏览记录将被清除，收藏不受影响。"
       confirm-label="清空" danger @cancel="confirm = false" @confirm="store.clearHistory(); confirm = false" />
+    <CompareTray />
   </section>
 </template>
 

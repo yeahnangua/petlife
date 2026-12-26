@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
+import CompareTray from '@/components/CompareTray.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import ChipSwitch from '@/components/ChipSwitch.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
@@ -194,7 +195,7 @@ async function animateProductGrid() {
       @action="clearFilters"
     />
     <div v-else class="plist__grid">
-      <ProductCard
+      <ProductCard comparable
         v-for="product in catalogStore.productList"
         :key="product.id"
         :product="product"
@@ -229,6 +230,7 @@ async function animateProductGrid() {
         <IconSvg name="arrow-right" :size="16" :stroke="2.2" />
       </button>
     </nav>
+    <CompareTray />
   </div>
 </template>
 

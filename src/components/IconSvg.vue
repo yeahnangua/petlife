@@ -33,6 +33,11 @@ const props = defineProps({
       <path d="M20 20l-3.5-3.5" />
     </template>
 
+    <template v-else-if="name === 'compare'">
+      <rect x="3" y="4" width="7" height="16" rx="2" />
+      <rect x="14" y="4" width="7" height="16" rx="2" />
+    </template>
+
     <!-- close / x -->
     <template v-else-if="name === 'close'">
       <path d="M6 6l12 12M18 6L6 18" />
