@@ -7,6 +7,8 @@ const userApi = vi.hoisted(() => ({
   getCart: vi.fn(),
   addCartItem: vi.fn(),
   updateCartItem: vi.fn(),
+  replaceCartChoice: vi.fn(),
+  updateCartSelection: vi.fn(),
   deleteCartItem: vi.fn(),
   clearInvalidCartItems: vi.fn(),
   getAddresses: vi.fn(),
@@ -220,7 +222,9 @@ describe('cart and order flow', () => {
     userApi.getCart.mockResolvedValue(makeCartResponse({ list: [{ ...row, quantity: 2 }] }))
     await wrapper.get('[aria-label="减少数量"]').trigger('click')
     await flushPromises()
-    expect(userApi.updateCartItem).toHaveBeenCalledWith('ci_001', { quantity: 2, selected: true })
+    expect(userApi.updateCartItem).toHaveBeenCalledWith('ci_001', {
+      quantity: 2, selected: true, expected: { id: 'ci_001', spec_key: '3kg|鸡肉', quantity: 6, selected: true }
+    })
     expect(wrapper.get('.cart__checkout').element.disabled).toBe(false)
     wrapper.unmount()
   })

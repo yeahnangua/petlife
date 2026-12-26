@@ -4,10 +4,16 @@ import {
   clearInvalidCartItems,
   deleteCartItem,
   getCart,
+  updateCartSelection,
+  replaceCartChoice,
   updateCartItem
 } from '@/api/user'
 import { adaptProduct } from '@/adapters/catalog'
 import { getCartSummary } from '@/lib/pricing'
+
+function cartSnapshot(row) {
+  return { id: row.id, spec_key: row.specKey, quantity: row.quantity, selected: row.selected }
+}
 
 function adaptCartItem(item = {}) {
   return {
@@ -18,6 +24,7 @@ function adaptCartItem(item = {}) {
     quantity: item.quantity,
     selected: Boolean(item.selected),
     valid: Boolean(item.isValid),
+    canChangeSpec: Boolean(item.canChangeSpec),
     invalidReason: item.invalidReason || '',
     product: adaptProduct(item.product)
   }
@@ -27,6 +34,8 @@ export const useCartStore = defineStore('cart', {
   state: () => ({
     items: [],
     hydrated: false,
+    read: null,
+    write: null,
     loading: false,
     error: '',
     submitting: false
@@ -38,17 +47,20 @@ export const useCartStore = defineStore('cart', {
   },
   actions: {
     async fetchCart() {
+      const read = this.read = Symbol()
       this.loading = true
       this.error = ''
 
       try {
         const data = await getCart()
+        if (this.read !== read) return
         this.items = (data.list || []).map(adaptCartItem)
         this.hydrated = true
       } catch (error) {
+        if (this.read !== read) return
         this.error = error instanceof Error ? error.message : '购物车加载失败'
       } finally {
-        this.loading = false
+        if (this.read === read) this.loading = false
       }
     },
     async toggleSelection(id) {
@@ -103,83 +115,67 @@ export const useCartStore = defineStore('cart', {
       })
     },
     async addProduct(product, specLabel, quantity = 1, specKey = specLabel.replaceAll(' · ', '|')) {
-      this.submitting = true
-      this.error = ''
-
-      try {
-        await addCartItem({
-          product_id: product.id,
-          spec_key: specKey,
-          spec_label: specLabel,
-          quantity
-        })
-        await this.fetchCart()
-      } catch (error) {
-        this.error = error instanceof Error ? error.message : '加入购物车失败'
-        throw error
-      } finally {
-        this.submitting = false
-      }
+      return this.mutate(() => addCartItem({
+        product_id: product.id, spec_key: specKey, spec_label: specLabel, quantity
+      }), '加入购物车失败')
     },
     async updateItem(id, payload) {
+      const item = this.items.find(entry => entry.id === id)
+      if (!item) return
       if (!this.hydrated) {
-        const item = this.items.find((entry) => entry.id === id)
-        if (item) {
-          item.quantity = payload.quantity ?? item.quantity
-          item.selected = payload.selected ?? item.selected
-        }
+        item.quantity = payload.quantity ?? item.quantity
+        item.selected = payload.selected ?? item.selected
         return
       }
-
-      this.submitting = true
-      this.error = ''
-
-      try {
-        await updateCartItem(id, payload)
-        await this.fetchCart()
-      } catch (error) {
-        this.error = error instanceof Error ? error.message : '更新购物车失败'
-        throw error
-      } finally {
-        this.submitting = false
-      }
+      return this.mutate(() => updateCartItem(id, { ...payload, expected: cartSnapshot(item) }), '更新购物车失败')
     },
     async removeItem(id) {
+      const item = this.items.find(entry => entry.id === id)
+      if (!item) return
       if (!this.hydrated) {
-        this.items = this.items.filter((item) => item.id !== id)
+        this.items = this.items.filter(entry => entry.id !== id)
         return
       }
-
-      this.submitting = true
-      this.error = ''
-
-      try {
-        await deleteCartItem(id)
-        await this.fetchCart()
-      } catch (error) {
-        this.error = error instanceof Error ? error.message : '移除商品失败'
-        throw error
-      } finally {
-        this.submitting = false
-      }
+      return this.mutate(() => deleteCartItem(id, cartSnapshot(item)), '移除商品失败')
     },
     async clearInvalidItems() {
       if (!this.hydrated) {
-        this.items = this.items.filter((item) => item.valid)
+        this.items = this.items.filter(item => item.valid)
         return
       }
-
+      return this.mutate(() => clearInvalidCartItems(this.invalidItems.map(cartSnapshot)), '清理失效商品失败')
+    },
+    async selectAll(selected) {
+      const expected = this.items.filter(row => row.valid).map(cartSnapshot)
+      return this.mutate(() => updateCartSelection({ selected, expected }), '勾选失败')
+    },
+    async changeSpec(item, options, quantity, merge) {
+      return this.mutate(() => replaceCartChoice(item.id, {
+        expected: cartSnapshot(item), merge: merge ? cartSnapshot(merge) : null,
+        spec_key: options.join('|') || '默认规格', spec_label: options.join(' · ') || '默认规格', quantity
+      }), '更改规格失败')
+    },
+    async mutate(save, fallback) {
+      if (this.submitting) throw new Error('正在更新购物车，请稍候')
+      const write = this.write = Symbol()
       this.submitting = true
       this.error = ''
-
       try {
-        await clearInvalidCartItems()
-        await this.fetchCart()
+        const data = await save()
+        if (this.write !== write) return
+        if (Array.isArray(data?.list)) {
+          this.read = null
+          this.loading = false
+          this.items = data.list.map(adaptCartItem)
+          this.hydrated = true
+        } else {
+          await this.fetchCart()
+        }
       } catch (error) {
-        this.error = error instanceof Error ? error.message : '清理失效商品失败'
+        if (this.write === write) this.error = error instanceof Error ? error.message : fallback
         throw error
       } finally {
-        this.submitting = false
+        if (this.write === write) this.submitting = false
       }
     }
   }

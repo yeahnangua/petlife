@@ -17,6 +17,8 @@ import {
   createCartItem,
   getUserCart,
   removeCartItem,
+  updateChoice,
+  updateSelection,
   updateCartItem
 } from '../controllers/userCartController.js'
 import { claimUserCoupon, listUserCouponsController } from '../controllers/userCouponController.js'
@@ -53,6 +55,8 @@ export function createUserRouter() {
   router.put('/pets/:id', updatePet)
   router.delete('/pets/:id', deletePet)
   router.get('/cart', getUserCart)
+  router.put('/cart/selection', updateSelection)
+  router.put('/cart/items/:id/choice', updateChoice)
   router.post('/cart/items', createCartItem)
   router.put('/cart/items/:id', updateCartItem)
   router.delete('/cart/items/:id', removeCartItem)

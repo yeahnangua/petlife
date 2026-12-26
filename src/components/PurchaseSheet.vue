@@ -55,7 +55,7 @@ defineEmits(['choose', 'confirm', 'close'])
       :disabled="!complete || soldOut || busy"
       @click="$emit('confirm')"
     >
-      {{ busy ? '请稍候…' : soldOut ? '已售罄' : action === 'buy' ? '立即购买' : action === 'add' ? '加入购物车' : '确定' }}
+      {{ busy ? '请稍候…' : soldOut ? '已售罄' : action === 'buy' ? '立即购买' : action === 'add' ? '加入购物车' : action === 'edit' ? '保存更改' : '确定' }}
     </button>
   </BottomSheet>
 </template>

@@ -85,15 +85,23 @@ export function updateCartItem(id, payload) {
   })
 }
 
-export function deleteCartItem(id) {
+export function updateCartSelection(body) {
+  return request('/api/user/cart/selection', { method: 'PUT', body })
+}
+
+export function replaceCartChoice(id, body) {
+  return request(`/api/user/cart/items/${encodeURIComponent(id)}/choice`, { method: 'PUT', body })
+}
+
+export function deleteCartItem(id, expected) {
   return request(`/api/user/cart/items/${id}`, {
-    method: 'DELETE'
+    method: 'DELETE', body: expected ? { expected } : undefined
   })
 }
 
-export function clearInvalidCartItems() {
+export function clearInvalidCartItems(expected) {
   return request('/api/user/cart/invalid-items', {
-    method: 'DELETE'
+    method: 'DELETE', body: expected ? { expected } : undefined
   })
 }
 

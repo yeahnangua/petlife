@@ -117,5 +117,78 @@ describe('cart apis', () => {
     expect(data.summary.selectedCount).toBe(0)
     await add({ spec_key: '默认规格', spec_label: '默认规格' }).expect(200)
   })
+  const snapshot = item => ({
+    id: item.id, spec_key: item.specKey, quantity: item.quantity, selected: item.selected
+  })
+  const changed = { quantity: 1, spec_key: '6kg|牛肉', spec_label: '6kg · 牛肉' }
 
+  it('replaces specifications atomically and invalidates earlier checkout and edit requests', async () => {
+    const { app, db, authHeader } = createSeededApp(cleanups)
+    const read = async () => (await request(app).get('/api/user/cart').set(authHeader)).body.data.list
+    const line = (await read()).find(row => row.id === 'ci_001')
+    expect(line.canChangeSpec).toBe(true)
+    expect(line.product.specs[0].options).toContain('6kg')
+    const payload = { ...changed, expected: snapshot(line), merge: null }
+    const change = body => request(app).put('/api/user/cart/items/ci_001/choice').set(authHeader).send(body)
+    await change({ ...payload, spec_label: '6kg · 羊肉' }).expect(409)
+    await change({ ...payload, quantity: 49 }).expect(409)
+    await change(payload).expect(200)
+    await change(payload).expect(409)
+    const next = (await read()).find(row => row.productId === 'p-001')
+    expect(next.specKey).toBe('6kg|牛肉')
+    expect(next.id).not.toBe(line.id)
+    await request(app).post('/api/user/orders').set(authHeader).send({
+      address_id: 'addr_001', cart_items: [{ id: line.id, quantity: 1, unit_price: 248 }]
+    }).expect(409)
+    expect(db.prepare("SELECT stock FROM products WHERE id='p-001'").get().stock).toBe(48)
+    db.exec("UPDATE products SET specs_json='[]' WHERE id='p-001'")
+    const old = (await read()).find(row => row.productId === 'p-001')
+    expect(old).toMatchObject({ isValid: false, canChangeSpec: true })
+    const restored = await request(app).put('/api/user/cart/items/' + old.id + '/choice').set(authHeader)
+      .send({ ...payload, spec_key: '默认规格', spec_label: '默认规格', expected: snapshot(old) }).expect(200)
+    expect(restored.body.data.list.find(row => row.productId === 'p-001')).toMatchObject({ isValid: true, selected: true })
+  })
+
+  it('merges only the displayed target and rejects stock overflow or a changed destination', async () => {
+    const { app, authHeader } = createSeededApp(cleanups)
+    const read = async () => (await request(app).get('/api/user/cart').set(authHeader)).body.data.list
+    const add = () => request(app).post('/api/user/cart/items').set(authHeader).send({ ...changed, product_id: 'p-001' })
+    const change = body => request(app).put('/api/user/cart/items/ci_001/choice').set(authHeader).send(body)
+    const expected = snapshot((await read()).find(row => row.id === 'ci_001'))
+    await add().expect(200)
+    await change({ ...changed, expected, merge: null }).expect(409)
+    const merge = snapshot((await read()).find(row => row.specKey === changed.spec_key))
+    await add().expect(200)
+    const before = await read()
+    await change({ ...changed, expected, merge }).expect(409)
+    merge.quantity = 2
+    await change({ ...changed, expected, merge, quantity: 47 }).expect(409)
+    expect(await read()).toEqual(before)
+    await change({ ...changed, expected, merge, quantity: 2 }).expect(200)
+    const remaining = (await read()).filter(row => row.productId === 'p-001')
+    expect(remaining).toHaveLength(1)
+    expect(remaining[0]).toMatchObject({ specKey: changed.spec_key, quantity: 4, selected: true })
+  })
+
+  it('selects only valid lines, protects changed lines and validates stock at edit time', async () => {
+    const { app, db, authHeader } = createSeededApp(cleanups)
+    const read = async () => (await request(app).get('/api/user/cart').set(authHeader)).body.data.list
+    const items = await read()
+    const valid = items.filter(row => row.isValid).map(snapshot)
+    const invalid = items.filter(row => !row.isValid)
+    const change = (expected, selected) => request(app).put('/api/user/cart/selection').set(authHeader).send({ expected, selected })
+    const path = '/api/user/cart/items/ci_001'
+    await request(app).put(path).set(authHeader).send({ quantity: 49 }).expect(409)
+    await change(valid, 'false').expect(400)
+    await change(valid, false).expect(200)
+    await change(valid, true).expect(409)
+    await request(app).delete(path).set(authHeader).send({ expected: valid.find(row => row.id === 'ci_001') }).expect(409)
+    expect((await read()).filter(row => !row.isValid)).toEqual(invalid)
+    const unchecked = (await read()).filter(row => row.isValid).map(snapshot)
+    await change(unchecked, true).expect(200)
+    db.exec("UPDATE products SET stock=0 WHERE id='p-001'")
+    await request(app).delete('/api/user/cart/invalid-items').set(authHeader)
+      .send({ expected: invalid.map(snapshot) }).expect(409)
+    expect((await read()).length).toBe(items.length)
+  })
 })

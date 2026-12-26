@@ -89,15 +89,20 @@ function requireObjectArray(value, fieldName) {
 }
 
 function requireSpecArray(value, fieldName) {
+  const groups = new Set()
   return requireObjectArray(value, fieldName).map((item) => {
     if (typeof item !== 'object' || item == null) {
       throw new AppError(400, 40000, `${fieldName} must contain objects`)
     }
 
-    return {
-      group: requireString(item.group, `${fieldName}.group`),
-      options: requireStringArray(item.options, `${fieldName}.options`)
+    const group = requireString(item.group, fieldName + '.group')
+    const options = requireStringArray(item.options, fieldName + '.options')
+    if (groups.has(group) || !options.length || new Set(options).size !== options.length ||
+        options.some(option => option.includes('|') || option.includes(' · '))) {
+      throw new AppError(400, 40000, '规格组名不能重复，选项须非空且唯一，不能含有分隔符 | 或「 · 」')
     }
+    groups.add(group)
+    return { group, options }
   })
 }
 

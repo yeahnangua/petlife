@@ -9,6 +9,7 @@ import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import Stepper from '@/components/Stepper.vue'
 import StickyActionBar from '@/components/StickyActionBar.vue'
 import { useCartStore } from '@/stores/cart'
+import CartChoice from '@/components/CartChoice.vue'
 
 const router = useRouter()
 const cartStore = useCartStore()
@@ -30,6 +31,9 @@ const stockAlerts = computed(() => {
   return [...totals.values()].filter(item => item.stock != null && item.quantity > item.stock)
 })
 const removeTarget = ref(null)
+const choiceTarget = ref(null)
+const allValidSelected = computed(() => validItems.value.length > 0 && validItems.value.every(item => item.selected))
+function toggleAll() { changeCart(() => cartStore.selectAll(!allValidSelected.value)) }
 
 async function changeCart(action) {
   if (cartStore.submitting) return
@@ -101,7 +105,9 @@ function setQuantity(item, value) {
                 <IconSvg name="trash" :size="17" />
               </button>
             </div>
-            <p class="cart__spec">{{ item.specLabel }}</p>
+            <button v-if="item.canChangeSpec" type="button" class="cart__spec cart__spec--edit"
+              @click="choiceTarget = item">{{ item.specLabel }} · 更改规格</button>
+            <p v-else class="cart__spec">{{ item.specLabel }}</p>
             <div class="cart__row">
               <PriceText :value="item.product.memberPrice ?? item.product.price" size="sm" />
               <Stepper
@@ -131,11 +137,14 @@ function setQuantity(item, value) {
                 <IconSvg name="trash" :size="17" />
               </button>
             </div>
-            <p class="cart__spec cart__spec--reason">{{ item.invalidReason }}</p>
+            <button v-if="item.canChangeSpec" type="button" class="cart__spec cart__spec--edit"
+              @click="choiceTarget = item">{{ item.invalidReason }} · 重新选择规格</button>
+            <p v-else class="cart__spec cart__spec--reason">{{ item.invalidReason }}</p>
           </div>
         </article>
       </section>
 
+      <CartChoice v-if="choiceTarget" :item="choiceTarget" @close="choiceTarget = null" />
       <ConfirmDialog v-if="removeTarget" open danger title="移出购物车？"
         :desc="removeTarget.product.title + ' · ' + removeTarget.specLabel"
         confirm-label="确认移除" @confirm="removeProduct" @cancel="removeTarget = null" />
@@ -232,6 +241,11 @@ function setQuantity(item, value) {
   transition: all var(--dur-base) var(--ease-out);
 }
 
+.cart__bulk { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--color-text-mute); font-size: var(--text-sm); }
+.cart__bulk button { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--color-text); font-weight: var(--weight-semibold); }
+.cart__bulk-check { display: grid; place-items: center; width: 21px; height: 21px; border: 1.5px solid var(--color-border); border-radius: 50%; }
+.cart__bulk button[aria-pressed=true] .cart__bulk-check { color: white; border-color: var(--color-primary-deep); background: var(--color-primary-deep); }
+.cart__spec--edit { border: 0; cursor: pointer; text-align: left; }
 .cart__check--on {
   border-color: var(--color-primary-deep);
   background: var(--color-primary-deep);

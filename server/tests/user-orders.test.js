@@ -195,11 +195,13 @@ describe('user order apis', () => {
     const { app, db, authHeader } = createSeededApp(cleanups)
 
     const updateResponse = await request(app).put('/api/user/cart/items/ci_001').set(authHeader).send({
-      quantity: 49,
+      quantity: 48,
       selected: true
     })
 
     expect(updateResponse.status).toBe(200)
+    // Another sale after editing the cart reduces the remaining inventory.
+    db.prepare("UPDATE products SET stock=47 WHERE id='p-001'").run()
 
     const createResponse = await request(app).post('/api/user/orders').set(authHeader).send({
       address_id: 'addr_001',
@@ -209,8 +211,8 @@ describe('user order apis', () => {
     expect(createResponse.status).toBe(409)
     expect(createResponse.body.message).toBe('product stock is insufficient')
     expect(db.prepare('SELECT COUNT(*) AS count FROM orders').get().count).toBe(1)
-    expect(db.prepare('SELECT stock FROM products WHERE id = ?').get('p-001').stock).toBe(48)
-    expect(db.prepare('SELECT quantity FROM cart_items WHERE id = ?').get('ci_001').quantity).toBe(49)
+    expect(db.prepare('SELECT stock FROM products WHERE id = ?').get('p-001').stock).toBe(47)
+    expect(db.prepare('SELECT quantity FROM cart_items WHERE id = ?').get('ci_001').quantity).toBe(48)
   })
 
   it('returns 409 when combined selected specs of the same product exceed stock', async () => {

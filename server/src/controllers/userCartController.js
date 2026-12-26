@@ -4,6 +4,8 @@ import {
   clearInvalidCartItemsForUser,
   deleteCartItemForUser,
   getCart,
+  selectCart,
+  replaceCartChoice,
   updateCartItemForUser
 } from '../services/cartService.js'
 
@@ -36,7 +38,7 @@ export function updateCartItem(req, res, next) {
 
 export function removeCartItem(req, res, next) {
   try {
-    const item = deleteCartItemForUser(req.app.locals.db, req.user.id, req.params.id)
+    const item = deleteCartItemForUser(req.app.locals.db, req.user.id, req.params.id, req.body)
     res.json(success({ item }))
   } catch (error) {
     next(error)
@@ -45,9 +47,17 @@ export function removeCartItem(req, res, next) {
 
 export function clearInvalidCartItems(req, res, next) {
   try {
-    const data = clearInvalidCartItemsForUser(req.app.locals.db, req.user.id)
+    const data = clearInvalidCartItemsForUser(req.app.locals.db, req.user.id, req.body)
     res.json(success(data))
   } catch (error) {
     next(error)
   }
+}
+
+export function updateSelection(req, res) {
+  res.json(success(selectCart(req.app.locals.db, req.user.id, req.body)))
+}
+
+export function updateChoice(req, res) {
+  res.json(success(replaceCartChoice(req.app.locals.db, req.user.id, req.params.id, req.body)))
 }
