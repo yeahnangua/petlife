@@ -128,6 +128,11 @@ function makeAddressResponse(overrides = {}) {
   }
 }
 
+function confirmation(payable, discount = 0) {
+  const { receiver_name, receiver_phone, region, detail_address } = makeAddressResponse().list[0]
+  return { receiver_name, receiver_phone, region, detail_address, payable, discount, shipping: 12 }
+}
+
 describe('cart and order flow', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -284,6 +289,7 @@ describe('cart and order flow', () => {
     await flushPromises()
 
     expect(userApi.createOrder).toHaveBeenCalledWith({
+      confirmation: confirmation(260),
       request_id: expect.stringMatching(/^[a-f0-9]{32}$/),
       cart_items: [{ id: 'ci_001', quantity: 1, unit_price: 248 }],
       address_id: 'addr_001',
@@ -365,6 +371,7 @@ describe('cart and order flow', () => {
 
     expect(userApi.getCoupons).toHaveBeenCalledWith({ subtotal: 248, target: 'product' })
     expect(userApi.createOrder).toHaveBeenCalledWith({
+      confirmation: confirmation(225, 35),
       request_id: expect.stringMatching(/^[a-f0-9]{32}$/),
       cart_items: [{ id: 'ci_001', quantity: 1, unit_price: 248 }],
       address_id: 'addr_001',
@@ -393,6 +400,7 @@ describe('cart and order flow', () => {
     await flushPromises()
     expect(userApi.createOrder).toHaveBeenCalledOnce()
     expect(userApi.createOrder).toHaveBeenCalledWith({
+      confirmation: confirmation(508),
       address_id: 'addr_001', request_id: checkout, remark: '',
       direct_item: { product_id: 'p-001', options: ['3kg'], quantity: 2, unit_price: 248 }
     })

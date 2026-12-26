@@ -1,5 +1,5 @@
 import { buildStoreDates } from '@/lib/storeTime'
-import { newCheckoutId } from '@/lib/checkout'
+import { checkoutError, newCheckoutId } from '@/lib/checkout'
 import { defineStore } from 'pinia'
 import { createBooking as createBookingRequest, cancelBooking as cancelBookingRequest, getBookingDetail } from '@/api/user'
 import { getStoreSlots } from '@/api/public'
@@ -85,6 +85,7 @@ export const useBookingStore = defineStore('booking', {
       await this.fetchSlots()
     },
     setSlot(slotId) {
+      this.error = ''
       this.slotId = slotId
     },
     async setStore(storeId) {
@@ -129,7 +130,12 @@ export const useBookingStore = defineStore('booking', {
         this.timeSlots = (data.list || []).map(adaptStoreSlot)
 
         if (!this.timeSlots.find((item) => item.id === this.slotId && item.available)) {
-          this.slotId = this.timeSlots.find((item) => item.available)?.id ?? null
+          if (this.slotId) {
+            this.slotId = null
+            this.error = '原时段已不可约，请重新选择'
+          } else {
+            this.slotId = this.timeSlots.find((item) => item.available)?.id ?? null
+          }
         }
 
         return this.timeSlots
@@ -143,7 +149,7 @@ export const useBookingStore = defineStore('booking', {
         if (request === this.slotsRequest) this.loading = false
       }
     },
-    async submitBooking() {
+    async submitBooking(confirmation) {
       if (this.submitting) return
       this.requestId ||= newCheckoutId()
       this.submitting = true
@@ -152,6 +158,7 @@ export const useBookingStore = defineStore('booking', {
       try {
         const data = await createBookingRequest({
           request_id: this.requestId,
+          confirmation,
           pet_id: this.petId,
           service_id: this.serviceId,
           store_id: this.storeId,
@@ -174,7 +181,7 @@ export const useBookingStore = defineStore('booking', {
           this.slotId = null
           this.error = '该时段已经开始，请重新选择时段'
         } else {
-          this.error = requestError instanceof Error ? requestError.message : '提交预约失败'
+          this.error = checkoutError(requestError)
         }
         throw requestError
       } finally {

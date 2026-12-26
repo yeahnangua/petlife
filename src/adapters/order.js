@@ -82,7 +82,7 @@ export function adaptBooking(booking = {}) {
       name: booking.pet_name_snapshot,
       avatar: booking.pet_avatar_snapshot
     },
-    scheduledAt: [booking.booking_date, booking.time_slot_label_snapshot].filter(Boolean).join(' '),
+    scheduledAt: booking.scheduled_at || [booking.booking_date, booking.time_slot_label_snapshot].filter(Boolean).join(' '),
     store: booking.store_name_snapshot
   }
 }

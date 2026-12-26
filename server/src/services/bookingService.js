@@ -1,3 +1,4 @@
+import { checkConfirmation } from '../utils/confirmation.js'
 import { withBookingReview } from './reviews.js'
 import { pricingSnapshot } from '../utils/pricingSnapshot.js'
 import { randomUUID } from 'node:crypto'
@@ -18,7 +19,7 @@ import { findActiveServiceById } from '../repositories/serviceRepository.js'
 import { findActiveStoreById } from '../repositories/storeRepository.js'
 import { findEnabledTimeSlotById } from '../repositories/timeSlotRepository.js'
 import { getRedeemableCoupon, markCouponUsed } from './couponService.js'
-import { isStoreSlotStarted } from '../utils/storeTime.js'
+import { bookingStart, isStoreSlotStarted, scheduledAt } from '../utils/storeTime.js'
 
 const BOOKING_STATUS_LABELS = {
   pendingService: '待服务',
@@ -51,14 +52,8 @@ function getServicePrice(service) {
   return service.member_price ?? service.price
 }
 
-// Legacy bookings stored only the display label. Never infer a start from
-// a slot that an operator could have edited since the customer booked it.
-function snapshotTime(row) {
-  return row.start_snapshot || row.time_slot_label_snapshot?.match(/^([01]\d|2[0-3]):[0-5]\d/)?.[0] || ''
-}
-
 function canReschedule(row) {
-  const start = snapshotTime(row)
+  const start = bookingStart(row)
   return row.status === 'pendingService' && Boolean(start) &&
     !isStoreSlotStarted(row.booking_date, { start_time: start })
 }
@@ -82,10 +77,10 @@ function mapBooking(row) {
     time_slot_id: row.time_slot_id,
     time_slot_label_snapshot: row.time_slot_label_snapshot,
     booking_date: row.booking_date,
-    start_time: snapshotTime(row),
+    start_time: bookingStart(row),
     duration_minutes: row.duration_snapshot,
     can_reschedule: canReschedule(row),
-    scheduled_at: `${row.booking_date} ${row.time_slot_label_snapshot}`,
+    scheduled_at: scheduledAt(row),
     status: row.status,
     status_label: row.status_label,
     contact_phone: row.contact_phone,
@@ -207,6 +202,17 @@ export function createUserBooking(db, userId, payload = {}) {
       updated_at: timestamp
     }
 
+    checkConfirmation(payload.confirmation, {
+      service: record.service_title_snapshot,
+      price: subtotalAmount,
+      payable: record.payable_amount,
+      duration: record.duration_snapshot,
+      pet: record.pet_name_snapshot,
+      store: record.store_name_snapshot,
+      address: validated.store.address,
+      slot: record.time_slot_label_snapshot,
+      start: record.start_snapshot
+    }, '服务、门店、时段或金额已变化，请刷新后重新确认')
     createBooking(db, record)
     if (requestId) saveBookingRequest(db, userId, requestId, record.id)
     if (coupon) {
@@ -259,6 +265,7 @@ export function rescheduleUserBooking(db, userId, bookingId, payload = {}) {
     }
     const slot = findEnabledTimeSlotById(db, slotId)
     if (!slot) throw new AppError(404, 40400, 'time slot not found')
+    checkConfirmation(payload.confirmation, { slot: slot.label, start: slot.start_time }, 'time slot has changed')
     ensureSlotCapacity(db, current.store_id, date, slot)
     moveBooking(db, current, date, slot, now())
     return getUserBookingDetail(db, userId, bookingId)

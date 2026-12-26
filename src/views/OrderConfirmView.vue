@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
@@ -30,6 +30,8 @@ const selectedAddressId = ref('')
 const selectedCouponId = ref('')
 const submitError = ref('')
 const submitting = ref(false)
+const stale = ref(false)
+const refreshButton = ref(null)
 
 const selectedAddress = computed(
   () => addresses.value.find((item) => item.id === selectedAddressId.value) ?? null
@@ -58,6 +60,7 @@ watch(
 
 async function loadPage() {
   loading.value = true
+  stale.value = false
   submitError.value = ''
 
   try {
@@ -86,8 +89,9 @@ async function loadPage() {
 }
 
 async function submitOrder() {
-  if (submitting.value || !selectedItems.value.length || loadError.value) return
-  if (!selectedAddressId.value) {
+  if (stale.value || submitting.value || !selectedItems.value.length || loadError.value) return
+  const address = selectedAddress.value
+  if (!address) {
     submitError.value = '下单前需要先添加收货地址'
     return
   }
@@ -99,7 +103,12 @@ async function submitOrder() {
     const data = await createOrder({
       request_id: requestId,
       ...checkoutPayload(selectedItems.value, direct),
-      address_id: selectedAddressId.value,
+      address_id: address.id,
+      confirmation: {
+        receiver_name: address.name, receiver_phone: address.phone, region: address.region,
+        detail_address: address.detail, shipping: priceBreakdown.value.shipping,
+        discount: priceBreakdown.value.discount, payable: priceBreakdown.value.payable
+      },
       ...(selectedCoupon.value ? { coupon_id: selectedCoupon.value.id } : {}),
       remark: note.value.trim()
     })
@@ -109,7 +118,10 @@ async function submitOrder() {
       query: { backTo: '/' }
     })
   } catch (requestError) {
+    stale.value = [404, 409].includes(requestError.status)
     submitError.value = checkoutError(requestError)
+    await nextTick()
+    refreshButton.value?.focus()
   } finally {
     submitting.value = false
   }
@@ -274,7 +286,7 @@ onMounted(() => {
 
       <p v-if="submitError" class="oconfirm__error" role="alert">
         {{ submitError }}
-        <button type="button" @click="loadPage">刷新订单信息</button>
+        <button ref="refreshButton" type="button" @click="loadPage">刷新订单信息</button>
       </p>
       <StickyActionBar>
         <div class="oconfirm__bar-info">
@@ -286,7 +298,7 @@ onMounted(() => {
         <button
           type="button"
           class="button-primary oconfirm__submit"
-          :disabled="submitting"
+          :disabled="submitting || stale"
           @click="submitOrder"
         >
           {{ submitting ? '提交中…' : '提交订单' }}

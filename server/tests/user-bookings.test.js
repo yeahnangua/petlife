@@ -42,6 +42,34 @@ describe('user booking apis', () => {
     }
   })
 
+  it('rechecks the service, pet, store, amount and actual start before reserving a slot', async () => {
+    const { app, db, authHeader } = createSeededApp(cleanups)
+    const count = () => db.prepare('SELECT COUNT(*) AS n FROM bookings').get().n
+    const before = count()
+    const { name, address } = db.prepare("SELECT name, address FROM stores WHERE id = 'store-1'").get()
+    const confirmation = {
+      store: name, address, pet: '橘子', price: 108, payable: 108, service: '基础洗护 · 标准套餐',
+      slot: '10:00', start: '10:00', duration: 60
+    }
+    const submit = data => request(app).post('/api/user/bookings').set(authHeader).send({
+      pet_id: 'pet_001', service_id: 's-001', store_id: 'store-1', time_slot_id: 't-1',
+      booking_date: storeDay(1), contact_phone: '13527882788', request_id: 'confirm', confirmation: data
+    })
+    for (const key of Object.keys(confirmation)) {
+      const response = await submit({ ...confirmation, [key]: 'outdated' })
+      expect(response.status).toBe(409)
+      expect(response.body.code).toBe(40910)
+    }
+    db.prepare("UPDATE time_slots SET start_time = '10:15' WHERE id = 't-1'").run()
+    expect((await submit(confirmation)).status).toBe(409)
+    expect(count()).toBe(before)
+    const result = await submit({ ...confirmation, start: '10:15' })
+    expect(result.status).toBe(201)
+    expect(result.body.data.booking.scheduled_at).toBe(storeDay(1) + ' 10:15')
+    expect((await submit(confirmation)).body.data.booking.id).toBe(result.body.data.booking.id)
+    expect(count()).toBe(before + 1)
+  })
+
   it('creates a booking for a valid pet, service, store, slot, and date', async () => {
     const { app, db, authHeader } = createSeededApp(cleanups)
 

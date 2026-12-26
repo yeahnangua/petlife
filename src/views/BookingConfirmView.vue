@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { slotText } from '@/lib/storeTime'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
@@ -23,11 +24,17 @@ const catalog = useCatalogStore()
 const auth = useAuthStore()
 const preparing = ref(true)
 
-onMounted(async () => {
+const stale = ref('')
+const refreshButton = ref(null)
+async function prepare(reload = false) {
+  preparing.value = true
+  const { phone, note, petId, date: oldDate, storeId, requestId } = bookingStore
+
   const { service, store, date, request, slot, pet } = route.query
-  if (typeof service === 'string' && service && (bookingStore.serviceId !== service || (request && bookingStore.requestId !== request))) {
+  if (typeof service === 'string' && service && (reload || bookingStore.serviceId !== service || (request && bookingStore.requestId !== request))) {
     await catalog.fetchServiceDetail(service)
     if (catalog.currentService?.id !== service) {
+      if (reload) stale.value = '暂时无法刷新预约信息，请重试'
       preparing.value = false
       return
     }
@@ -39,6 +46,15 @@ onMounted(async () => {
       date: catalog.serviceDates.some((d) => d.date === date) ? date : catalog.selectedSlotDate
     })
   }
+  if (reload) {
+    bookingStore.phone = phone
+    bookingStore.note = note
+    bookingStore.petId = petId
+    bookingStore.requestId = requestId
+    if (bookingStore.dateOptions.some(item => item.date === oldDate)) bookingStore.date = oldDate
+    if (bookingStore.storeOptions.some(item => item.id === storeId)) bookingStore.storeId = storeId
+  }
+  stale.value = ''
   if (!bookingStore.phone) bookingStore.phone = auth.user?.phone || ''
   if (bookingStore.serviceId) {
     await Promise.all([
@@ -46,11 +62,12 @@ onMounted(async () => {
       couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service' })
     ])
     if (!selectedPet.value) bookingStore.setPet(null)
-    if (typeof pet === 'string') bookingStore.setSlot(null)
+    if (reload || typeof pet === 'string') bookingStore.setSlot(null)
     if (!selectedCoupon.value) bookingStore.selectedCouponId = couponStore.bestCoupon?.id ?? ''
   }
   preparing.value = false
-})
+}
+onMounted(() => prepare())
 
 const currentService = computed(() => bookingStore.currentService)
 const availablePets = computed(() => profileStore.pets.filter((pet) =>
@@ -70,12 +87,22 @@ const discountAmount = computed(() => Math.min(serviceSubtotal.value, selectedCo
 const payableAmount = computed(() => Math.max(serviceSubtotal.value - discountAmount.value, 0))
 
 async function submitBooking() {
-  if (!bookingStore.isReady || bookingStore.submitting || !selectedPet.value) return
+  const slot = bookingStore.timeSlots.find(item => item.id === bookingStore.slotId)
+  if (stale.value || !selectedStore.value || !slot || !bookingStore.isReady || bookingStore.submitting || !selectedPet.value) return
   try {
-    const booking = await bookingStore.submitBooking()
+    const booking = await bookingStore.submitBooking({
+      service: currentService.value.title, price: serviceSubtotal.value, payable: payableAmount.value,
+      duration: currentService.value.duration, pet: selectedPet.value.name,
+      store: selectedStore.value.name, address: selectedStore.value.address,
+      slot: slot.label, start: slot.start
+    })
     await router.replace({ path: `/bookings/${booking.id}`, query: { backTo: '/' } })
-  } catch {
-    // The booking store exposes a retryable message and refreshes a full slot.
+  } catch (error) {
+    if ([404, 409].includes(error.status) && !['time slot is full', 'time slot has started'].includes(error.message)) {
+      stale.value = bookingStore.error
+      await nextTick()
+      refreshButton.value?.focus()
+    }
   }
 }
 </script>
@@ -192,7 +219,7 @@ async function submitBooking() {
               :disabled="!slot.available"
               @click="bookingStore.setSlot(slot.id)"
             >
-              {{ slot.label }}
+              {{ slotText(slot) }}
               <small v-if="slot.available">余 {{ slot.remaining }}</small>
               <small v-else>{{ slot.started ? '已开始' : '已约满' }}</small>
             </button>
@@ -253,7 +280,10 @@ async function submitBooking() {
             <span class="booking__step font-display">05</span>
             <h2 class="booking__card-title">联系与备注</h2>
           </header>
-          <p v-if="bookingStore.error" class="booking__error">{{ bookingStore.error }}</p>
+          <p v-if="stale" class="booking__error" role="alert">
+            {{ stale }} <button ref="refreshButton" type="button" @click="prepare(true)">刷新预约信息</button>
+          </p>
+          <p v-else-if="bookingStore.error" class="booking__error" role="alert">{{ bookingStore.error }}</p>
           <label class="booking__field">
             <span>联系电话</span>
             <input v-model="bookingStore.phone" type="tel" autocomplete="tel" required placeholder="填写门店联系号码" />
@@ -279,7 +309,7 @@ async function submitBooking() {
         <button
           type="button"
           class="button-primary booking__submit-btn"
-          :disabled="!bookingStore.isReady || !selectedPet || bookingStore.submitting"
+          :disabled="!!stale || !bookingStore.isReady || !selectedPet || bookingStore.submitting"
           @click="submitBooking"
         >
           {{ bookingStore.submitting ? '提交中…' : '提交预约' }}

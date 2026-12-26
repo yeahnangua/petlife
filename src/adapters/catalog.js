@@ -161,6 +161,7 @@ export function adaptStoreSlot(item = {}) {
   return {
     id: item.id,
     label: item.label,
+    ...(item.start_time ? { start: item.start_time } : {}),
     capacity: item.capacity,
     used: item.used,
     remaining: item.remaining,

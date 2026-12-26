@@ -1,4 +1,5 @@
 <script setup>
+import { slotText } from '@/lib/storeTime'
 import { ref, watch } from 'vue'
 import BottomSheet from './BottomSheet.vue'
 import { getStoreSlots } from '@/api/public'
@@ -38,15 +39,18 @@ async function save() {
   if (!slotId.value || saving.value || loading.value) return
   saving.value = true
   try {
+    const slot = slots.value.find(item => item.id === slotId.value && item.isAvailable)
+    if (!slot) return
     const { booking } = await rescheduleBooking(props.booking.id, {
       booking_date: date.value, time_slot_id: slotId.value,
+      confirmation: { slot: slot.label, start: slot.start_time },
       previous_date: props.booking.booking_date, previous_slot_id: props.booking.time_slot_id
     })
     emit('saved', booking)
   } catch (error) {
     if (['booking has changed', 'booking cannot be rescheduled'].includes(error.message)) {
       emit('refresh')
-    } else if (['time slot has started', 'time slot is full', 'time slot not found'].includes(error.message)) {
+    } else if (['time slot has started', 'time slot is full', 'time slot not found', 'time slot has changed'].includes(error.message)) {
       await load()
       message.value = '这个时段已不可约，原预约保留，请重新选择'
     } else {
@@ -71,7 +75,7 @@ async function save() {
       <div v-else-if="slots.length" class="move__slots">
         <button v-for="s in slots" :key="s.id" :disabled="saving || !s.isAvailable || isCurrent(s)"
           :aria-pressed="s.id === slotId" @click="slotId = s.id">
-          {{ s.label }}
+          {{ slotText(s) }}
           <small>{{ isCurrent(s) ? '当前预约' : s.started ? '已开始' : s.isAvailable ? '余 ' + s.remaining : '已约满' }}</small>
         </button>
       </div>

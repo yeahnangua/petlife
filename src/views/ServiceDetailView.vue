@@ -1,4 +1,5 @@
 <script setup>
+import { slotText } from '@/lib/storeTime'
 import VerifiedReviews from '@/components/VerifiedReviews.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -173,7 +174,7 @@ function bookService() {
             class="sdetail__slot"
             :class="{ 'sdetail__slot--disabled': !slot.available }"
           >
-            {{ slot.label }}
+            {{ slotText(slot) }}
             <small v-if="slot.available">余 {{ slot.remaining }}</small>
             <small v-else>{{ slot.started ? '已开始' : '已约满' }}</small>
           </button>

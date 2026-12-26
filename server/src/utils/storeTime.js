@@ -36,3 +36,16 @@ export function isStoreSlotStarted(bookingDate, timeSlot, date = new Date()) {
   const startTime = String(timeSlot?.start_time || '').trim()
   return /^\d{2}:\d{2}$/.test(startTime) && startTime <= current.time.slice(0, 5)
 }
+
+export function bookingStart(row) {
+  // Only use the historic label for pre-snapshot bookings.
+  return row.start_snapshot || row.time_slot_label_snapshot?.match(/^([01]\d|2[0-3]):[0-5]\d/)?.[0] || ''
+}
+
+export function scheduledAt(row) {
+  const start = bookingStart(row)
+  const label = row.time_slot_label_snapshot
+  const text = !start || label === start || label?.startsWith(start + '-') ? label
+    : /\d\d:\d\d/.test(label) ? start : [start, label].filter(Boolean).join(' · ')
+  return [row.booking_date, text].filter(Boolean).join(' ')
+}

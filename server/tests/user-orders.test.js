@@ -42,6 +42,33 @@ describe('user order apis', () => {
     }
   })
 
+  it('rejects a changed destination or charge before consuming stock and accepts a confirmed retry', async () => {
+    const { app, db, authHeader } = createSeededApp(cleanups)
+    const product = () => db.prepare("SELECT stock, member_price FROM products WHERE id = 'p-002'").get()
+    const before = product()
+    const destination = () => db.prepare("SELECT receiver_name, receiver_phone, region, detail_address FROM addresses WHERE id = 'addr_001'").get()
+    const count = () => db.prepare('SELECT COUNT(*) AS n FROM orders').get().n
+    const originalCount = count()
+    const confirmation = { ...destination(), shipping: 12, discount: 0, payable: before.member_price + 12 }
+    const submit = data => request(app).post('/api/user/orders').set(authHeader).send({
+      address_id: 'addr_001', request_id: 'same-intent',
+      direct_item: { product_id: 'p-002', options: ['120g'], quantity: 1, unit_price: before.member_price },
+      confirmation: data
+    })
+    for (const data of [null, {}, { ...confirmation, payable: 0 }, { ...confirmation, discount: 5 }]) {
+      expect((await submit(data)).body.code).toBe(40910)
+    }
+    db.prepare("UPDATE addresses SET detail_address = '新地址' WHERE id = 'addr_001'").run()
+    expect((await submit(confirmation)).body.code).toBe(40910)
+    expect(product()).toEqual(before)
+    expect(count()).toBe(originalCount)
+    const result = await submit({ ...confirmation, ...destination() })
+    expect(result.status).toBe(201)
+    expect((await submit(confirmation)).body.data.order.id).toBe(result.body.data.order.id)
+    expect(count()).toBe(originalCount + 1)
+    expect(product().stock).toBe(before.stock - 1)
+  })
+
   it('creates an order from selected valid cart items and persists order snapshots', async () => {
     const { app, db, authHeader } = createSeededApp(cleanups)
 

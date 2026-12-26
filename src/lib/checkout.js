@@ -58,6 +58,11 @@ const errors = {
   'campaign is disabled': '优惠活动已停用，请重新选择',
   'coupon is expired': '优惠券已过期，请重新选择',
   'coupon threshold is not met': '订单金额未满足优惠券使用门槛',
+  'pet not found': '宠物档案已更新，请重新选择',
+  'service not found': '服务已下架，请更换服务',
+  'store not found': '当前门店已暂停预约',
+  'time slot not found': '该时段已取消，请重新选择',
+  'service is not available for pet type': '该服务不适用于所选宠物，请重新选择',
   'address not found': '收货地址已更改，请重新选择'
 }
 

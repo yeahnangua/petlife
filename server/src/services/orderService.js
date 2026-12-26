@@ -1,3 +1,4 @@
+import { checkConfirmation } from '../utils/confirmation.js'
 import { withOrderReviews } from './reviews.js'
 import { ORDER_STATUS_LABELS, orderSummaries, orderSummary } from './orderSummary.js'
 import { randomUUID } from 'node:crypto'
@@ -196,6 +197,15 @@ export function createUserOrder(db, userId, payload) {
       updated_at: timestamp
     }
 
+    checkConfirmation(payload.confirmation, {
+      receiver_name: address.receiver_name,
+      receiver_phone: address.receiver_phone,
+      region: address.region,
+      detail_address: address.detail_address,
+      shipping: shippingFee,
+      discount: discountAmount,
+      payable: order.payable_amount
+    }, '收货信息或应付金额已变化，请刷新后重新确认')
     createOrder(db, order)
     if (coupon) {
       markCouponUsed(db, coupon.id, order.id, timestamp)

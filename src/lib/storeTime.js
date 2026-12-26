@@ -21,3 +21,10 @@ export function buildStoreDates(count = 7, now = Date.now()) {
     }
   })
 }
+
+// Operators can give a slot a name. Always show its actual start as well.
+export function slotText(slot) {
+  const start = slot.start || slot.start_time
+  if (!start || slot.label === start || slot.label?.startsWith(start + '-')) return slot.label
+  return /\d\d:\d\d/.test(slot.label) ? start : [start, slot.label].filter(Boolean).join(' · ')
+}

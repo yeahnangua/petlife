@@ -1,3 +1,4 @@
+import { bookingStart, scheduledAt } from '../utils/storeTime.js'
 import { pricingSnapshot } from '../utils/pricingSnapshot.js'
 import { AppError } from '../utils/appError.js'
 import { requireEnum, requireString } from '../utils/validators.js'
@@ -44,7 +45,9 @@ function mapBooking(row) {
     time_slot_id: row.time_slot_id,
     time_slot_label_snapshot: row.time_slot_label_snapshot,
     booking_date: row.booking_date,
-    scheduled_at: `${row.booking_date} ${row.time_slot_label_snapshot}`,
+    start_time: bookingStart(row),
+    duration_minutes: row.duration_snapshot,
+    scheduled_at: scheduledAt(row),
     status: row.status,
     status_label: row.status_label,
     contact_phone: row.contact_phone,

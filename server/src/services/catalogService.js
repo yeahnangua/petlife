@@ -225,6 +225,7 @@ export function getStoreSlots(db, storeId, query = {}) {
     return {
       id: slot.id,
       label: slot.label,
+      start_time: slot.start_time,
       capacity: slot.capacity,
       used,
       remaining,
