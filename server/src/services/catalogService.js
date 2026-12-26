@@ -1,3 +1,4 @@
+import { serviceCategories } from '../utils/serviceCategory.js'
 import { slotAvailability, weekAvailability } from './storeSchedule.js'
 import { AppError } from '../utils/appError.js'
 import { listEnabledCategories } from '../repositories/categoryRepository.js'
@@ -88,6 +89,7 @@ function mapProduct(row) {
 
 function mapService(row) {
   return {
+    category: row.category,
     id: row.id,
     title: row.title,
     subtitle: row.subtitle,
@@ -171,8 +173,16 @@ export function getProductDetail(db, productId) {
 
 export function getServices(db, query = {}) {
   const pagination = parsePagination(query)
+  if ((query.category && !serviceCategories.includes(query.category)) ||
+      (query.petType && !['cat', 'dog', 'all'].includes(query.petType))) {
+    throw new AppError(400, 40000, '无效的服务分类或宠物类型')
+  }
   const filters = {
-    petType: query.petType?.trim()
+    petType: query.petType,
+    category: query.category,
+    maxMinutes: parsePositiveInt(query.maxMinutes, null, 'maxMinutes'),
+    keyword: typeof query.keyword === 'string' ? query.keyword.trim().slice(0, 80) : '',
+    sort: query.sort
   }
 
   const total = countServices(db, filters)

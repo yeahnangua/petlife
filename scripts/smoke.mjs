@@ -2,9 +2,12 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 import { preview } from './local-preview.mjs'
 
+const engine = process.env.SMOKE_BROWSER || 'chromium'
+const browserType = { chromium, firefox, webkit }[engine]
+if (!browserType?.launch) throw new Error('Choose chromium, firefox or webkit')
 const { shop, admin, ctx, db, close } = await preview()
 let browser
 
@@ -33,7 +36,9 @@ async function checkPage(page, name) {
 }
 
 try {
-  browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH })
+  browser = await browserType.launch(browserType === chromium
+    ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {})
+  console.log('Running storefront and operations in', engine, browser.version())
   const desktop = await openPage(1360, 885)
   const phone = await openPage(390, 844)
   const photoPage = await openPage(390, 844)
@@ -487,6 +492,36 @@ try {
     await desktop.locator('.admin-table').first().waitFor()
     await checkPage(desktop, path + '-mobile')
   }
+  await desktop.locator('[data-path="/services"]').click()
+  await desktop.getByLabel('按分类筛选服务').selectOption('health')
+  const care = desktop.locator('.admin-table article').filter({ hasText: '轻护理' })
+  await care.getByText('编辑').click()
+  const serviceForm = desktop.locator('.dialog-card')
+  await serviceForm.getByLabel('服务分类').selectOption('beauty')
+  db.exec("UPDATE services SET revision=revision+1, member_price=48 WHERE id='s-003'")
+  await serviceForm.getByText('保存服务').click()
+  await serviceForm.getByText('重新载入服务', { exact: true }).click()
+  await desktop.locator('dialog[open] .confirm__ok').click()
+  await serviceForm.locator('[role=alert]').waitFor({ state: 'hidden' })
+  await serviceForm.getByLabel('服务分类').selectOption('beauty')
+  assert.equal(await serviceForm.getByLabel('会员价').inputValue(), '48')
+  await serviceForm.getByText('保存服务').click()
+  await care.waitFor({ state: 'hidden' })
+  await phone.goto(shop + '/service?pet=cat&category=beauty&page=4')
+  await phone.waitForURL('**/#/service?pet=cat&category=beauty')
+  await phone.getByLabel('服务时长').selectOption('30')
+  await phone.getByLabel('服务排序').selectOption('duration')
+  await phone.getByLabel('搜索服务', { exact: true }).fill('梳毛')
+  await phone.getByLabel('搜索服务', { exact: true }).press('Enter')
+  await phone.waitForURL(/q=/)
+  await phone.reload()
+  await phone.getByText('共 1 项', { exact: true }).waitFor()
+  assert.equal(await phone.locator('.service-row .price__value').innerText(), '48')
+  await checkPage(phone, 'service-filtered')
+  await phone.locator('.service-row').click()
+  await phone.waitForURL('**/#/service/s-003')
+  await desktop.locator('[data-path="/coupons"]').click()
+  console.log('Passed stale service edit recovery, live category assignment and mobile service filters')
   const campaign = '新客体验券'
   await desktop.locator('[data-test=campaign-name]').fill(campaign)
   await desktop.locator('[data-test=campaign-description]').fill('首单立减 15 元')

@@ -1,23 +1,17 @@
 <script setup>
-import { useRouter } from 'vue-router'
 import IconSvg from './IconSvg.vue'
 import PriceText from './PriceText.vue'
 
-const props = defineProps({
+defineProps({
   service: { type: Object, required: true },
   layout: { type: String, default: 'row' }
 })
 
-const router = useRouter()
-
-function open() {
-  router.push({ name: 'service-detail', params: { id: props.service.id } })
-}
 </script>
 
 <template>
-  <article v-if="layout === 'hero'" class="service-hero" role="link" tabindex="0" @keydown.enter="open" @click="open">
-    <img :src="service.cover" :alt="service.title" loading="lazy" />
+  <RouterLink v-if="layout === 'hero'" class="service-hero" :to="{ name: 'service-detail', params: { id: service.id } }">
+    <img :src="service.cover" alt="" loading="lazy" />
     <div class="service-hero__scrim" />
     <span v-if="service.badge" class="service-hero__badge">{{ service.badge }}</span>
     <div class="service-hero__body">
@@ -26,19 +20,19 @@ function open() {
         <IconSvg name="clock" :size="12" :stroke="2" />
         {{ service.duration }} 分钟
         <i class="service-hero__sep" />
-        <IconSvg name="star" :size="12" :stroke="2" />
-        {{ service.rating }}
+        <IconSvg v-if="service.rating" name="star" :size="12" :stroke="2" />
+        {{ service.rating || '暂无评价' }}
       </p>
       <div class="service-hero__foot">
         <PriceText :value="service.memberPrice" size="md" :original="service.originalPrice" />
         <span class="service-hero__cta">立即预约</span>
       </div>
     </div>
-  </article>
+  </RouterLink>
 
-  <article v-else class="service-row" role="link" tabindex="0" @keydown.enter="open" @click="open">
+  <RouterLink v-else class="service-row" :to="{ name: 'service-detail', params: { id: service.id } }">
     <div class="service-row__media">
-      <img :src="service.cover" :alt="service.title" loading="lazy" />
+      <img :src="service.cover" alt="" loading="lazy" />
     </div>
     <div class="service-row__body">
       <div class="service-row__head">
@@ -50,8 +44,8 @@ function open() {
         <IconSvg name="clock" :size="12" :stroke="2" />
         {{ service.duration }} 分钟
         <i class="service-row__sep" />
-        <IconSvg name="star" :size="12" :stroke="2" />
-        {{ service.rating }}
+        <IconSvg v-if="service.rating" name="star" :size="12" :stroke="2" />
+        {{ service.rating || '暂无评价' }}
         <template v-if="service.reviewCount">（{{ service.reviewCount }}）</template>
       </p>
       <div class="service-row__foot">
@@ -62,7 +56,7 @@ function open() {
         </span>
       </div>
     </div>
-  </article>
+  </RouterLink>
 </template>
 
 <style scoped>
@@ -243,6 +237,9 @@ function open() {
   justify-content: space-between;
 }
 
+.service-row__foot, .service-row__meta { flex-wrap: wrap; row-gap: 6px; }
+.service-row__body { grid-template-columns: minmax(0, 1fr); }
+.service-row__badge { max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .service-row__cta {
   display: inline-flex;
   align-items: center;
@@ -253,6 +250,11 @@ function open() {
   color: var(--color-primary-deep);
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
+}
+@media (max-width: 375px) {
+  .service-row { grid-template-columns: 78px minmax(0,1fr); gap: 10px; }
+  .service-row__cta { padding: 5px 8px; }
+  .service-row__badge { display: none; }
 }
 @media (min-width: 780px) {
   .service-row { grid-template-columns: 140px minmax(0, 1fr); gap: 20px; padding: 18px; align-items: center; }

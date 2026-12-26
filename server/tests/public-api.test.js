@@ -94,8 +94,28 @@ describe('public catalog apis', () => {
     const detailResponse = await request(app).get('/api/public/services/s-002')
 
     expect(listResponse.status).toBe(200)
-    expect(listResponse.body.data.list.map((item) => item.id)).toEqual(['s-001'])
+    expect(listResponse.body.data.list.map((item) => item.id)).toEqual(['s-001', 's-003', 's-004'])
     expect(detailResponse.status).toBe(404)
+  })
+
+  it('filters and sorts the full service catalog before paging, independently of title', async () => {
+    const { app, db } = createSeededApp(cleanups)
+    const list = async query => (await request(app).get('/api/public/services').query(query).expect(200)).body.data
+    db.prepare("UPDATE services SET title='洗护中心 · 临时照看' WHERE id='s-004'").run()
+    const first = await list({ category: 'boarding', petType: 'cat', keyword: '照看', pageSize: 1 })
+    expect(first.list[0]).toMatchObject({ id: 's-004', category: 'boarding' })
+    const sorted = await list({ maxMinutes: 60, sort: 'duration', pageSize: 1 })
+    expect(sorted.list[0].id).toBe('s-003')
+    expect(sorted.pagination.total).toBe(2)
+    expect((await list({ sort: 'priceAsc', page: 2, pageSize: 1 })).list[0].id).toBe('s-004')
+    expect((await list({ category: 'beauty', petType: 'cat' })).pagination.total).toBe(0)
+    await request(app).get('/api/public/services?category=unknown').expect(400)
+    const template = db.prepare("SELECT * FROM services WHERE id = 's-001'").get()
+    const insert = db.prepare('INSERT INTO services VALUES (' + Object.keys(template).map(key => '@' + key).join(',') + ')')
+    for (let i = 1; i <= 60; i++) insert.run({ ...template, id: 'test-' + (100 + i), category: 'boarding' })
+    const last = await list({ category: 'boarding', page: 4, pageSize: 20 })
+    expect(last.pagination).toMatchObject({ total: 61, totalPages: 4 })
+    expect(last.list.map(service => service.id)).toEqual(['test-160'])
   })
 
   it('computes slot capacity usage and availability from bookings', async () => {

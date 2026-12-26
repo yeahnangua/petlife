@@ -257,6 +257,19 @@ describe('catalog integration', () => {
     expect(store.error.productDetail).toBe('')
   })
 
+  it('requests the selected category and page directly even beyond 50 services', async () => {
+    publicApi.getServices.mockResolvedValue({
+      list: [{ id: 's-083', title: '照看', category: 'boarding' }],
+      pagination: { page: 4, pageSize: 20, total: 61, totalPages: 4 }
+    })
+    const store = useCatalogStore()
+    const filters = { petType: 'dog', page: 4, pageSize: 20, category: 'boarding', maxMinutes: 90 }
+    await store.fetchServiceList(filters)
+    expect(publicApi.getServices).toHaveBeenCalledWith(filters)
+    expect(store.serviceList[0]).toMatchObject({ id: 's-083', category: 'boarding' })
+    expect(store.servicePagination.total).toBe(61)
+  })
+
   it('loads service detail with stores, live slots, and a bookable current service', async () => {
     publicApi.getServiceDetail.mockResolvedValue({
       item: {

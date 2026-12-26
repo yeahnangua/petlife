@@ -48,7 +48,7 @@ function replaceQuery(nextQuery) {
 }
 
 const activePet = computed({
-  get: () => route.query.pet || profileStore.activePetType,
+  get: () => ['cat', 'dog'].includes(route.query.pet) ? route.query.pet : profileStore.activePetType,
   set: (value) => {
     profileStore.setPetType(value)
     replaceQuery({ pet: value, page: '' })
@@ -56,11 +56,38 @@ const activePet = computed({
 })
 
 const activeCategory = computed({
-  get: () => route.query.category || '',
+  get: () => serviceCategories.find(item => item.id === route.query.category)?.id || '',
   set: (value) => replaceQuery({ category: value, page: '' })
 })
 
-const currentPage = computed(() => Number(route.query.page || 1))
+const currentPage = computed(() => Math.max(1, Math.min(100000, Math.trunc(Number(route.query.page)) || 1)))
+const maxMinutes = computed(() => ['30', '60', '90'].includes(route.query.minutes) ? route.query.minutes : '')
+const sort = computed(() => ['priceAsc', 'duration'].includes(route.query.sort) ? route.query.sort : '')
+const keyword = computed(() => typeof route.query.q === 'string' ? route.query.q.trim().slice(0, 80) : '')
+const input = ref('')
+watch(keyword, value => { input.value = value }, { immediate: true })
+const filters = computed(() => ({
+  petType: activePet.value,
+  category: activeCategory.value,
+  page: currentPage.value,
+  pageSize: 20,
+  maxMinutes: maxMinutes.value,
+  sort: sort.value,
+  keyword: keyword.value
+}))
+function reset() {
+  input.value = ''
+  replaceQuery({ q: '', page: '', category: '', minutes: '', sort: '' })
+}
+async function load() {
+  const requested = filters.value
+  await catalogStore.fetchServiceList(requested)
+  const pages = catalogStore.servicePagination.totalPages
+  if (route.path === '/service' && requested === filters.value &&
+      !catalogStore.error.services && requested.page > Math.max(1, pages)) {
+    replaceQuery({ page: pages > 1 ? pages : '' })
+  }
+}
 const isInitialServiceLoad = computed(() => catalogStore.loading.services && catalogStore.serviceList.length === 0)
 const serviceListKey = computed(() => [
   activePet.value,
@@ -132,18 +159,7 @@ useGsapMotion(
 
 watch(serviceListKey, animateServiceResults, { flush: 'post' })
 
-watch(
-  [activePet, activeCategory, currentPage],
-  ([petType, category, page]) => {
-    catalogStore.fetchServiceList({
-      petType,
-      category,
-      page,
-      pageSize: 20
-    })
-  },
-  { immediate: true }
-)
+watch(filters, load, { immediate: true })
 
 watch(activeCategory, () => {
   nextTick(() => {
@@ -231,6 +247,7 @@ async function animateServiceResults() {
           type="button"
           class="service__category"
           :class="{ 'service__category--active': !activeCategory }"
+          :aria-pressed="!activeCategory"
           @click="activeCategory = ''"
         >
           <IconSvg name="service" :size="16" :stroke="1.8" />
@@ -242,6 +259,7 @@ async function animateServiceResults() {
           type="button"
           class="service__category"
           :class="{ 'service__category--active': activeCategory === item.id }"
+          :aria-pressed="activeCategory === item.id"
           @click="activeCategory = item.id"
         >
           <IconSvg :name="item.icon" :size="16" :stroke="1.8" />
@@ -249,6 +267,23 @@ async function animateServiceResults() {
         </button>
       </section>
 
+      <form class="service__tools" role="search" aria-label="门店服务" @submit.prevent="replaceQuery({ q: input.trim(), page: '' })">
+        <label class="service__query">
+          <input v-model="input" type="search" maxlength="80" aria-label="搜索服务" placeholder="搜索服务名称或简介" />
+          <button aria-label="提交服务搜索" type="submit"><IconSvg name="search" :size="18" /></button>
+        </label>
+        <select :value="maxMinutes" aria-label="服务时长" @change="replaceQuery({ minutes: $event.target.value, page: '' })">
+          <option value="">不限时长</option>
+          <option v-for="minutes in [30, 60, 90]" :key="minutes" :value="minutes">{{ minutes }} 分钟内</option>
+        </select>
+        <select :value="sort" aria-label="服务排序" @change="replaceQuery({ sort: $event.target.value, page: '' })">
+          <option value="">默认排序</option>
+          <option value="duration">用时最短</option>
+          <option value="priceAsc">价格最低</option>
+        </select>
+        <span role="status">{{ catalogStore.loading.services ? '搜索中…' : '共 ' + catalogStore.servicePagination.total + ' 项' }}</span>
+        <button v-if="sort || keyword || activeCategory || maxMinutes" type="button" @click="reset">重置</button>
+      </form>
       <!-- 列表 -->
       <div v-if="isInitialServiceLoad" class="service__list">
         <SkeletonBlock variant="card" />
@@ -260,7 +295,7 @@ async function animateServiceResults() {
         title="服务目录加载失败"
         :description="catalogStore.error.services"
         action-label="重试"
-        @action="catalogStore.fetchServiceList({ petType: activePet, category: activeCategory, page: currentPage, pageSize: 20 })"
+        @action="load"
       />
       <EmptyState
         v-else-if="!catalogStore.serviceList.length"
@@ -268,9 +303,9 @@ async function animateServiceResults() {
         title="这个筛选下还没有服务"
         description="切换宠物类型或服务分类试试看。"
         action-label="查看全部"
-        @action="activeCategory = ''"
+        @action="reset"
       />
-      <section v-else class="service__list">
+      <section v-else class="service__list" :inert="catalogStore.loading.services" :aria-busy="catalogStore.loading.services">
         <ServiceCard
           v-for="serviceItem in catalogStore.serviceList"
           :key="serviceItem.id"
@@ -414,7 +449,27 @@ async function animateServiceResults() {
   color: var(--color-text-invert);
 }
 
+.service__tools, .service__query { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.service__tools { flex-wrap: wrap; font-size: 14px; color: var(--color-text-soft); }
+.service__query, .service__tools select {
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 24px;
+  padding: 0 14px; min-height: 42px;
+}
+.service__query { flex: 1 1 220px; padding-right: 0; }
+.service__query input { flex: 1; min-width: 0; }
+.service__query:focus-within { outline: 2px solid var(--color-primary); }
+.service__query input:focus-visible { outline: none; }
+.service__tools button { color: var(--color-primary); font-weight: 650; min-height: 40px; min-width: 44px; }
+.service__query button { display: grid; place-items: center; }
+.service__tools select { appearance: auto; max-width: 100%; }
+.service__tools span { margin-left: auto; }
+@media (max-width: 700px) {
+  .service__query { flex-basis: 100%; }
+  .service__tools select { padding-inline: 8px; }
+  .service__tools { font-size: 13px; }
+}
 .service__list {
+  min-width: 0;
   display: grid;
   gap: var(--space-3);
 }

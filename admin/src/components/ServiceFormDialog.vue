@@ -1,4 +1,5 @@
 <script setup>
+import { serviceCategories } from '../../../src/content/catalog'
 import { reactive, ref, watch } from 'vue'
 import { generateServiceAiDraft } from '@/api/catalog'
 import UploadImageField from '@/components/UploadImageField.vue'
@@ -10,15 +11,19 @@ const props = defineProps({
     type: Object,
     default: null
   },
-  submitting: Boolean
+  submitting: Boolean,
+  refreshing: Boolean,
+  saveError: String,
+  conflict: Boolean
 })
 
-const emit = defineEmits(['update:modelValue', 'submit'])
+const emit = defineEmits(['update:modelValue', 'submit', 'reload'])
 const aiGenerating = ref(false)
 const aiError = ref('')
 
 const form = reactive({
   title: '',
+  category: 'bath',
   subtitle: '',
   pet_type: 'cat',
   price: 0,
@@ -49,7 +54,12 @@ function getPetTypeLabel(value) {
   return petTypeOptions.find((item) => item.value === value)?.label || value
 }
 
+let generation = 0
+
 function syncForm(value = null) {
+  generation++
+  aiGenerating.value = false
+  form.category = value?.category ?? 'bath'
   form.title = value?.title ?? ''
   form.subtitle = value?.subtitle ?? ''
   form.pet_type = value?.pet_type ?? 'cat'
@@ -78,11 +88,14 @@ watch(
 )
 
 function closeDialog() {
+  if (props.submitting) return
+  generation++
   emit('update:modelValue', false)
 }
 
 function submitForm() {
   emit('submit', {
+    category: form.category,
     title: form.title.trim(),
     subtitle: form.subtitle.trim(),
     pet_type: form.pet_type,
@@ -118,6 +131,7 @@ function buildServiceAiContext() {
 }
 
 async function generateServiceIntro() {
+  const current = ++generation
   aiGenerating.value = true
   aiError.value = ''
 
@@ -125,14 +139,16 @@ async function generateServiceIntro() {
     const data = await generateServiceAiDraft({
       service: buildServiceAiContext()
     })
+    if (current !== generation) return
     const draft = data.draft || {}
     form.highlights_text = Array.isArray(draft.highlights) ? listToText(draft.highlights) : ''
     form.summary_text = Array.isArray(draft.summary) ? listToText(draft.summary) : ''
     form.notice_text = Array.isArray(draft.notice) ? listToText(draft.notice) : ''
   } catch (requestError) {
+    if (current !== generation) return
     aiError.value = requestError instanceof Error ? requestError.message : 'AI 服务资料生成失败'
   } finally {
-    aiGenerating.value = false
+    if (current === generation) aiGenerating.value = false
   }
 }
 </script>
@@ -144,7 +160,8 @@ async function generateServiceIntro() {
         <h3>{{ initialValue?.id ? '编辑服务' : '新增服务' }}</h3>
         <button type="button" class="dialog-card__close" @click="closeDialog">关闭</button>
       </div>
-      <div class="dialog-card__grid dialog-card__grid--two">
+      <p v-if="refreshing" role="status">正在重新载入服务…</p>
+      <fieldset class="dialog-card__grid dialog-card__grid--two" :disabled="refreshing || submitting">
         <label>
           <span>标题</span>
           <input v-model="form.title" />
@@ -181,7 +198,13 @@ async function generateServiceIntro() {
           <span>时长（分钟）</span>
           <input v-model="form.duration_minutes" type="number" min="1" />
         </label>
-        <label class="dialog-card__full">
+        <label>
+          <span>服务分类</span>
+          <select v-model="form.category">
+            <option v-for="item in serviceCategories" :key="item.id" :value="item.id">{{ item.label }}</option>
+          </select>
+        </label>
+        <label>
           <span>角标文案</span>
           <input v-model="form.badge" />
         </label>
@@ -214,10 +237,14 @@ async function generateServiceIntro() {
         </label>
         <UploadImageField v-model="form.cover_url" label="服务封面" class="dialog-card__full" />
         <UploadImageField v-model="form.image_urls" label="服务图集" multiple class="dialog-card__full" />
+      </fieldset>
+      <div v-if="saveError && !refreshing" class="save-error" role="alert">
+        {{ saveError }}
+        <button v-if="conflict" type="button" class="button-secondary" @click="emit('reload')">重新载入服务</button>
       </div>
       <footer class="dialog-card__footer">
         <button type="button" class="button-secondary" @click="closeDialog">取消</button>
-        <button type="button" class="button-primary" :disabled="submitting" @click="submitForm">
+        <button type="button" class="button-primary" :disabled="submitting || refreshing || aiGenerating || conflict" @click="submitForm">
           {{ submitting ? '保存中...' : '保存服务' }}
         </button>
       </footer>
@@ -258,6 +285,7 @@ async function generateServiceIntro() {
 }
 
 .dialog-card__grid {
+  border: 0; margin: 0; padding: 0; min-width: 0;
   display: grid;
   gap: 16px;
 }
@@ -284,6 +312,7 @@ async function generateServiceIntro() {
   grid-column: 1 / -1;
 }
 
+.save-error { color: #8c3621; background: #ffefe8; border-radius: 12px; padding: 12px; }
 .service-ai {
   display: flex;
   align-items: center;

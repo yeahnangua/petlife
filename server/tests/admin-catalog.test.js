@@ -373,6 +373,8 @@ describe('admin upload and catalog apis', () => {
     const updateService = await withAdminKey(
       ctx,
       request(app).put(`/api/admin/services/${createService.body.data.item.id}`).send({
+        revision: createService.body.data.item.revision,
+        category: 'beauty',
         title: '深层护理 · 换毛季套餐 Plus',
         subtitle: '深层清洁 · 顺毛护理',
         pet_type: 'all',
@@ -393,6 +395,10 @@ describe('admin upload and catalog apis', () => {
     expect(updateService.status).toBe(200)
     expect(updateService.body.data.item.duration_minutes).toBe(100)
     expect(updateService.body.data.item.image_urls).toHaveLength(2)
+    expect(updateService.body.data.item).toMatchObject({ category: 'beauty', revision: 1 })
+    const url = '/api/admin/services/' + createService.body.data.item.id
+    await withAdminKey(ctx, request(app).put(url).send(createService.body.data.item)).expect(409)
+    await withAdminKey(ctx, request(app).put(url).send({ ...updateService.body.data.item, category: 'unknown' })).expect(400)
   })
 
   it('applies conservative delete rules for referenced catalog records', async () => {

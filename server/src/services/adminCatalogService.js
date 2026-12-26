@@ -1,3 +1,4 @@
+import { legacyCategory, serviceCategories } from '../utils/serviceCategory.js'
 import { recordMovement } from './inventory.js'
 import { isLowStock } from '../utils/inventory.js'
 import { randomUUID } from 'node:crypto'
@@ -164,6 +165,8 @@ function mapProduct(db, row) {
 
 function mapService(db, row) {
   return {
+    category: row.category,
+    revision: row.revision,
     id: row.id,
     title: row.title,
     subtitle: row.subtitle,
@@ -250,6 +253,7 @@ function validateProductPayload(payload) {
 
 function validateServicePayload(payload) {
   return {
+    category: payload.category == null ? undefined : requireEnum(payload.category, serviceCategories, 'category'),
     title: requireString(payload.title, 'title'),
     subtitle: requireString(payload.subtitle, 'subtitle'),
     pet_type: requireEnum(payload.pet_type, ['cat', 'dog', 'all'], 'pet_type'),
@@ -475,6 +479,7 @@ export function getAdminServices(db) {
 
 export function createAdminService(db, payload) {
   const service = validateServicePayload(payload)
+  service.category ??= legacyCategory(service)
   const timestamp = now()
   const transaction = db.transaction(() => {
     const record = {
@@ -498,10 +503,14 @@ export function createAdminService(db, payload) {
 }
 
 export function updateAdminService(db, serviceId, payload) {
-  ensureServiceExists(db, serviceId)
   const service = validateServicePayload(payload)
-
+  const revision = requireInteger(payload.revision, 'revision')
   const transaction = db.transaction(() => {
+    const existing = ensureServiceExists(db, serviceId)
+    if (revision !== existing.revision) {
+      throw new AppError(409, 40901, '服务资料已变动，请重新载入后核对再保存。')
+    }
+    service.category ??= existing.category
     updateService(db, {
       id: serviceId,
       ...service,
@@ -513,7 +522,7 @@ export function updateAdminService(db, serviceId, payload) {
     replaceServiceImages(db, serviceId, service.image_urls)
   })
 
-  transaction()
+  transaction.immediate()
 
   return mapService(db, ensureServiceExists(db, serviceId))
 }

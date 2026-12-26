@@ -1,3 +1,4 @@
+import { legacyCategory } from '../utils/serviceCategory.js'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { loadEnv } from '../config/env.js'
@@ -14,6 +15,18 @@ function loadMigrationSql() {
 
 export function migrate(db) {
   db.exec(loadMigrationSql())
+  db.transaction(() => {
+    addColumnIfMissing(db, 'services', 'revision', 'INTEGER NOT NULL DEFAULT 0')
+    if (columnExists(db, 'services', 'category')) return
+    addColumnIfMissing(db, 'services', 'category',
+      "TEXT NOT NULL DEFAULT 'bath' CHECK(category IN ('bath','beauty','health','boarding'))")
+    const assign = db.prepare('UPDATE services SET category = ? WHERE id = ?')
+    for (const row of db.prepare('SELECT id,title,subtitle,highlights_json FROM services').all()) {
+      const highlights = JSON.parse(row.highlights_json)
+      assign.run(legacyCategory({ ...row, highlights: Array.isArray(highlights) ? highlights : [] }), row.id)
+    }
+  }).immediate()
+  db.exec('CREATE INDEX IF NOT EXISTS services_category ON services(status, category, id)')
   addColumnIfMissing(db, 'products', 'revision', 'INTEGER NOT NULL DEFAULT 0')
   addColumnIfMissing(db, 'addresses', 'revision', 'INTEGER NOT NULL DEFAULT 0')
   addColumnIfMissing(db, 'pets', 'archived', 'INTEGER NOT NULL DEFAULT 0')

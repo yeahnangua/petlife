@@ -9,6 +9,18 @@ function buildServiceFilters(filters = {}) {
     params.petType = filters.petType
   }
 
+  if (filters.category) {
+    clauses.push('category = @category')
+    params.category = filters.category
+  }
+  if (filters.maxMinutes) {
+    clauses.push('duration_minutes <= @maxMinutes')
+    params.maxMinutes = filters.maxMinutes
+  }
+  if (filters.keyword) {
+    clauses.push("instr(lower(title || ' ' || COALESCE(subtitle, '')), lower(@keyword)) > 0")
+    params.keyword = filters.keyword
+  }
   return { clauses, params }
 }
 
@@ -26,6 +38,8 @@ function buildAdminServiceFilters(filters = {}) {
 
 export function listServices(db, filters = {}, pagination = {}) {
   const { clauses, params } = buildServiceFilters(filters)
+  const order = filters.sort === 'priceAsc' ? 'member_price ASC, id ASC'
+    : filters.sort === 'duration' ? 'duration_minutes ASC, id ASC' : 'id ASC'
 
   return db
     .prepare(
@@ -33,7 +47,7 @@ export function listServices(db, filters = {}, pagination = {}) {
         SELECT *, ${ratingColumns('service', 'services')}
         FROM services
         WHERE ${clauses.join(' AND ')}
-        ORDER BY id ASC
+        ORDER BY ${order}
         LIMIT @limit OFFSET @offset
       `
     )
@@ -108,6 +122,7 @@ export function createService(db, service) {
         id,
         title,
         subtitle,
+        category,
         pet_type,
         price,
         member_price,
@@ -127,6 +142,7 @@ export function createService(db, service) {
         @id,
         @title,
         @subtitle,
+        @category,
         @pet_type,
         @price,
         @member_price,
@@ -154,6 +170,7 @@ export function updateService(db, service) {
       SET
         title = @title,
         subtitle = @subtitle,
+        category = @category,
         pet_type = @pet_type,
         price = @price,
         member_price = @member_price,
@@ -164,6 +181,7 @@ export function updateService(db, service) {
         summary_json = @summary_json,
         notice_json = @notice_json,
         cover_url = @cover_url,
+        revision = revision + 1,
         status = @status,
         updated_at = @updated_at
       WHERE id = @id
@@ -176,6 +194,7 @@ export function updateServiceStatus(db, service) {
     `
       UPDATE services
       SET
+        revision = revision + 1,
         status = @status,
         updated_at = @updated_at
       WHERE id = @id

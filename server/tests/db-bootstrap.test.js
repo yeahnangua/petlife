@@ -74,6 +74,24 @@ describe('database bootstrap', () => {
     }
   })
 
+  it('migrates former service categories once without changing later staff choices', () => {
+    const ctx = createTestContext()
+    cleanups.push(() => ctx.cleanup())
+    const db = createDatabase(ctx.dbPath)
+    cleanups.push(() => db.close())
+    migrate(db)
+    seed(db)
+    db.exec('DROP INDEX services_category; ALTER TABLE services DROP COLUMN category; ALTER TABLE services DROP COLUMN revision;')
+    db.prepare("UPDATE services SET title = '店内日托' WHERE id = 's-004'").run()
+    migrate(db)
+    const categories = () => db.prepare('SELECT category FROM services ORDER BY id').pluck().all()
+    expect(categories()).toEqual(['bath', 'beauty', 'health', 'boarding'])
+    db.prepare("UPDATE services SET category = 'beauty', revision = 2 WHERE id = 's-003'").run()
+    migrate(db)
+    expect(categories()[2]).toBe('beauty')
+    expect(db.prepare("SELECT revision FROM services WHERE id = 's-003'").pluck().get()).toBe(2)
+  })
+
   it('creates all core tables with foreign keys enabled', () => {
     const ctx = createTestContext()
     cleanups.push(() => ctx.cleanup())
@@ -120,7 +138,7 @@ describe('database bootstrap', () => {
         'p-013',
         'p-014'
       ],
-      serviceIds: ['s-001', 's-002'],
+      serviceIds: ['s-001', 's-002', 's-003', 's-004'],
       storeIds: ['store-1', 'store-2'],
       slotIds: ['t-1', 't-2', 't-3'],
       couponCampaignIds: ['coupon_cart_199_35'],

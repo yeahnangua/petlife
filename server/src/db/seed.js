@@ -334,6 +334,7 @@ const productImages = catalogProducts.flatMap((product) => {
 const services = [
   {
     id: 's-001',
+    category: 'bath',
     title: '基础洗护 · 标准套餐',
     subtitle: '温和洗护 · 全程 1 对 1',
     pet_type: 'all',
@@ -364,6 +365,7 @@ const services = [
   },
   {
     id: 's-002',
+    category: 'beauty',
     title: '造型美容 · 精致定制',
     subtitle: '一对一设计 · 气质造型',
     pet_type: 'dog',
@@ -390,10 +392,30 @@ const services = [
     review_count: 542,
     created_at: timestamp,
     updated_at: timestamp
+  },
+  {
+    id: 's-003', category: 'health', title: '轻护理 · 梳毛修爪', subtitle: '浮毛梳理 · 修剪指甲与脚底毛',
+    pet_type: 'all', price: 68, member_price: 58, original_price: 78, duration_minutes: 30,
+    badge: '单项', highlights_json: JSON.stringify(['梳理浮毛', '指甲修剪', '脚底毛修剪']),
+    summary_json: JSON.stringify(['日常整理', '猫犬通用']),
+    notice_json: JSON.stringify(['如宠物对剪指甲特别紧张，请在预约时备注。', '本项目不含洗浴。']),
+    cover_url: '/images/services/health.webp', status: 'active', rating: 0, review_count: 0,
+    created_at: timestamp, updated_at: timestamp
+  },
+  {
+    id: 's-004', category: 'boarding', title: '短时托管 · 两小时', subtitle: '独立休息区 · 自带熟悉的小物',
+    pet_type: 'all', price: 98, member_price: 88, original_price: 108, duration_minutes: 120,
+    badge: '日托', highlights_json: JSON.stringify(['单独休息区', '饮水补给', '到店交接']),
+    summary_json: JSON.stringify(['猫犬通用', '短时外出']),
+    notice_json: JSON.stringify(['请携带牵引绳或航空箱，安排好接回时间。', '仅限当天短时托管，不含过夜。']),
+    cover_url: '/images/services/boarding.webp', status: 'active', rating: 0, review_count: 0,
+    created_at: timestamp, updated_at: timestamp
   }
 ]
 
 const serviceImages = [
+  { id: 'si_004', service_id: 's-003', image_url: '/images/services/health.webp', sort_order: 1 },
+  { id: 'si_005', service_id: 's-004', image_url: '/images/services/boarding.webp', sort_order: 1 },
   { id: 'si_001', service_id: 's-001', image_url: 'https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?auto=format&fit=crop&w=800&q=70', sort_order: 1 },
   { id: 'si_002', service_id: 's-001', image_url: 'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=800&q=70', sort_order: 2 },
   { id: 'si_003', service_id: 's-002', image_url: 'https://images.unsplash.com/photo-1541364983171-a8ba01e95cfc?auto=format&fit=crop&w=800&q=70', sort_order: 1 }
@@ -599,7 +621,7 @@ export function seed(db) {
     insertRows(db, 'categories', ['id', 'name', 'slug', 'pet_type', 'sort_order', 'cover_url', 'is_enabled', 'created_at', 'updated_at'], categories)
     insertRows(db, 'products', ['id', 'category_id', 'title', 'subtitle', 'pet_type', 'price', 'member_price', 'original_price', 'stock', 'stock_status', 'badge', 'tags_json', 'specs_json', 'summary_json', 'suitable_text', 'cover_url', 'status', 'rating', 'review_count', 'sold_count', 'created_at', 'updated_at'], products)
     insertRows(db, 'product_images', ['id', 'product_id', 'image_url', 'sort_order'], productImages)
-    insertRows(db, 'services', ['id', 'title', 'subtitle', 'pet_type', 'price', 'member_price', 'original_price', 'duration_minutes', 'badge', 'highlights_json', 'summary_json', 'notice_json', 'cover_url', 'status', 'rating', 'review_count', 'created_at', 'updated_at'], services)
+    insertRows(db, 'services', ['id', 'category', 'title', 'subtitle', 'pet_type', 'price', 'member_price', 'original_price', 'duration_minutes', 'badge', 'highlights_json', 'summary_json', 'notice_json', 'cover_url', 'status', 'rating', 'review_count', 'created_at', 'updated_at'], services)
     insertRows(db, 'service_images', ['id', 'service_id', 'image_url', 'sort_order'], serviceImages)
     insertRows(db, 'stores', ['id', 'name', 'phone', 'address', 'business_hours', 'cover_url', 'status', 'created_at', 'updated_at'], stores)
     insertRows(db, 'time_slots', ['id', 'label', 'start_time', 'end_time', 'capacity', 'sort_order', 'is_enabled', 'created_at', 'updated_at'], timeSlots)

@@ -78,24 +78,6 @@ function getErrorMessage(error) {
   return error instanceof Error ? error.message : '请求失败，请稍后重试'
 }
 
-function paginateList(items, page, pageSize) {
-  const normalizedPageSize = Number(pageSize) || 20
-  const normalizedPage = Math.max(Number(page) || 1, 1)
-  const total = items.length
-  const totalPages = total === 0 ? 0 : Math.ceil(total / normalizedPageSize)
-  const startIndex = (normalizedPage - 1) * normalizedPageSize
-
-  return {
-    list: items.slice(startIndex, startIndex + normalizedPageSize),
-    pagination: createPagination({
-      page: normalizedPage,
-      pageSize: normalizedPageSize,
-      total,
-      totalPages
-    })
-  }
-}
-
 export const useCatalogStore = defineStore('catalog', {
   state: () => ({
     // Ignore late responses after a filter or route has changed.
@@ -264,27 +246,13 @@ export const useCatalogStore = defineStore('catalog', {
       this.loading.services = true
       this.error.services = ''
 
-      const nextFilters = createServiceFilters({
-        ...this.serviceFilters,
-        ...filters
-      })
-
+      const nextFilters = createServiceFilters(filters)
       try {
-        const data = await getServices({
-          petType: nextFilters.petType,
-          page: 1,
-          pageSize: 50
-        })
+        const data = await getServices(nextFilters)
         if (request !== this.requests.services) return
-        const allServices = (data.list || []).map(adaptService)
-        const filteredServices = nextFilters.category
-          ? allServices.filter((item) => item.category === nextFilters.category)
-          : allServices
-        const pagedResult = paginateList(filteredServices, nextFilters.page, nextFilters.pageSize)
-
         this.serviceFilters = nextFilters
-        this.serviceList = pagedResult.list
-        this.servicePagination = pagedResult.pagination
+        this.serviceList = (data.list || []).map(adaptService)
+        this.servicePagination = createPagination(data.pagination || { pageSize: nextFilters.pageSize })
       } catch (error) {
         if (request !== this.requests.services) return
         this.error.services = getErrorMessage(error)
