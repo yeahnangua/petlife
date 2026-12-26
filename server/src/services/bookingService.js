@@ -224,22 +224,21 @@ export function getUserBookingDetail(db, userId, bookingId) {
   return withBookingReview(db, mapBooking(loadOwnedBooking(db, userId, bookingId)))
 }
 
-export function cancelUserBooking(db, userId, bookingId) {
-  const currentBooking = loadOwnedBooking(db, userId, bookingId)
-
-  if (currentBooking.status !== 'pendingService') {
-    throw new AppError(409, 40900, 'booking cannot be cancelled')
-  }
-
-  updateBookingStatus(db, {
-    id: bookingId,
-    user_id: userId,
-    status: 'cancelled',
-    status_label: getStatusLabel('cancelled'),
-    updated_at: now()
-  })
-
-  return getUserBookingDetail(db, userId, bookingId)
+export function cancelUserBooking(db, userId, bookingId, payload = {}) {
+  return db.transaction(() => {
+    const current = loadOwnedBooking(db, userId, bookingId)
+    if (current.status !== 'pendingService') {
+      throw new AppError(409, 40900, 'booking cannot be cancelled')
+    }
+    checkConfirmation(payload?.confirmation, {
+      date: current.booking_date, slot: current.time_slot_id, start: bookingStart(current)
+    }, '预约已改期，请刷新后重新确认')
+    updateBookingStatus(db, {
+      id: bookingId, user_id: userId, status: 'cancelled',
+      status_label: getStatusLabel('cancelled'), updated_at: now()
+    })
+    return getUserBookingDetail(db, userId, bookingId)
+  }).immediate()
 }
 
 export function rescheduleUserBooking(db, userId, bookingId, payload = {}) {

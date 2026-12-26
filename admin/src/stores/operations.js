@@ -106,6 +106,6 @@ export const useOperationsStore = defineStore('admin-operations', {
     changeOrderStatus(id, status, ...args) { return changeStatus(this, order, id, status, ...args) },
     fetchBookings(status = '', params) { return fetchList(this, booking, status, params) },
     fetchBookingDetail(id) { return fetchDetail(this, booking, id) },
-    changeBookingStatus(id, status) { return changeStatus(this, booking, id, status) }
+    changeBookingStatus(id, status, ...args) { return changeStatus(this, booking, id, status, ...args) }
   }
 })

@@ -40,10 +40,10 @@ export function getBookingDetail(id) {
   return request(`/api/admin/bookings/${id}`)
 }
 
-export function updateBookingStatus(id, status) {
+export function updateBookingStatus(id, status, confirmation) {
   return request(`/api/admin/bookings/${id}/status`, {
     method: 'POST',
-    body: { status }
+    body: { status, confirmation }
   })
 }
 

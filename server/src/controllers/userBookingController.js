@@ -36,7 +36,7 @@ export function getUserBooking(req, res, next) {
 
 export function cancelBooking(req, res, next) {
   try {
-    const booking = cancelUserBooking(req.app.locals.db, req.user.id, req.params.id)
+    const booking = cancelUserBooking(req.app.locals.db, req.user.id, req.params.id, req.body)
     res.json(success({ booking }))
   } catch (error) {
     next(error)

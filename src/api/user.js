@@ -133,9 +133,9 @@ export function getBookingDetail(id) {
   return request(`/api/user/bookings/${id}`)
 }
 
-export function cancelBooking(id) {
-  return request(`/api/user/bookings/${id}/cancel`, {
-    method: 'POST'
+export function cancelBooking(id, confirmation) {
+  return request(`/api/user/bookings/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST', body: { confirmation }
   })
 }
 

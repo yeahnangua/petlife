@@ -1,3 +1,4 @@
+import { checkConfirmation } from '../utils/confirmation.js'
 import { bookingStart, scheduledAt } from '../utils/storeTime.js'
 import { pricingSnapshot } from '../utils/pricingSnapshot.js'
 import { AppError } from '../utils/appError.js'
@@ -133,23 +134,28 @@ export function getAdminBookingDetail(db, bookingId) {
 
 export function updateAdminBookingStatus(db, bookingId, payload) {
   const targetStatus = requireEnum(payload.status, ['completed', 'cancelled'], 'status')
-  const currentBooking = loadBooking(db, bookingId)
+  return db.transaction(() => {
+    const currentBooking = loadBooking(db, bookingId)
 
-  if (currentBooking.status === targetStatus) {
-    return mapBooking(currentBooking)
-  }
+    if (currentBooking.status === targetStatus) {
+      return mapBooking(currentBooking)
+    }
 
-  if (currentBooking.status !== 'pendingService') {
-    throw new AppError(409, 40900, 'booking status cannot be changed')
-  }
+    if (currentBooking.status !== 'pendingService') {
+      throw new AppError(409, 40900, 'booking status cannot be changed')
+    }
 
-  updateBookingStatus(db, {
-    id: bookingId,
-    user_id: currentBooking.user_id,
-    status: targetStatus,
-    status_label: BOOKING_STATUS_LABELS[targetStatus],
-    updated_at: now()
-  })
+    checkConfirmation(payload.confirmation, {
+      date: currentBooking.booking_date, slot: currentBooking.time_slot_id, start: bookingStart(currentBooking)
+    }, '顾客已改期，请刷新后再次核对')
+    updateBookingStatus(db, {
+      id: bookingId,
+      user_id: currentBooking.user_id,
+      status: targetStatus,
+      status_label: BOOKING_STATUS_LABELS[targetStatus],
+      updated_at: now()
+    })
 
-  return getAdminBookingDetail(db, bookingId)
+    return getAdminBookingDetail(db, bookingId)
+  }).immediate()
 }

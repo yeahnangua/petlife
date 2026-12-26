@@ -79,3 +79,20 @@ it('requires admin auth, valid dates and nonnegative whole limits on future acti
   expect((await set(0, previous)).status).toBe(409)
   expect(db.prepare('SELECT COUNT(*) AS n FROM store_slot_limits').get().n).toBe(0)
 })
+
+it('prevents both staff and customers acting on the old date after a reschedule', async () => {
+  const created = (await book()).body.data.booking
+  const path = '/api/user/bookings/' + created.id
+  const move = await request(app).post(path + '/reschedule').set(auth).send({
+    booking_date: storeDay(5), time_slot_id: 't-2', previous_date: date, previous_slot_id: 't-1'
+  })
+  expect(move.status).toBe(200)
+  const confirmation = { date, slot: 't-1', start: '10:00' }
+  const staff = status => admin(request(app).post('/api/admin/bookings/' + created.id + '/status')).send({ status, confirmation })
+  expect((await staff('completed')).status).toBe(409)
+  expect((await staff('cancelled')).status).toBe(409)
+  const cancel = current => request(app).post(path + '/cancel').set(auth).send({ confirmation: current })
+  expect((await cancel(confirmation)).status).toBe(409)
+  expect((await read(storeDay(5))).body.data.appointments[0].status).toBe('pendingService')
+  expect((await cancel({ date: storeDay(5), slot: 't-2', start: '11:30' })).status).toBe(200)
+})

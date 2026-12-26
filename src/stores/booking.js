@@ -209,7 +209,11 @@ export const useBookingStore = defineStore('booking', {
       this.error = ''
 
       try {
-        const data = await cancelBookingRequest(id)
+        const detail = this.currentBookingDetail
+        if (detail?.id !== id) throw new Error('请先核对预约时间')
+        const data = await cancelBookingRequest(id, {
+          date: detail.booking_date, slot: detail.time_slot_id, start: detail.start_time
+        })
         const booking = adaptBooking(data.booking)
         this.currentBooking = booking
         this.currentBookingDetail = {

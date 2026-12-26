@@ -55,7 +55,9 @@ const bookingDetail = computed(() => bookingStore.currentBookingDetail)
 
 async function cancelCurrentBooking() {
   confirmOpen.value = false
-  await bookingStore.cancelBooking(route.params.id).catch(() => {})
+  await bookingStore.cancelBooking(route.params.id).catch(error => {
+    if (error.status === 409) refresh()
+  })
 }
 </script>
 

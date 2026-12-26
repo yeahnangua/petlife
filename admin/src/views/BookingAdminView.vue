@@ -116,7 +116,7 @@ const { query, records, searching, pages, goPage, selected, statusFilter, pendin
       </article>
     </div>
     <ConfirmDialog v-if="pending" open :title="'确定' + pending.label + '？'"
-      :desc="pending.number + '，确认后无法撤销。'" :confirm-label="pending.label"
+      :desc="pending.number + ' · ' + pending.time + '，确认后无法撤销。'" :confirm-label="pending.label"
       :danger="pending.status === 'cancelled'" @cancel="pending = null" @confirm="applyStatus" />
   </section>
 </template>

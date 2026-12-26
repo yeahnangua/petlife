@@ -214,7 +214,7 @@ describe('profile and booking flow', () => {
         pet_name_snapshot: '橘子',
         pet_avatar_snapshot: 'https://example.com/pet.jpg',
         store_name_snapshot: 'PetLife 生活馆 · 静安寺店',
-        time_slot_label_snapshot: '10:00',
+        time_slot_label_snapshot: '10:00', time_slot_id: 't-1', start_time: '10:00',
         contact_phone: '13527882788',
         note: '猫咪比较敏感'
       }
@@ -280,7 +280,7 @@ describe('profile and booking flow', () => {
     })
 
     const cancelledBooking = await store.cancelBooking('booking_002')
-    expect(userApi.cancelBooking).toHaveBeenCalledWith('booking_002')
+    expect(userApi.cancelBooking).toHaveBeenCalledWith('booking_002', { date: '2026-04-22', slot: 't-1', start: '10:00' })
     expect(cancelledBooking.status).toBe('cancelled')
   })
 

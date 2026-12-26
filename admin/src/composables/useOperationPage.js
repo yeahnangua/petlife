@@ -56,16 +56,26 @@ export function useOperationPage(kind) {
     if (!item || store.submitting) return
     const number = isOrder ? item.order_no : item.booking_no
     const label = shipment ? '确认发货' : status === 'completed' ? '标记完成' : (isOrder ? '取消订单' : '取消预约')
-    pending.value = { id: item.id, status, label, number, shipment }
+    const confirmation = isOrder ? undefined : {
+      date: item.booking_date, slot: item.time_slot_id, start: item.start_time
+    }
+    pending.value = { id: item.id, status, label, number, shipment, confirmation, time: item.scheduled_at }
   }
 
   async function applyStatus() {
     const target = pending.value
     pending.value = null
     if (!target || current.value?.id !== target.id || store.submitting) return
-    const item = await (target.shipment
-      ? change(target.id, target.status, target.shipment)
-      : change(target.id, target.status)).catch(() => null)
+    const extra = target.shipment || target.confirmation
+    const item = await (extra
+      ? change(target.id, target.status, extra)
+      : change(target.id, target.status)).catch(async error => {
+        if (error.status === 409) {
+          await refresh()
+          message.value = '记录已变化，已重新查询，请核对后再操作'
+        }
+        return null
+      })
     if (item) {
       await refresh()
       message.value = target.number + ' · ' + item.status_label
