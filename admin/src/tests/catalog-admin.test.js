@@ -217,6 +217,7 @@ describe('admin catalog store', () => {
       }
     })
 
+    await wrapper.get('button').trigger('click')
     const file = new File(['cover'], 'cover.jpg', { type: 'image/jpeg' })
     const input = wrapper.get('input[type="file"]')
     Object.defineProperty(input.element, 'files', { value: [file] })

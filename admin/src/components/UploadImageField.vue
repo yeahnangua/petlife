@@ -1,4 +1,6 @@
 <script setup>
+import { catalogImage } from '../../../src/lib/catalogImage'
+import { vModal } from '@/utils/modal'
 import { computed, ref } from 'vue'
 import { uploadImage, uploadImageFromUrl } from '@/api/upload'
 
@@ -210,22 +212,13 @@ async function importFromClipboard() {
       </button>
     </div>
 
-    <input
-      ref="fileInput"
-      class="upload-image-field__file"
-      type="file"
-      :accept="formats.join(',')"
-      :multiple="multiple"
-      @change="handleChange"
-    />
-
     <div v-if="imageList.length" class="upload-image-field__preview-list">
       <figure
         v-for="(item, index) in imageList"
         :key="`${item}-${index}`"
         class="upload-image-field__preview"
       >
-        <img :src="item" :alt="label" loading="lazy" />
+        <img :src="catalogImage(item)" :alt="label" loading="lazy" />
         <figcaption>{{ item }}</figcaption>
         <button
           v-if="multiple"
@@ -242,8 +235,16 @@ async function importFromClipboard() {
     <p v-else class="upload-image-field__hint">{{ imageHint }}</p>
     <p v-if="error && !showDialog" class="upload-image-field__hint is-error" role="alert">{{ error }}</p>
 
-    <div v-if="showDialog" class="upload-image-field__backdrop" @click.self="closeDialog">
-      <section class="upload-image-field__dialog" role="dialog" aria-modal="true" :aria-label="label">
+    <dialog v-if="showDialog" v-modal class="upload-image-field__backdrop" :aria-label="label" @cancel.prevent="closeDialog" @click.self="closeDialog">
+      <section class="upload-image-field__dialog">
+        <input
+          ref="fileInput"
+          class="upload-image-field__file"
+          type="file"
+          :accept="formats.join(',')"
+          :multiple="multiple"
+          @change="handleChange"
+        />
         <header class="upload-image-field__dialog-header">
           <h4>{{ label }}</h4>
           <button type="button" class="upload-image-field__close" :disabled="uploading" @click="closeDialog">
@@ -294,7 +295,7 @@ async function importFromClipboard() {
         <p v-if="uploading" class="upload-image-field__hint">上传中...</p>
         <p v-else-if="error" class="upload-image-field__hint is-error" role="alert">{{ error }}</p>
       </section>
-    </div>
+    </dialog>
   </div>
 </template>
 
@@ -379,7 +380,7 @@ async function importFromClipboard() {
   border: 0;
   border-radius: 10px;
   background: #f4e4d8;
-  color: #9d4e2f;
+  color: #86381a;
   cursor: pointer;
   font: inherit;
   font-size: 13px;
@@ -398,29 +399,25 @@ async function importFromClipboard() {
 }
 
 .upload-image-field__hint.is-error {
-  color: #b15b38;
+  color: #90391c;
 }
 
 .upload-image-field__backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: rgba(32, 24, 16, 0.45);
-}
-
-.upload-image-field__dialog {
-  width: min(100%, 520px);
-  display: grid;
-  gap: 18px;
-  padding: 22px;
+  width: min(520px, 100% - 24px);
+  margin: auto;
+  border: none;
   border-radius: 20px;
-  background: #fffdfa;
-  box-shadow: 0 24px 80px rgba(45, 36, 26, 0.22);
+  padding: 0;
+  max-height: calc(100dvh - 32px);
+  color: inherit;
 }
-
+.upload-image-field__backdrop::backdrop { background: #152a20a8; }
+.upload-image-field__dialog {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 20px;
+}
 .upload-image-field__dialog-header {
   display: flex;
   align-items: center;
@@ -471,7 +468,7 @@ async function importFromClipboard() {
 }
 
 .upload-image-field__source-grid span {
-  color: #7a6a58;
+  color: #625341;
   font-size: 13px;
 }
 

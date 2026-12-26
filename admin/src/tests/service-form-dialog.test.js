@@ -46,6 +46,26 @@ describe('ServiceFormDialog AI helper', () => {
     vi.clearAllMocks()
   })
 
+  it('preserves manual changes and ignores drafts from a closed service', async () => {
+    let resolve
+    generateServiceAiDraft.mockImplementation(() => new Promise(done => { resolve = done }))
+    const wrapper = mountDialog()
+    const generate = wrapper.get('[data-test=generate-service-ai]')
+    const summary = wrapper.get('[data-test=service-summary]')
+    await generate.trigger('click')
+    await summary.setValue('新说明')
+    resolve({ draft: { summary: ['覆盖'] } })
+    await flushPromises()
+    expect(summary.element.value).toBe('新说明')
+    expect(wrapper.text()).toContain('已保留手动编辑')
+    await generate.trigger('click')
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true, initialValue: { title: '新服务', summary: ['新资料'] } })
+    resolve({ draft: { summary: ['旧资料'] } })
+    await flushPromises()
+    expect(wrapper.get('[data-test=service-summary]').element.value).toBe('新资料')
+  })
+
   it('overwrites highlights summary and notice from the AI draft api', async () => {
     generateServiceAiDraft.mockResolvedValue({
       draft: {

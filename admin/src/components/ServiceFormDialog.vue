@@ -1,6 +1,8 @@
 <script setup>
+import CatalogEditor from './CatalogEditor.vue'
+
 import { serviceCategories } from '../../../src/content/catalog'
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { generateServiceAiDraft } from '@/api/catalog'
 import UploadImageField from '@/components/UploadImageField.vue'
 import { petTypeOptions, publishStatusOptions } from '@/utils/enumLabels'
@@ -56,7 +58,12 @@ function getPetTypeLabel(value) {
 
 let generation = 0
 
+const initial = ref('')
+const dirty = computed(() => initial.value !== JSON.stringify(form))
+const formError = ref('')
+
 function syncForm(value = null) {
+  formError.value = ''
   generation++
   aiGenerating.value = false
   form.category = value?.category ?? 'bath'
@@ -75,25 +82,17 @@ function syncForm(value = null) {
   form.status = value?.status ?? 'active'
   form.image_urls = [...(value?.image_urls || [])]
   aiError.value = ''
+  initial.value = JSON.stringify(form)
 }
 
-watch(
-  () => [props.modelValue, props.initialValue],
-  ([open, value]) => {
-    if (open) {
-      syncForm(value)
-    }
-  },
-  { immediate: true }
-)
-
-function closeDialog() {
-  if (props.submitting) return
+watch([() => props.modelValue, () => props.initialValue], ([open, value]) => {
   generation++
-  emit('update:modelValue', false)
-}
+  if (open) syncForm(value)
+}, { immediate: true })
 
 function submitForm() {
+  formError.value = form.cover_url ? '' : '请设置服务封面。'
+  if (formError.value) return
   emit('submit', {
     category: form.category,
     title: form.title.trim(),
@@ -131,6 +130,8 @@ function buildServiceAiContext() {
 }
 
 async function generateServiceIntro() {
+  if (aiGenerating.value) return
+  const original = JSON.stringify(form)
   const current = ++generation
   aiGenerating.value = true
   aiError.value = ''
@@ -140,6 +141,10 @@ async function generateServiceIntro() {
       service: buildServiceAiContext()
     })
     if (current !== generation) return
+    if (JSON.stringify(form) !== original) {
+      aiError.value = '生成期间资料有修改，已保留手动编辑的内容。'
+      return
+    }
     const draft = data.draft || {}
     form.highlights_text = Array.isArray(draft.highlights) ? listToText(draft.highlights) : ''
     form.summary_text = Array.isArray(draft.summary) ? listToText(draft.summary) : ''
@@ -154,209 +159,89 @@ async function generateServiceIntro() {
 </script>
 
 <template>
-  <div v-if="modelValue" class="dialog-backdrop" @click.self="closeDialog">
-    <section class="dialog-card dialog-card--wide">
-      <div class="dialog-card__header">
-        <h3>{{ initialValue?.id ? '编辑服务' : '新增服务' }}</h3>
-        <button type="button" class="dialog-card__close" @click="closeDialog">关闭</button>
+  <CatalogEditor v-if="modelValue" kind="服务" :title="initialValue?.id ? '编辑服务' : '新增服务'"
+    :dirty="dirty" :busy="submitting || refreshing" :lock-save="aiGenerating" :conflict="conflict"
+    :save-error="formError || saveError" @reload="emit('reload')" @close="emit('update:modelValue', false)"
+    @save="submitForm" @input="formError = ''">
+    <h4>基本信息</h4>
+    <label>
+      <span>标题</span>
+      <input required v-model="form.title" />
+    </label>
+    <label>
+      <span>副标题</span>
+      <input required v-model="form.subtitle" />
+    </label>
+    <label>
+      <span>宠物类型</span>
+      <select v-model="form.pet_type">
+        <option v-for="item in petTypeOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+      </select>
+    </label>
+    <label>
+      <span>状态</span>
+      <select v-model="form.status">
+        <option v-for="item in publishStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+      </select>
+    </label>
+    <h4>定价（元）与时长</h4>
+    <label>
+      <span>价格</span>
+      <input required v-model="form.price" type="number" min="0" />
+    </label>
+    <label>
+      <span>会员价</span>
+      <input required v-model="form.member_price" type="number" min="0" />
+    </label>
+    <label>
+      <span>原价</span>
+      <input required v-model="form.original_price" type="number" min="0" />
+    </label>
+    <label>
+      <span>时长（分钟）</span>
+      <input required v-model="form.duration_minutes" type="number" min="1" />
+    </label>
+    <label>
+      <span>服务分类</span>
+      <select v-model="form.category">
+        <option v-for="item in serviceCategories" :key="item.id" :value="item.id">{{ item.label }}</option>
+      </select>
+    </label>
+    <label>
+      <span>角标文案</span>
+      <input v-model="form.badge" />
+    </label>
+    <h4>服务介绍</h4>
+    <section class="ai-helper dialog-card__full">
+      <div>
+        <strong>AI 服务资料生成</strong>
+        <p>将替换亮点、摘要和注意事项，请核对后再保存。</p>
+        <p v-if="aiError" role="alert">{{ aiError }}</p>
       </div>
-      <p v-if="refreshing" role="status">正在重新载入服务…</p>
-      <fieldset class="dialog-card__grid dialog-card__grid--two" :disabled="refreshing || submitting">
-        <label>
-          <span>标题</span>
-          <input v-model="form.title" />
-        </label>
-        <label>
-          <span>副标题</span>
-          <input v-model="form.subtitle" />
-        </label>
-        <label>
-          <span>宠物类型</span>
-          <select v-model="form.pet_type">
-            <option v-for="item in petTypeOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-          </select>
-        </label>
-        <label>
-          <span>状态</span>
-          <select v-model="form.status">
-            <option v-for="item in publishStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-          </select>
-        </label>
-        <label>
-          <span>价格</span>
-          <input v-model="form.price" type="number" min="0" />
-        </label>
-        <label>
-          <span>会员价</span>
-          <input v-model="form.member_price" type="number" min="0" />
-        </label>
-        <label>
-          <span>原价</span>
-          <input v-model="form.original_price" type="number" min="0" />
-        </label>
-        <label>
-          <span>时长（分钟）</span>
-          <input v-model="form.duration_minutes" type="number" min="1" />
-        </label>
-        <label>
-          <span>服务分类</span>
-          <select v-model="form.category">
-            <option v-for="item in serviceCategories" :key="item.id" :value="item.id">{{ item.label }}</option>
-          </select>
-        </label>
-        <label>
-          <span>角标文案</span>
-          <input v-model="form.badge" />
-        </label>
-        <section class="service-ai dialog-card__full">
-          <div>
-            <strong>AI 服务资料生成</strong>
-            <p v-if="aiError">{{ aiError }}</p>
-          </div>
-          <button
-            type="button"
-            class="button-secondary"
-            :disabled="aiGenerating"
-            data-test="generate-service-ai"
-            @click="generateServiceIntro"
-          >
-            {{ aiGenerating ? '生成中...' : 'AI 生成服务资料' }}
-          </button>
-        </section>
-        <label class="dialog-card__full">
-          <span>亮点</span>
-          <textarea v-model="form.highlights_text" rows="3" placeholder="每行一条" data-test="service-highlights" />
-        </label>
-        <label class="dialog-card__full">
-          <span>摘要</span>
-          <textarea v-model="form.summary_text" rows="3" placeholder="每行一条" data-test="service-summary" />
-        </label>
-        <label class="dialog-card__full">
-          <span>注意事项</span>
-          <textarea v-model="form.notice_text" rows="3" placeholder="每行一条" data-test="service-notice" />
-        </label>
-        <UploadImageField v-model="form.cover_url" label="服务封面" class="dialog-card__full" />
-        <UploadImageField v-model="form.image_urls" label="服务图集" multiple class="dialog-card__full" />
-      </fieldset>
-      <div v-if="saveError && !refreshing" class="save-error" role="alert">
-        {{ saveError }}
-        <button v-if="conflict" type="button" class="button-secondary" @click="emit('reload')">重新载入服务</button>
-      </div>
-      <footer class="dialog-card__footer">
-        <button type="button" class="button-secondary" @click="closeDialog">取消</button>
-        <button type="button" class="button-primary" :disabled="submitting || refreshing || aiGenerating || conflict" @click="submitForm">
-          {{ submitting ? '保存中...' : '保存服务' }}
-        </button>
-      </footer>
+      <button
+        type="button"
+        class="button-secondary"
+        :disabled="aiGenerating"
+        data-test="generate-service-ai"
+        @click="generateServiceIntro"
+      >
+        {{ aiGenerating ? '生成中...' : 'AI 生成服务资料' }}
+      </button>
     </section>
-  </div>
+    <label class="dialog-card__full">
+      <span>亮点</span>
+      <textarea v-model="form.highlights_text" rows="3" placeholder="每行一条" data-test="service-highlights" />
+    </label>
+    <label class="dialog-card__full">
+      <span>摘要</span>
+      <textarea v-model="form.summary_text" rows="3" placeholder="每行一条" data-test="service-summary" />
+    </label>
+    <label class="dialog-card__full">
+      <span>注意事项</span>
+      <textarea v-model="form.notice_text" rows="3" placeholder="每行一条" data-test="service-notice" />
+    </label>
+    <h4>封面与图集</h4>
+    <UploadImageField @update:model-value="formError = ''" v-model="form.cover_url" label="服务封面" class="dialog-card__full" />
+    <UploadImageField v-model="form.image_urls" label="服务图集" multiple class="dialog-card__full" />
+  </CatalogEditor>
 </template>
-
-<style scoped>
-.dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  align-items: start;
-  justify-items: center;
-  padding: 24px;
-  background: rgba(32, 24, 16, 0.45);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.dialog-card {
-  width: min(100%, 920px);
-  display: grid;
-  gap: 20px;
-  padding: 24px;
-  border-radius: 24px;
-  background: #fffdfa;
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
-}
-
-.dialog-card__header,
-.dialog-card__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dialog-card__grid {
-  border: 0; margin: 0; padding: 0; min-width: 0;
-  display: grid;
-  gap: 16px;
-}
-
-.dialog-card__grid--two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.dialog-card__grid label {
-  display: grid;
-  gap: 8px;
-}
-
-.dialog-card__grid input,
-.dialog-card__grid select,
-.dialog-card__grid textarea {
-  width: 100%;
-  padding: 12px;
-  border: 1px solid #d8cbbd;
-  border-radius: 14px;
-}
-
-.dialog-card__full {
-  grid-column: 1 / -1;
-}
-
-.save-error { color: #8c3621; background: #ffefe8; border-radius: 12px; padding: 12px; }
-.service-ai {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid #ead8c8;
-  border-radius: 14px;
-  background: #fff7ef;
-}
-
-.service-ai strong {
-  color: #2f251d;
-  font-size: 14px;
-}
-
-.service-ai p {
-  margin-top: 4px;
-  color: #b4472f;
-  font-size: 12px;
-}
-
-.dialog-card__close,
-.button-secondary,
-.button-primary {
-  min-height: 40px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-}
-
-.dialog-card__close,
-.button-secondary {
-  background: #eadfd1;
-}
-
-.button-primary {
-  background: #29211b;
-  color: #fff;
-}
-
-@media (max-width: 900px) {
-  .dialog-card__grid--two {
-    grid-template-columns: 1fr;
-  }
-}
-</style>

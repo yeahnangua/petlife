@@ -1,4 +1,8 @@
 <script setup>
+import CatalogEditor from './CatalogEditor.vue'
+import { vModal } from '@/utils/modal'
+import SpecificationEditor from './SpecificationEditor.vue'
+import { readSpecifications } from '@/utils/specifications'
 import { computed, reactive, ref, watch } from 'vue'
 import { generateProductAiDraft } from '@/api/catalog'
 import UploadImageField from '@/components/UploadImageField.vue'
@@ -25,7 +29,8 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue', 'submit', 'reload'])
-const specsError = ref('')
+let generation = 0
+let specGeneration = 0
 const introGenerating = ref(false)
 const introAiError = ref('')
 const specsAiOpen = ref(false)
@@ -87,7 +92,12 @@ function splitValues(value = '') {
     .filter(Boolean)
 }
 
+const initial = ref('')
+const dirty = computed(() => initial.value !== JSON.stringify(form))
+const formError = ref('')
+
 function syncForm(value = null) {
+  formError.value = ''
   form.category_id = value?.category_id ?? props.categories[0]?.id ?? ''
   form.title = value?.title ?? ''
   form.subtitle = value?.subtitle ?? ''
@@ -105,24 +115,29 @@ function syncForm(value = null) {
   form.cover_url = value?.cover_url ?? ''
   form.status = value?.status ?? 'active'
   form.image_urls = [...(value?.image_urls || [])]
-  specsError.value = ''
+  generation++
+  specGeneration++
+  introGenerating.value = false
   introAiError.value = ''
   specsAiOpen.value = false
   specsAiPrompt.value = ''
   specsAiError.value = ''
   specsAiPreview.value = ''
   specsGenerating.value = false
+  initial.value = JSON.stringify(form)
 }
 
-watch(
-  () => [props.modelValue, props.initialValue, props.categories.length],
-  ([open, value]) => {
-    if (open) {
-      syncForm(value)
-    }
-  },
-  { immediate: true }
-)
+watch([() => props.modelValue, () => props.initialValue], ([open, value]) => {
+  generation++
+  if (open) syncForm(value)
+}, { immediate: true })
+
+watch(() => props.categories[0]?.id, id => {
+  if (props.modelValue && id && !form.category_id) {
+    form.category_id = id
+    initial.value = JSON.stringify({ ...JSON.parse(initial.value), category_id: id })
+  }
+})
 
 function buildProductAiContext() {
   return {
@@ -147,6 +162,8 @@ async function generateIntro() {
     return
   }
 
+  const current = ++generation
+  const original = JSON.stringify(form)
   introGenerating.value = true
   introAiError.value = ''
 
@@ -155,14 +172,20 @@ async function generateIntro() {
       mode: 'intro',
       product: buildProductAiContext()
     })
+    if (!props.modelValue || current !== generation) return
+    if (JSON.stringify(form) !== original) {
+      introAiError.value = '生成期间资料有修改，已保留手动编辑的内容。'
+      return
+    }
     const draft = data.draft || {}
     form.tags_text = Array.isArray(draft.tags) ? draft.tags.join(', ') : ''
     form.summary_text = Array.isArray(draft.summary) ? listToText(draft.summary) : ''
     form.suitable_text = draft.suitable_text || ''
   } catch (requestError) {
+    if (current !== generation) return
     introAiError.value = requestError instanceof Error ? requestError.message : 'AI 介绍生成失败'
   } finally {
-    introGenerating.value = false
+    if (current === generation) introGenerating.value = false
   }
 }
 
@@ -173,10 +196,8 @@ function openSpecsAiDialog() {
 }
 
 function closeSpecsAiDialog() {
-  if (specsGenerating.value) {
-    return
-  }
-
+  specGeneration++
+  specsGenerating.value = false
   specsAiOpen.value = false
   specsAiError.value = ''
 }
@@ -194,6 +215,7 @@ async function generateSpecsJson() {
     return
   }
 
+  const current = ++specGeneration
   specsGenerating.value = true
   specsAiError.value = ''
   specsAiPreview.value = ''
@@ -204,33 +226,30 @@ async function generateSpecsJson() {
       prompt,
       product: buildProductAiContext()
     })
-    const specs = Array.isArray(data.draft?.specs) ? data.draft.specs : []
-    const text = JSON.stringify(specs, null, 2)
-    form.specs_text = text
-    specsAiPreview.value = text
+    if (current !== specGeneration || !props.modelValue || !specsAiOpen.value) return
+    const checked = readSpecifications(JSON.stringify(data.draft?.specs))
+    if (!checked.normalized?.length) {
+      specsAiError.value = checked.error || '未能生成可用规格，请补充描述后重试。'
+      return
+    }
+    specsAiPreview.value = JSON.stringify(checked.normalized, null, 2)
   } catch (requestError) {
-    specsAiError.value = requestError instanceof Error ? requestError.message : 'AI 规格生成失败'
+    if (current === specGeneration) specsAiError.value = requestError instanceof Error ? requestError.message : 'AI 规格生成失败'
   } finally {
-    specsGenerating.value = false
+    if (current === specGeneration) specsGenerating.value = false
   }
 }
 
-function closeDialog() {
-  emit('update:modelValue', false)
+function applySpecs() {
+  formError.value = ''
+  form.specs_text = specsAiPreview.value
+  closeSpecsAiDialog()
 }
 
 function submitForm() {
-  let specs = []
-
-  try {
-    specs = JSON.parse(form.specs_text || '[]')
-  } catch (_error) {
-    specsError.value = '规格 JSON 格式不正确'
-    return
-  }
-
-  specsError.value = ''
-
+  const { normalized: specs, error } = readSpecifications(form.specs_text)
+  formError.value = error || (form.cover_url ? '' : '请设置商品封面。')
+  if (formError.value) return
   emit('submit', {
     category_id: form.category_id,
     title: form.title.trim(),
@@ -254,366 +273,140 @@ function submitForm() {
 </script>
 
 <template>
-  <div v-if="modelValue" class="dialog-backdrop" @click.self="closeDialog">
-    <section class="dialog-card dialog-card--wide">
-      <div class="dialog-card__header">
-        <h3>{{ initialValue?.id ? '编辑商品' : '新增商品' }}</h3>
-        <button type="button" class="dialog-card__close" @click="closeDialog">关闭</button>
+  <CatalogEditor v-if="modelValue" kind="商品" :title="initialValue?.id ? '编辑商品' : '新增商品'"
+    :dirty="dirty" :busy="submitting" :lock-save="introGenerating || specsGenerating" :conflict="conflict"
+    :save-error="formError || saveError" @reload="emit('reload')" @close="emit('update:modelValue', false)"
+    @save="submitForm" @input="formError = ''">
+    <h4>基本信息</h4>
+    <label>
+      <span>分类</span>
+      <select required v-model="form.category_id">
+        <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
+      </select>
+    </label>
+    <label>
+      <span>宠物类型</span>
+      <select v-model="form.pet_type">
+        <option v-for="item in petTypeOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+      </select>
+    </label>
+    <label>
+      <span>标题</span>
+      <input required v-model="form.title" />
+    </label>
+    <label>
+      <span>副标题</span>
+      <input required v-model="form.subtitle" />
+    </label>
+    <h4>定价（元）与库存</h4>
+    <label>
+      <span>价格</span>
+      <input required v-model="form.price" type="number" min="0" />
+    </label>
+    <label>
+      <span>会员价</span>
+      <input required v-model="form.member_price" type="number" min="0" />
+    </label>
+    <label>
+      <span>原价</span>
+      <input required v-model="form.original_price" type="number" min="0" />
+    </label>
+    <label>
+      <span>库存</span>
+      <input required v-model="form.stock" type="number" min="0" />
+    </label>
+    <label>
+      <span>库存状态</span>
+      <select v-model="form.stock_status" aria-label="库存状态">
+        <option v-for="item in stockStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+      </select>
+    </label>
+    <label>
+      <span>上下架状态</span>
+      <select v-model="form.status">
+        <option v-for="item in publishStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+      </select>
+    </label>
+    <p v-if="initialValue?.waiting_count" class="dialog-card__full restock-note" role="status">
+      {{ initialValue.waiting_count }} 人在等到货。
+      {{ form.status === 'active' && form.stock_status === 'inStock' && form.stock > 0
+        ? '保存后会自动发送站内提醒。' : '商品已上架、库存大于 0 且状态为有货时，才会发送站内提醒。' }}
+    </p>
+    <label class="dialog-card__full">
+      <span>角标文案</span>
+      <input v-model="form.badge" />
+    </label>
+    <h4>商品介绍</h4>
+    <div class="dialog-card__full ai-helper">
+      <div>
+        <span class="ai-helper__eyebrow">AI 介绍生成</span>
+        <p>{{ introContextReady ? introContextText : '请先填写分类、宠物类型、标题、副标题' }}</p>
+        <small>会覆盖当前标签、摘要、适用描述</small>
+        <p v-if="introAiError" role="alert">{{ introAiError }}</p>
       </div>
-      <div class="dialog-card__grid dialog-card__grid--two">
-        <label>
-          <span>分类</span>
-          <select v-model="form.category_id">
-            <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
-          </select>
-        </label>
-        <label>
-          <span>宠物类型</span>
-          <select v-model="form.pet_type">
-            <option v-for="item in petTypeOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-          </select>
-        </label>
-        <label>
-          <span>标题</span>
-          <input v-model="form.title" />
-        </label>
-        <label>
-          <span>副标题</span>
-          <input v-model="form.subtitle" />
-        </label>
-        <label>
-          <span>价格</span>
-          <input v-model="form.price" type="number" min="0" />
-        </label>
-        <label>
-          <span>会员价</span>
-          <input v-model="form.member_price" type="number" min="0" />
-        </label>
-        <label>
-          <span>原价</span>
-          <input v-model="form.original_price" type="number" min="0" />
-        </label>
-        <label>
-          <span>库存</span>
-          <input v-model="form.stock" type="number" min="0" />
-        </label>
-        <label>
-          <span>库存状态</span>
-          <select v-model="form.stock_status" aria-label="库存状态">
-            <option v-for="item in stockStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-          </select>
-        </label>
-        <label>
-          <span>上下架状态</span>
-          <select v-model="form.status">
-            <option v-for="item in publishStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-          </select>
-        </label>
-        <p v-if="initialValue?.waiting_count" class="dialog-card__full restock-note" role="status">
-          {{ initialValue.waiting_count }} 人在等到货。
-          {{ form.status === 'active' && form.stock_status === 'inStock' && form.stock > 0
-            ? '保存后会自动发送站内提醒。' : '商品已上架、库存大于 0 且状态为有货时，才会发送站内提醒。' }}
-        </p>
-        <label class="dialog-card__full">
-          <span>角标文案</span>
-          <input v-model="form.badge" />
-        </label>
-        <div class="dialog-card__full ai-helper">
-          <div>
-            <span class="ai-helper__eyebrow">AI 介绍生成</span>
-            <p>{{ introContextReady ? introContextText : '请先填写分类、宠物类型、标题、副标题' }}</p>
-            <small>会覆盖当前标签、摘要、适用描述</small>
-            <p v-if="introAiError" class="dialog-card__error">{{ introAiError }}</p>
-          </div>
-          <button
-            type="button"
-            class="button-secondary ai-helper__button"
-            data-test="generate-intro"
-            :disabled="!introContextReady || introGenerating"
-            @click="generateIntro"
-          >
-            {{ introGenerating ? '生成中...' : 'AI 生成介绍' }}
-          </button>
-        </div>
-        <label class="dialog-card__full">
-          <span>标签</span>
-          <textarea data-test="product-tags" v-model="form.tags_text" rows="2" placeholder="逗号或换行分隔" />
-        </label>
-        <label class="dialog-card__full">
-          <span>摘要</span>
-          <textarea data-test="product-summary" v-model="form.summary_text" rows="3" placeholder="每行一条" />
-        </label>
-        <label class="dialog-card__full">
-          <span>适用描述</span>
-          <textarea data-test="product-suitable" v-model="form.suitable_text" rows="2" />
-        </label>
-        <div class="dialog-card__full specs-field">
-          <div class="field-toolbar">
-            <span>规格 JSON</span>
-            <button
-              type="button"
-              class="button-secondary field-toolbar__button"
-              data-test="open-specs-ai"
-              @click="openSpecsAiDialog"
-            >
-              AI 生成规格
-            </button>
-          </div>
-          <textarea data-test="product-specs" v-model="form.specs_text" rows="6" />
-        </div>
-        <p v-if="specsError" class="dialog-card__error">{{ specsError }}</p>
-        <UploadImageField v-model="form.cover_url" label="商品封面" class="dialog-card__full" />
-        <UploadImageField v-model="form.image_urls" label="商品图集" multiple class="dialog-card__full" />
-      </div>
-      <div v-if="saveError" role="alert" class="dialog-card__error">
-        {{ saveError }}
-        <button v-if="conflict" type="button" class="button-secondary" :disabled="submitting" @click="$emit('reload')">载入最新商品</button>
-      </div>
-      <footer class="dialog-card__footer">
-        <button type="button" class="button-secondary" @click="closeDialog">取消</button>
-        <button type="button" class="button-primary" :disabled="submitting || conflict" @click="submitForm">
-          {{ submitting ? '保存中...' : '保存商品' }}
-        </button>
-      </footer>
-    </section>
-    <div
-      v-if="specsAiOpen"
-      class="ai-modal-backdrop"
-      data-test="specs-ai-backdrop"
-      @click="closeSpecsAiDialog"
-    />
-    <section v-if="specsAiOpen" class="ai-modal" aria-label="AI 生成规格">
-      <div class="ai-modal__header">
-        <h4>AI 生成规格</h4>
-        <button type="button" class="dialog-card__close" @click="closeSpecsAiDialog">关闭</button>
-      </div>
-      <label>
-        <span>自然语言描述</span>
-        <textarea
-          data-test="specs-ai-prompt"
-          v-model="specsAiPrompt"
-          rows="4"
-          placeholder="例如：规格有 1.5kg 3kg 和 6kg，口味有鸡肉 三文鱼 和牛肉"
-        />
+      <button
+        type="button"
+        class="button-secondary ai-helper__button"
+        data-test="generate-intro"
+        :disabled="!introContextReady || introGenerating"
+        @click="generateIntro"
+      >
+        {{ introGenerating ? '生成中...' : 'AI 生成介绍' }}
+      </button>
+    </div>
+    <label class="dialog-card__full">
+      <span>标签</span>
+      <textarea data-test="product-tags" v-model="form.tags_text" rows="2" placeholder="逗号或换行分隔" />
+    </label>
+    <label class="dialog-card__full">
+      <span>摘要</span>
+      <textarea data-test="product-summary" v-model="form.summary_text" rows="3" placeholder="每行一条" />
+    </label>
+    <label class="dialog-card__full">
+      <span>适用描述</span>
+      <textarea required data-test="product-suitable" v-model="form.suitable_text" rows="2" />
+    </label>
+    <SpecificationEditor v-model="form.specs_text" class="dialog-card__full" @update:model-value="formError = ''">
+      <button type="button" class="button-secondary" data-test="open-specs-ai" @click="openSpecsAiDialog">AI 生成规格</button>
+    </SpecificationEditor>
+    <h4>封面与图集</h4>
+    <UploadImageField @update:model-value="formError = ''" v-model="form.cover_url" label="商品封面" class="dialog-card__full" />
+    <UploadImageField v-model="form.image_urls" label="商品图集" multiple class="dialog-card__full" />
+  </CatalogEditor>
+
+  <dialog v-if="modelValue && specsAiOpen" v-modal class="ai-modal-backdrop" data-test="specs-ai-backdrop"
+    aria-label="AI 生成规格" @cancel.prevent="closeSpecsAiDialog" @click.self="closeSpecsAiDialog">
+    <section class="ai-modal">
+      <h4>AI 生成规格</h4>
+      <label>自然语言描述
+        <textarea data-test="specs-ai-prompt" v-model="specsAiPrompt" :disabled="specsGenerating" rows="4"
+          placeholder="如重量有 1.5kg 和 3kg，口味有鸡肉和三文鱼" @input="specsAiPreview = ''" />
       </label>
-      <p v-if="specsAiError" class="dialog-card__error">{{ specsAiError }}</p>
-      <pre v-if="specsAiPreview" class="ai-modal__preview">{{ specsAiPreview }}</pre>
-      <footer class="ai-modal__footer">
-        <button type="button" class="button-secondary" @click="closeSpecsAiDialog">取消</button>
-        <button
-          type="button"
-          class="button-primary"
-          data-test="generate-specs-json"
-          :disabled="specsGenerating"
-          @click="generateSpecsJson"
-        >
-          {{ specsGenerating ? '生成中...' : '生成 JSON' }}
+      <p v-if="specsAiError" role="alert">{{ specsAiError }}</p>
+      <template v-if="specsAiPreview">
+        <p>应用后将替换表单中的规格。</p>
+        <pre class="ai-modal__preview">{{ specsAiPreview }}</pre>
+      </template>
+      <footer>
+        <button type="button" @click="closeSpecsAiDialog">取消</button>
+        <button v-if="specsAiPreview" type="button" data-test="apply-specs" @click="applySpecs">应用规格</button>
+        <button v-else type="button" data-test="generate-specs-json" :disabled="specsGenerating" @click="generateSpecsJson">
+          {{ specsGenerating ? '生成中…' : '生成预览' }}
         </button>
       </footer>
     </section>
-  </div>
+  </dialog>
 </template>
 
 <style scoped>
-.restock-note { color: #70421a; background: #fff2d9; padding: 12px; border-radius: 12px; font-size: 14px; }
-.dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  align-items: start;
-  justify-items: center;
-  padding: 24px;
-  background: rgba(32, 24, 16, 0.45);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.dialog-card {
-  width: min(100%, 920px);
-  display: grid;
-  gap: 20px;
-  padding: 24px;
-  border-radius: 24px;
-  background: #fffdfa;
-  max-height: calc(100vh - 48px);
-  overflow-y: auto;
-}
-
-.dialog-card__header,
-.dialog-card__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dialog-card__grid {
-  display: grid;
-  gap: 16px;
-}
-
-.dialog-card__grid--two {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.dialog-card__grid label {
-  display: grid;
-  gap: 8px;
-}
-
-.dialog-card__grid input,
-.dialog-card__grid select,
-.dialog-card__grid textarea {
-  width: 100%;
-  padding: 12px;
-  border: 1px solid #d8cbbd;
-  border-radius: 14px;
-}
-
-.dialog-card__full,
-.dialog-card__error {
-  grid-column: 1 / -1;
-}
-
-.dialog-card__error {
-  color: #b15b38;
-}
-
-.dialog-card__close,
-.button-secondary,
-.button-primary {
-  min-height: 40px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-}
-
-.dialog-card__close,
-.button-secondary {
-  background: #eadfd1;
-}
-
-.button-primary {
-  background: #29211b;
-  color: #fff;
-}
-
-.ai-helper,
-.field-toolbar,
-.ai-modal__header,
-.ai-modal__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.ai-helper {
-  padding: 14px;
-  border: 1px solid #e3d7c8;
-  border-radius: 16px;
-  background: #fbf4ea;
-}
-
-.ai-helper p {
-  margin: 4px 0;
-  color: #4a3a2d;
-}
-
-.ai-helper small,
-.ai-helper__eyebrow {
-  color: #866549;
-}
-
-.ai-helper__eyebrow {
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.ai-helper__button,
-.field-toolbar__button {
-  flex: 0 0 auto;
-}
-
-.button-secondary:disabled,
-.button-primary:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.specs-field {
-  display: grid;
-  gap: 8px;
-}
-
-.field-toolbar {
-  font-weight: 600;
-}
-
-.ai-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  background: rgba(32, 24, 16, 0.55);
-}
-
-.ai-modal {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  z-index: 2;
-  box-sizing: border-box;
-  width: min(calc(100% - 32px), 560px);
-  display: grid;
-  gap: 16px;
-  padding: 20px;
-  border-radius: 20px;
-  background: #fffdfa;
-  box-shadow: 0 24px 80px rgba(32, 24, 16, 0.22);
-  transform: translate(-50%, -50%);
-}
-
-.ai-modal label {
-  display: grid;
-  gap: 8px;
-}
-
-.ai-modal textarea {
-  width: 90%;
-  padding: 12px;
-  border: 1px solid #d8cbbd;
-  border-radius: 14px;
-}
-
-.ai-modal__header h4 {
-  margin: 0;
-}
-
-.ai-modal__preview {
-  max-height: 180px;
-  overflow: auto;
-  padding: 12px;
-  border-radius: 14px;
-  background: #29211b;
-  color: #fffdfa;
-  white-space: pre-wrap;
-}
-
-@media (max-width: 900px) {
-  .dialog-card__grid--two {
-    grid-template-columns: 1fr;
-  }
-
-  .ai-helper,
-  .field-toolbar,
-  .ai-modal__footer {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .ai-helper__button,
-  .field-toolbar__button {
-    width: 100%;
-  }
-}
+.restock-note { color: #70421a; background: #fff2d9; padding: 12px; border-radius: 12px; }
+.ai-modal-backdrop { width: min(520px, 100% - 24px); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 18px; color: inherit; }
+.ai-modal-backdrop::backdrop { background: #152a20ad; }
+.ai-modal { display: grid; gap: 14px; padding: 18px; grid-template-columns: minmax(0, 1fr); }
+.ai-modal textarea { width: 100%; padding: 10px; border: 1px solid #bccfc2; border-radius: 10px; font-size: 16px; }
+[role=alert] { color: #95321c; }
+pre { overflow-wrap: anywhere; white-space: pre-wrap; margin: 0; background: #edf6ef; padding: 12px; border-radius: 12px; max-height: 26dvh; overflow: auto; }
+footer { display: flex; justify-content: end; gap: 10px; }
+button { border: 0; border-radius: 12px; min-height: 42px; padding: 8px 16px; background: #edf4ec; }
+button:last-child { color: white; background: #194b3a; }
 </style>

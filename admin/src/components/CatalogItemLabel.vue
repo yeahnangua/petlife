@@ -1,10 +1,11 @@
 <script setup>
+import { catalogImage } from '../../../src/lib/catalogImage'
 defineProps({ item: { type: Object, required: true }, note: String })
 </script>
 
 <template>
   <div class="identity">
-    <img loading="lazy" decoding="async" :src="item.cover_url" width="52" height="52" alt="" />
+    <img loading="lazy" decoding="async" :src="catalogImage(item.cover_url)" width="52" height="52" alt="" />
     <div>
       <strong>{{ item.title }}</strong>
       <small>{{ item.id }}<template v-if="note"> · {{ note }}</template></small>

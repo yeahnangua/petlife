@@ -1,9 +1,22 @@
+import { cp } from 'node:fs/promises'
+import { join } from 'node:path'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 
 export default defineConfig({
-  plugins: [vue()],
+  publicDir: '../public',
+  build: { copyPublicDir: false },
+  plugins: [vue(), {
+    name: 'catalog-images',
+    apply: 'build',
+    async writeBundle({ dir }) {
+      // Keep seed URLs identical across origins without copying the model or the shop worker.
+      for (const item of ['images', 'favicon.svg']) {
+        await cp(new URL('../public/' + item, import.meta.url), join(dir, item), { recursive: true })
+      }
+    }
+  }],
   resolve: {
     dedupe: ['vue', 'vue-router'],
     alias: {
@@ -17,7 +30,10 @@ export default defineConfig({
   },
   server: {
     port: 5174,
-    fs: { allow: [fileURLToPath(new URL('.', import.meta.url)), fileURLToPath(new URL('../src/lib/storeTime.js', import.meta.url)), fileURLToPath(new URL('../src/shared', import.meta.url))] },
+    fs: {
+      allow: ['.', '../src/lib/storeTime.js', '../src/lib/catalogImage.js', '../src/shared', '../src/content/catalog.js']
+        .map(path => fileURLToPath(new URL(path, import.meta.url)))
+    },
     host: '0.0.0.0',
     proxy: {
       '/api': {

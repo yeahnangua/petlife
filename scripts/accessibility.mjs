@@ -13,7 +13,7 @@ const storefront = [
   '/support', '/support/order/order_001', '/support/booking/booking_001', '/addresses/new', '/pets', '/coupons', '/ai-consult'
 ]
 const operations = [
-  '/login', '/', '/orders', '/bookings', '/products', '/products?ledger', '/stores', '/services',
+  '/login', '/', '/orders', '/bookings', '/products', '/products?ledger', '/products?editor', '/services?editor', '/products?upload', '/stores', '/services',
   '/categories', '/time-slots', '/coupons', '/reviews', '/schedule', '/support', '/support/order/order_001'
 ]
 const widths = [320, 390, 768, 1024, 1360]
@@ -79,6 +79,11 @@ async function audit(base, paths) {
       await page.getByRole('button', { name: /调库存/ }).first().click()
       await page.getByLabel('变动类型').waitFor()
     }
+    if (path.endsWith('?editor') || path.endsWith('?upload')) {
+      await page.locator('article.admin-table__row').first().getByText('编辑').click()
+      await page.locator('dialog.dialog-card[open]').waitFor()
+      if (path.endsWith('?upload')) await page.getByText('更改图片').click()
+    }
     if (path === '/pets') {
       await page.locator('.journal header').first().waitFor()
       await page.getByRole('button', { name: '记体重' }).click()
@@ -92,10 +97,12 @@ async function audit(base, paths) {
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
         return {
           width: document.documentElement.scrollWidth,
+          clipping: [...document.querySelectorAll('dialog[open], .dialog-card fieldset, .specs')]
+            .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className),
           broken: [...document.images].filter(img => img.complete && !img.naturalWidth).map(img => img.alt)
         }
       })
-      if (state.width > width + 1 || state.broken.length) failures.push([site, path, width, state])
+      if (state.width > width + 1 || state.broken.length || state.clipping.length) failures.push([site, path, width, state])
       if (width !== 390 && width !== 1360) continue
       if (path === '/service/s-001') await checkDates(page)
       const issues = await page.evaluate(async () => {

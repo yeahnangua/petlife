@@ -43,6 +43,7 @@ function mountDialog(initialValue = {}) {
     },
     global: {
       stubs: {
+        ConfirmDialog: { props: ['title'], template: '<div role="alertdialog">{{ title }}</div>' },
         UploadImageField: {
           props: ['modelValue', 'label', 'multiple'],
           template: '<div class="upload-image-field-stub">{{ label }}</div>'
@@ -52,9 +53,62 @@ function mountDialog(initialValue = {}) {
   })
 }
 
-describe('ProductFormDialog AI helpers', () => {
+describe('ProductFormDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('fills a late default category without replacing a draft or a manual selection', async () => {
+    const wrapper = mountDialog()
+    await wrapper.setProps({ initialValue: null, categories: [] })
+    const title = wrapper.get('input[required]')
+    await title.setValue('我的新商品')
+    const options = [...categories, { id: 'clean', name: '清洁' }]
+    await wrapper.setProps({ categories: options })
+    const select = wrapper.get('select[required]')
+    expect(select.element.value).toBe('cat-food')
+    await select.setValue('clean')
+    await wrapper.setProps({ categories: [{ id: 'toy', name: '玩具' }, ...options] })
+    expect(title.element.value).toBe('我的新商品')
+    expect(select.element.value).toBe('clean')
+    await wrapper.get('dialog').trigger('cancel')
+    expect(wrapper.text()).toContain('放弃商品修改')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+  })
+
+  it('keeps edits while the introduction is pending and ignores a response after switching products', async () => {
+    let resolve
+    generateProductAiDraft.mockImplementation(() => new Promise(done => { resolve = done }))
+    const wrapper = mountDialog()
+    const generate = wrapper.get('[data-test=generate-intro]')
+    const tags = wrapper.get('[data-test=product-tags]')
+    await generate.trigger('click')
+    await tags.setValue('保留手改')
+    resolve({ draft: { tags: ['覆盖'] } })
+    await flushPromises()
+    expect(tags.element.value).toBe('保留手改')
+    expect(wrapper.text()).toContain('已保留手动编辑')
+    await generate.trigger('click')
+    await wrapper.setProps({ initialValue: { id: 'next', tags: ['下一件'] } })
+    resolve({ draft: { tags: ['上一件'] } })
+    await flushPromises()
+    expect(tags.element.value).toBe('下一件')
+    expect(wrapper.text()).not.toContain('已保留手动编辑')
+  })
+
+  it('blocks invalid raw options and saves trimmed, unique values after repair', async () => {
+    const wrapper = mountDialog()
+    const raw = wrapper.get('[data-test=product-specs]')
+    const save = wrapper.get('footer .button-primary')
+    for (const value of ['{', '{}', '[null]', '[{"group":"尺寸","options":["S"," S "]}]',
+      '[{"group":"尺寸","options":["S|L"]}]', '[{"group":"尺寸","options":["S · L"]}]']) {
+      await raw.setValue(value)
+      await save.trigger('click')
+      expect(wrapper.emitted('submit')).toBeUndefined()
+    }
+    await raw.setValue('[{"group":" 尺寸 ","options":["S ","L"]}]')
+    await save.trigger('click')
+    expect(wrapper.emitted('submit')[0][0].specs).toEqual([{ group: '尺寸', options: ['S', 'L'] }])
   })
 
   it('overwrites tags summary and suitable text from the AI intro draft api', async () => {
@@ -106,7 +160,7 @@ describe('ProductFormDialog AI helpers', () => {
     expect(wrapper.get('[data-test="product-suitable"]').element.value).toBe('旧适用描述')
   })
 
-  it('writes formatted specs JSON from the AI specs draft api', async () => {
+  it('applies the AI preview only after confirmation', async () => {
     const specs = [
       { group: '规格', options: ['1.5kg', '3kg', '6kg'] },
       { group: '口味', options: ['鸡肉', '三文鱼', '牛肉'] }
@@ -136,8 +190,11 @@ describe('ProductFormDialog AI helpers', () => {
         subtitle: '低敏冷鲜配方 · 成猫通用'
       })
     })
-    expect(specsField.value).toBe(expectedText)
+    expect(specsField.value).toContain('旧规格')
     expect(wrapper.get('.ai-modal__preview').text()).toBe(expectedText)
+    await wrapper.get('[data-test=apply-specs]').trigger('click')
+    expect(specsField.value).toBe(expectedText)
+    expect(wrapper.text()).toContain('9 种组合')
   })
 
   it('does not call the AI draft api when the specs prompt is empty', async () => {
