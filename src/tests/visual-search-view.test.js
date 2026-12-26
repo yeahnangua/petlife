@@ -108,9 +108,8 @@ async function mountSearchView({ catalogProducts = defaultCatalogProducts } = {}
   setActivePinia(pinia)
   const catalogStore = useCatalogStore()
 
-  catalogStore.fetchVisualSearchProducts = vi.fn().mockResolvedValue(catalogProducts)
-  catalogStore.$patch({
-    visualSearchProducts: catalogProducts
+  catalogStore.fetchVisualSearchProducts = vi.fn().mockResolvedValue({
+    list: catalogProducts, total: catalogProducts.length, next: null
   })
 
   const router = createRouter({
@@ -176,7 +175,7 @@ describe('SearchView visual search flow', () => {
     expect(buildProductImageSimilarities).toHaveBeenCalledWith(
       expect.any(Array),
       [1, 0, 0],
-      { cancelled: expect.any(Function) }
+      { cancelled: expect.any(Function), signal: expect.any(AbortSignal), onProgress: expect.any(Function) }
     )
     expect(scoreVisualSearchProducts).toHaveBeenCalledWith({
       recognition: expect.objectContaining({
@@ -193,7 +192,7 @@ describe('SearchView visual search flow', () => {
           tags: expect.any(Array)
         })
       ])
-    })
+    }, { signal: expect.any(AbortSignal) })
     expect(wrapper.text()).toContain('找到')
     expect(wrapper.text()).toContain('主粮包装')
     expect(wrapper.findAll('.search__tags span').map((span) => span.text())).toContain('猫粮')
@@ -247,7 +246,7 @@ describe('SearchView visual search flow', () => {
       expect(scoreVisualSearchProducts).not.toHaveBeenCalled()
       expect(wrapper.text()).toContain('找到')
       expect(wrapper.text()).toContain('图片相似度 94%')
-      expect(wrapper.text()).toContain('云端识别和AI相似度正在补充')
+      expect(wrapper.text()).toContain('正在补充云端结果')
 
       visionResult.resolve({
         source: 'vision',
@@ -268,7 +267,7 @@ describe('SearchView visual search flow', () => {
           displayLabels: ['猫粮', '主粮包装']
         }),
         products: expect.any(Array)
-      })
+      }, { signal: expect.any(AbortSignal) })
 
       wrapper.unmount()
     } finally {
@@ -364,7 +363,7 @@ describe('SearchView visual search flow', () => {
 
       expect(recognizeVisualSearchImage).toHaveBeenCalledWith({
         imageDataUrl: 'data:image/jpeg;base64,cHJldmlldw=='
-      })
+      }, { signal: expect.any(AbortSignal) })
       expect(scoreVisualSearchProducts).toHaveBeenCalledWith({
         recognition: expect.objectContaining({
           labels: ['疯狂的小狗全价犬粮'],
@@ -379,7 +378,7 @@ describe('SearchView visual search flow', () => {
             title: '疯狂的小狗全价犬粮'
           })
         ])
-      })
+      }, { signal: expect.any(AbortSignal) })
       expect(wrapper.findAll('.search__tags span').map((span) => span.text())).toContain('狗粮')
       expect(wrapper.text()).not.toContain('洗护用品')
 
@@ -459,7 +458,7 @@ describe('SearchView visual search flow', () => {
     await flushPending()
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.text()).toContain('云端识别和AI相似度正在补充')
+    expect(wrapper.text()).toContain('正在补充云端结果')
     expect(wrapper.find('.search__ai-spinner').exists()).toBe(true)
     expect(wrapper.text()).toContain('图片相似度 94%')
     expect(wrapper.text()).not.toContain('AI相似度 96%')
@@ -517,7 +516,7 @@ describe('SearchView visual search flow', () => {
     await flushPending()
     await wrapper.vm.$nextTick()
 
-    expect(loadImageElement).toHaveBeenCalledWith('/images/history-cat.png')
+    expect(loadImageElement).toHaveBeenCalledWith('/images/history-cat.png', { signal: expect.any(AbortSignal) })
     expect(recognizeImageElement).toHaveBeenCalledWith(historyImageElement)
     expect(wrapper.text()).toContain('找到')
 
@@ -547,6 +546,58 @@ describe('SearchView visual search flow', () => {
     await wrapper.get('[type=search]').trigger('keyup.enter')
     await flushPending()
     expect(wrapper.vm.$router.currentRoute.value.query).toEqual({ q: '冻干' })
+    wrapper.unmount()
+  })
+
+  it('shows progress, cancels the next page and never scores abandoned photos', async () => {
+    const wrapper = await mountSearchView()
+    await wrapper.get('.search__actions .search__ghost').trigger('click')
+    await flushPending()
+    const pending = createDeferred()
+    const fetchPage = useCatalogStore().fetchVisualSearchProducts
+    fetchPage.mockResolvedValueOnce({ list: defaultCatalogProducts, next: 'p-004', total: 3 })
+      .mockReturnValueOnce(pending.promise)
+    vi.mocked(scoreVisualSearchProducts).mockClear()
+    await wrapper.findAll('.search__choice input')[1].setValue(true)
+    await wrapper.get('.search__preview-actions .button-primary').trigger('click')
+    await flushPending()
+    expect(wrapper.get('progress').element.value).toBe(2)
+    const { after, signal } = fetchPage.mock.lastCall[0]
+    expect(after).toBe('p-004')
+    expect(signal.aborted).toBe(false)
+    await wrapper.get('.search__loading button').trigger('click')
+    expect(signal.aborted).toBe(true)
+    pending.resolve({ list: [], next: null })
+    await flushPending()
+    expect(wrapper.find('.search__results').exists()).toBe(false)
+    expect(scoreVisualSearchProducts).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('scores the strongest 24 local candidates including an exact match on the last page', async () => {
+    const wrapper = await mountSearchView()
+    await wrapper.get('.search__actions .search__ghost').trigger('click')
+    await flushPending()
+    const list = Array.from({ length: 100 }, (_, index) => ({ ...defaultCatalogProducts[0], id: 'x' + index }))
+    const last = { ...defaultCatalogProducts[1], id: 'x100', title: '第 101 件' }
+    useCatalogStore().fetchVisualSearchProducts.mockResolvedValueOnce({ list, total: 101, next: 'x99' })
+      .mockResolvedValueOnce({ list: [last], next: null })
+    vi.mocked(buildProductImageSimilarities).mockResolvedValueOnce({}).mockResolvedValueOnce({ x100: 100 })
+    const pending = createDeferred()
+    vi.mocked(scoreVisualSearchProducts).mockReturnValueOnce(pending.promise)
+    await wrapper.findAll('.search__choice input')[1].setValue(true)
+    await wrapper.get('.search__preview-actions .button-primary').trigger('click')
+    await flushPending()
+    const [{ products }, { signal }] = vi.mocked(scoreVisualSearchProducts).mock.lastCall
+    expect(products).toHaveLength(24)
+    expect(products[0].id).toBe('x100')
+    expect(wrapper.get('.search__card h3').text()).toBe(last.title)
+    await wrapper.get('.search__ai-warning button').trigger('click')
+    expect(signal.aborted).toBe(true)
+    pending.resolve({ aiSimilarities: { x100: 5 } })
+    await flushPending()
+    expect(wrapper.text()).not.toContain('AI相似度 5%')
+    expect(wrapper.get('.search__card h3').text()).toBe(last.title)
     wrapper.unmount()
   })
 
@@ -649,7 +700,7 @@ describe('SearchView visual search flow', () => {
         })
       ]),
       [1, 0, 0],
-      { cancelled: expect.any(Function) }
+      { cancelled: expect.any(Function), signal: expect.any(AbortSignal), onProgress: expect.any(Function) }
     )
     expect(wrapper.find('.search__card-media img').attributes('src')).toBe('/uploads/2026/04/product-updated.png')
 

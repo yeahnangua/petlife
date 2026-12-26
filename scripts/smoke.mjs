@@ -41,6 +41,12 @@ try {
   console.log('Running storefront and operations in', engine, browser.version())
   const desktop = await openPage(1360, 885)
   const phone = await openPage(390, 844)
+  // Put the matching cat food after the first page of results.
+  const duplicate = db.prepare("SELECT * FROM products WHERE id = 'p-004'").get()
+  const insertCover = db.prepare('INSERT INTO products VALUES (' + Object.keys(duplicate).map(key => '@' + key).join(',') + ')')
+  db.transaction(() => {
+    for (let i = 0; i < 100; i++) insertCover.run({ ...duplicate, id: 'before-photo-' + i })
+  })()
   const photoPage = await openPage(390, 844)
   const photoRequests = []
   photoPage.on('request', request => photoRequests.push(request.method() + ' ' + new URL(request.url()).pathname))
@@ -64,8 +70,10 @@ try {
   await checkPage(photoPage, 'local-vision')
   await photoPage.locator('.search__card').first().press('Enter')
   await photoPage.waitForURL('**/#/product/p-001')
+  assert.equal(photoRequests.filter(url => url === 'GET /api/public/visual-search/catalog').length, 2)
   await photoPage.close()
-  console.log('Passed on-demand MobileNet, local photo recognition, compact history and keyboard navigation')
+  db.exec("DELETE FROM products WHERE id LIKE 'before-photo-%'")
+  console.log('Passed cross-page on-demand MobileNet, local photo recognition, compact history and keyboard navigation')
   await desktop.goto(shop + '/')
   await desktop.getByText('热卖商品').first().waitFor()
   await desktop.waitForLoadState('networkidle')

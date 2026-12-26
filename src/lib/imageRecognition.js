@@ -150,66 +150,78 @@ export function cosineSimilarity(left = [], right = []) {
   return Math.min(1, Math.max(-1, similarity))
 }
 
-export function loadImageElement(src) {
+export function loadImageElement(src, { signal } = {}) {
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted()
     const image = new Image()
     image.crossOrigin = 'anonymous'
-    const timer = setTimeout(() => {
-      image.removeAttribute('src')
-      reject(new Error('商品图片加载超时'))
-    }, 10000)
-    image.onload = () => {
+    const abort = () => finish(signal.reason)
+    const timer = setTimeout(() => finish(new Error('商品图片加载超时')), 10000)
+    function finish(error) {
       clearTimeout(timer)
-      resolve(image)
+      signal?.removeEventListener('abort', abort)
+      image.onload = image.onerror = null
+      if (error) {
+        image.removeAttribute('src')
+        reject(error)
+      } else resolve(image)
     }
-    image.onerror = () => {
-      clearTimeout(timer)
-      reject(new Error('商品图片加载失败'))
-    }
+    signal?.addEventListener('abort', abort, { once: true })
+    image.onload = () => finish()
+    image.onerror = () => finish(new Error('商品图片加载失败'))
     image.src = src
   })
 }
 
-async function getProductImageEmbedding(imageUrl, { model, imageLoader }) {
-  if (!productEmbeddingCache.has(imageUrl)) {
-    if (productEmbeddingCache.size >= 180) {
-      productEmbeddingCache.delete(productEmbeddingCache.keys().next().value)
-    }
-    productEmbeddingCache.set(
-      imageUrl,
-      imageLoader(imageUrl)
-        .then((imageElement) => extractImageEmbedding(imageElement, { model }))
-        .catch((error) => {
-          productEmbeddingCache.delete(imageUrl)
-          throw error
-        })
-    )
+async function getProductImageEmbedding(imageUrl, { model, imageLoader, signal, pending }) {
+  const cached = productEmbeddingCache.get(imageUrl)
+  if (cached) return cached
+  // Only share in-flight work inside this search. Cancelling a previous search
+  // must never reject the same image in a new one.
+  if (!pending.has(imageUrl)) {
+    pending.set(imageUrl, imageLoader(imageUrl, { signal })
+      .then(image => {
+        signal?.throwIfAborted()
+        return extractImageEmbedding(image, { model })
+      })
+      .then(vector => {
+        signal?.throwIfAborted()
+        if (productEmbeddingCache.size >= 180) {
+          productEmbeddingCache.delete(productEmbeddingCache.keys().next().value)
+        }
+        productEmbeddingCache.set(imageUrl, vector)
+        return vector
+      }).finally(() => pending.delete(imageUrl)))
   }
-
-  return productEmbeddingCache.get(imageUrl)
+  return pending.get(imageUrl)
 }
 
 export async function buildProductImageSimilarities(
   products = [],
   queryEmbedding = [],
-  { modelLoader = loadMobileNetModel, imageLoader = loadImageElement, cancelled = () => false } = {}
+  { modelLoader = loadMobileNetModel, imageLoader = loadImageElement, cancelled = () => false, signal, onProgress } = {}
 ) {
-  if (!queryEmbedding.length || cancelled()) return {}
+  if (!queryEmbedding.length || signal?.aborted || cancelled()) return {}
 
   const model = await modelLoader()
   const entries = []
   // A full page of simultaneous tensor allocations can exhaust mobile GPU memory.
   let cursor = 0
+  let completed = 0
+  const pending = new Map()
   async function compareNext() {
-    while (cursor < products.length && !cancelled()) {
+    while (cursor < products.length && !signal?.aborted && !cancelled()) {
       const product = products[cursor++]
       const imageUrl = product.cover || product.image || product.imageUrl
-      if (!product.id || !imageUrl || product.stockStatus === 'soldOut' || product.stock === 0) continue
       try {
-        const vector = await getProductImageEmbedding(imageUrl, { model, imageLoader })
+        if (!product.id || !imageUrl || product.stockStatus === 'soldOut' || product.stock === 0) continue
+        const vector = await getProductImageEmbedding(imageUrl, { model, imageLoader, signal, pending })
         const similarity = Math.max(0, cosineSimilarity(queryEmbedding, vector))
         entries.push([product.id, Math.round(similarity * 100)])
       } catch { /* Keep other catalog photos searchable. */ }
+      finally {
+        if (!signal?.aborted && !cancelled()) onProgress?.(++completed)
+      }
     }
   }
   await Promise.all([compareNext(), compareNext()])

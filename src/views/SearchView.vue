@@ -6,7 +6,8 @@ import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
 import { getVisualSearchOptions, recognizeVisualSearchImage, scoreVisualSearchProducts } from '@/api/public'
-import { buildProductImageSimilarities, loadImageElement, recognizeImageElement } from '@/lib/imageRecognition'
+import { scanVisualCatalog, SHORTLIST_SIZE } from '@/lib/visualCatalog'
+import { loadImageElement, recognizeImageElement } from '@/lib/imageRecognition'
 import {
   loadVisualSearchHistory,
   rankVisualSearchMatches,
@@ -38,6 +39,14 @@ const aiSimilarityError = ref('')
 const matches = ref([])
 const history = ref([])
 const activeVisualSearchId = ref(0)
+const progress = ref(null)
+let controller
+function stopSearch() {
+  activeVisualSearchId.value++
+  controller?.abort()
+  controller = null
+  progress.value = null
+}
 const auth = useAuthStore()
 const historyKey = computed(() => 'petlifeVisualSearchHistory' + (auth.user?.id ? ':' + auth.user.id : ''))
 const thumbnail = ref('')
@@ -112,9 +121,7 @@ onMounted(() => {
   getVisualSearchOptions().then(value => { options.value = value }).catch(() => {})
 })
 
-onBeforeUnmount(() => {
-  activeVisualSearchId.value += 1
-})
+onBeforeUnmount(stopSearch)
 
 function openVisualActions() {
   showHistory.value = false
@@ -138,37 +145,16 @@ function chooseAlbum() {
   }
 }
 
-async function ensureVisualSearchProducts({ force = false } = {}) {
-  if (catalogStore.visualSearchProducts.length && !force) {
-    return catalogStore.visualSearchProducts
-  }
-
-  const loadedProducts = await catalogStore.fetchVisualSearchProducts({ force })
-  const products = loadedProducts.length ? loadedProducts : catalogStore.visualSearchProducts
-
-  if (!products.length) {
-    throw new Error(catalogStore.error.visualSearch || '商品目录加载失败，请稍后重试。')
-  }
-
-  return products
-}
-
 async function useDemoImage() {
+  resetVisualSearch()
+  controller = new AbortController()
   showActionSheet.value = false
-  selectedPetType.value = 'cat'
   selectedImageName.value = 'cat-food-package.jpg'
-  recognitionResult.value = null
-  recognitionError.value = ''
-  aiSimilarityStatus.value = 'idle'
-  aiSimilarityError.value = ''
-  thumbnail.value = ''
-  enhance.value = false
-  keep.value = true
   visualSearchStatus.value = 'preparing'
-  const id = ++activeVisualSearchId.value
+  const id = activeVisualSearchId.value
 
   try {
-    const products = await ensureVisualSearchProducts()
+    const { list: products } = await catalogStore.fetchVisualSearchProducts({ sample: true, signal: controller.signal })
     if (id !== activeVisualSearchId.value) return
     const sample = products.find(item => item.stockStatus !== 'soldOut' && item.cover)
     selectedPetType.value = sample?.petType || 'all'
@@ -216,14 +202,14 @@ function buildRankedMatches({
   })
 }
 
-async function resolveVisionRecognition() {
+async function resolveVisionRecognition(signal) {
   const imageDataUrl = previewUrl.value
   if (!isImageDataUrl(imageDataUrl)) {
     return null
   }
 
   try {
-    const result = await recognizeVisualSearchImage({ imageDataUrl })
+    const result = await recognizeVisualSearchImage({ imageDataUrl }, { signal })
     logVisualSearchDebug('vision-recognition', result)
     return result
   } catch (error) {
@@ -251,7 +237,7 @@ function saveSearchMatches(rankedMatches, historyId, update = false) {
   persistHistory()
 }
 
-async function resolveAiSimilarities(recognition, products) {
+async function resolveAiSimilarities(recognition, products, signal) {
   const payload = {
     recognition: {
       labels: recognition.labels || [],
@@ -266,7 +252,7 @@ async function resolveAiSimilarities(recognition, products) {
   logVisualSearchDebug('ai-request', payload)
 
   try {
-    const result = await scoreVisualSearchProducts(payload)
+    const result = await scoreVisualSearchProducts(payload, { signal })
     logVisualSearchDebug('ai-response', result)
     return result
   } catch (error) {
@@ -302,7 +288,9 @@ async function handleFileSelect(event) {
 }
 
 async function confirmVisualSearch() {
-  activeVisualSearchId.value += 1
+  stopSearch()
+  controller = new AbortController()
+  const { signal } = controller
   const searchId = activeVisualSearchId.value
   const historyId = `vs-${Date.now()}`
   const cancelled = () => searchId !== activeVisualSearchId.value
@@ -318,13 +306,13 @@ async function confirmVisualSearch() {
   const getVisionRecognition = () => {
     if (!vision || cancelled()) return Promise.resolve(null)
     if (!visionRecognitionPromise) {
-      visionRecognitionPromise = resolveVisionRecognition()
+      visionRecognitionPromise = resolveVisionRecognition(signal)
     }
     return visionRecognitionPromise
   }
 
   try {
-    const imageElement = previewImageRef.value || await loadImageElement(previewUrl.value)
+    const imageElement = previewImageRef.value || await loadImageElement(previewUrl.value, { signal })
     await imageElement.decode?.()
     if (cancelled()) return
     let recognition = null
@@ -354,21 +342,33 @@ async function confirmVisualSearch() {
     recognitionResult.value = recognition
     logVisualSearchDebug('recognition', recognition)
     selectedPetType.value = recognition.petType || selectedPetType.value
-    const products = await ensureVisualSearchProducts({ force: true })
-    if (cancelled()) return
-    const imageSimilarities = await buildProductImageSimilarities(products, recognition.embedding || [], { cancelled })
+    const { products, imageSimilarities } = await scanVisualCatalog({
+      getPage: options => catalogStore.fetchVisualSearchProducts(options),
+      recognition, petType: selectedPetType.value, signal, vision,
+      progress: value => { progress.value = value }
+    })
     logVisualSearchDebug('image-similarities', imageSimilarities)
 
     if (searchId !== activeVisualSearchId.value) {
       return
     }
 
-    const rankedMatches = buildRankedMatches({
+    let rankedMatches = buildRankedMatches({
       products,
       recognition,
       imageSimilarities
     })
 
+    if (!rankedMatches.length && vision && products.length) {
+      // The on-device species hint may exclude every product in a small shop.
+      const corrected = await getVisionRecognition()
+      if (cancelled()) return
+      if (corrected) {
+        recognition = mergeRecognitionResults(recognition, corrected)
+        recognitionResult.value = recognition
+        rankedMatches = buildRankedMatches({ products, recognition, imageSimilarities })
+      }
+    }
     matches.value = rankedMatches
     logVisualSearchDebug('ranked-before-ai', rankedMatches)
     visualSearchStatus.value = rankedMatches.length ? 'success' : 'empty'
@@ -393,6 +393,11 @@ async function confirmVisualSearch() {
           recognition: refinedRecognition,
           imageSimilarities
         })
+        if (!visionRankedMatches.length) {
+          aiSimilarityStatus.value = 'done'
+          visualSearchStatus.value = 'empty'
+          return
+        }
         matches.value = visionRankedMatches
         logVisualSearchDebug('ranked-after-vision', visionRankedMatches)
         saveSearchMatches(visionRankedMatches, historyId, true)
@@ -402,7 +407,11 @@ async function confirmVisualSearch() {
           return
         }
 
-        const aiResult = await resolveAiSimilarities(refinedRecognition, products)
+        const shortlist = rankVisualSearchMatches({
+          products, imageSimilarities, recognition: refinedRecognition,
+          petType: selectedPetType.value, limit: SHORTLIST_SIZE
+        }).map(match => match.product)
+        const aiResult = await resolveAiSimilarities(refinedRecognition, shortlist, signal)
 
         if (searchId !== activeVisualSearchId.value || visualSearchStatus.value !== 'success') {
           return
@@ -416,7 +425,7 @@ async function confirmVisualSearch() {
         }
 
         const aiRankedMatches = buildRankedMatches({
-          products,
+          products: shortlist,
           recognition: refinedRecognition,
           imageSimilarities,
           aiResult
@@ -437,6 +446,7 @@ async function confirmVisualSearch() {
     }
   } catch (error) {
     if (cancelled()) return
+    controller?.abort()
     matches.value = []
     recognitionError.value = error instanceof Error ? error.message : '识图模型加载失败，请检查网络后重试'
     visualSearchStatus.value = 'error'
@@ -470,6 +480,7 @@ function clearHistory() {
 }
 
 function resetVisualSearch() {
+  stopSearch()
   previewUrl.value = ''
   recognitionResult.value = null
   recognitionError.value = ''
@@ -480,7 +491,6 @@ function resetVisualSearch() {
   enhance.value = false
   matches.value = []
   visualSearchStatus.value = 'idle'
-  activeVisualSearchId.value += 1
 }
 
 function goTextSearch() {
@@ -552,7 +562,9 @@ function formatTime(value) {
         </label>
         <label v-if="canEnhance" class="search__choice">
           <input v-model="enhance" type="checkbox" />
-          {{ uploadPhoto ? '本次将压缩后的图片发送到云端辅助识别' : '本次将标签和候选商品发送到云端辅助排序' }}
+          {{ uploadPhoto
+            ? (options.scoring ? '本次发送压缩图片、标签和候选商品到云端辅助识别和排序' : '本次将压缩后的图片发送到云端辅助识别')
+            : '本次将标签和候选商品发送到云端辅助排序' }}
         </label>
         <div class="search__preview-actions">
           <button type="button" class="search__ghost" @click="resetVisualSearch">重新选择</button>
@@ -563,8 +575,15 @@ function formatTime(value) {
 
     <p v-if="storageWarning" role="status">{{ storageWarning }}</p>
     <section v-if="['recognizing', 'preparing'].includes(visualSearchStatus)" class="search__loading" role="status">
-      <span class="search__spinner" />
-      <strong>{{ visualSearchStatus === 'preparing' ? '正在准备图片' : '正在识别商品特征' }}</strong>
+      <template v-if="progress?.total">
+        <strong>正在比对在售商品</strong>
+        <progress :value="progress.done" :max="progress.total" aria-label="图片比对进度"></progress>
+        <p>{{ progress.done }} / {{ progress.total }} 件</p>
+      </template>
+      <template v-else>
+        <span class="search__spinner" />
+        <strong>{{ visualSearchStatus === 'preparing' ? '正在准备图片' : '正在识别商品特征' }}</strong>
+      </template>
       <button type="button" class="search__ghost" @click="resetVisualSearch">取消</button>
     </section>
 
@@ -576,18 +595,18 @@ function formatTime(value) {
           <div class="search__tags">
             <span v-for="label in labels" :key="label">{{ label }}</span>
           </div>
-          <p v-if="aiSimilarityStatus === 'analyzing'" class="search__ai-warning">
+          <p v-if="aiSimilarityStatus === 'analyzing'" role="status" class="search__ai-warning">
             <span class="search__ai-spinner" aria-hidden="true" />
-            <span>云端识别和AI相似度正在补充…</span>
+            <span>正在补充云端结果…</span>
+            <button type="button" @click="stopSearch(); aiSimilarityStatus = 'idle'">停止等待</button>
           </p>
           <p v-else-if="aiSimilarityError" class="search__ai-warning">{{ aiSimilarityError }}</p>
         </div>
       </header>
 
       <div class="search__grid">
-        <article v-for="match in matches" :key="match.product.id" class="search__card" role="link" tabindex="0"
-          @keydown.enter="router.push({ name: 'product-detail', params: { id: match.product.id } })"
-          @click="router.push({ name: 'product-detail', params: { id: match.product.id } })">
+        <RouterLink v-for="match in matches" :key="match.product.id" class="search__card"
+          :to="{ name: 'product-detail', params: { id: match.product.id } }">
           <div class="search__card-media">
             <img :src="match.product.cover" :alt="match.product.title" />
             <span>{{ match.similarity }}% 相似</span>
@@ -602,7 +621,7 @@ function formatTime(value) {
 
             <PriceText :value="match.product.memberPrice" :original="match.product.originalPrice" size="sm" />
           </div>
-        </article>
+        </RouterLink>
       </div>
     </section>
 
@@ -847,6 +866,8 @@ function formatTime(value) {
   text-align: center;
 }
 
+.search__loading progress { width: min(100%, 280px); height: 10px; accent-color: var(--color-primary); }
+.search__ai-warning button { color: var(--color-primary-deep); text-decoration: underline; min-height: 42px; }
 .search__loading p {
   color: var(--color-text-mute);
   font-size: var(--text-sm);

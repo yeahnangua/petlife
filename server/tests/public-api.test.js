@@ -37,6 +37,27 @@ describe('public catalog apis', () => {
     }
   })
 
+  it('scans in-stock image candidates past 100 without skipping after an earlier sale', async () => {
+    const { app, db } = createSeededApp(cleanups)
+    const url = '/api/public/visual-search/catalog'
+    const template = db.prepare("SELECT * FROM products WHERE id = 'p-001'").get()
+    db.exec("UPDATE products SET stock=0")
+    const insert = db.prepare('INSERT INTO products VALUES (' + Object.keys(template).map(key => '@' + key).join(',') + ')')
+    for (let i = 0; i < 102; i++) insert.run({ ...template, id: 'item-' + (100 + i) })
+    db.exec("UPDATE products SET status='inactive' WHERE id='item-100'")
+    const first = (await request(app).get(url).expect('Cache-Control', 'public, no-cache').expect(200)).body.data
+    expect(first.list).toHaveLength(100)
+    expect(first).toMatchObject({ total: 101, next: 'item-200' })
+    expect(first.list[0]).toMatchObject({ id: 'item-101', tags: expect.any(Array), cover_url: template.cover_url })
+    expect(first.list[0]).not.toHaveProperty('specs')
+    expect((await request(app).get(url + '?sample=1')).body.data.list).toHaveLength(1)
+    db.exec("UPDATE products SET stock=0 WHERE id='item-111'")
+    const last = (await request(app).get(url).query({ after: first.next }).expect(200)).body.data
+    expect(last.list.map(item => item.id)).toEqual(['item-201'])
+    expect(last.next).toBeNull()
+    await request(app).get(url + '?after=a&after=b').expect(400)
+  })
+
   it('returns only enabled categories', async () => {
     const { app, db } = createSeededApp(cleanups)
     db.prepare('UPDATE categories SET is_enabled = 0 WHERE id = ?').run('all-clean')

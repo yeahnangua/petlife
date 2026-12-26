@@ -90,6 +90,26 @@ export function listProducts(db, filters = {}, pagination = {}) {
     })
 }
 
+// Scan in key order so sales or removals on earlier pages cannot shift the next page.
+// Photo matching has no use for detail galleries, variants or review aggregations.
+export function listVisualProducts(db, after, limit) {
+  const { clauses } = buildProductFilters({ available: true })
+  clauses.push("p.cover_url <> ''")
+  const from = `FROM products p JOIN categories c ON c.id = p.category_id
+    WHERE ${clauses.join(' AND ')}`
+  const rows = db.prepare(`
+    SELECT p.id, p.title, p.subtitle, p.pet_type, c.slug AS category_slug, p.cover_url,
+      p.member_price, p.price, p.original_price, p.summary_json, p.tags_json, p.suitable_text
+    ${from} AND p.id > ?
+    ORDER BY p.id LIMIT ?
+  `).all(after, limit + 1)
+  return {
+    rows: rows.slice(0, limit),
+    total: after ? undefined : db.prepare('SELECT COUNT(*) ' + from).pluck().get(),
+    next: rows.length > limit ? rows[limit - 1].id : null
+  }
+}
+
 export function listAllProducts(db, filters = {}) {
   const { clauses, params } = buildAdminProductFilters(filters)
 

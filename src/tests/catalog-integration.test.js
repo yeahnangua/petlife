@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const publicApi = vi.hoisted(() => ({
   getCategories: vi.fn(),
+  getVisualCatalog: vi.fn(),
   getProducts: vi.fn(),
   getProductDetail: vi.fn(),
   getServices: vi.fn(),
@@ -171,7 +172,7 @@ describe('catalog integration', () => {
   })
 
   it('loads visual search product candidates from the public catalog', async () => {
-    publicApi.getProducts.mockResolvedValue({
+    publicApi.getVisualCatalog.mockResolvedValue({
       list: [
         {
           id: 'p-visual',
@@ -195,14 +196,14 @@ describe('catalog integration', () => {
           sold_count: 12800
         }
       ],
-      pagination: { page: 1, pageSize: 100, total: 1, totalPages: 1 }
+      total: 1, next: null
     })
 
     const store = useCatalogStore()
-    await store.fetchVisualSearchProducts()
+    const page = await store.fetchVisualSearchProducts({ sample: true })
 
-    expect(publicApi.getProducts).toHaveBeenCalledWith({ page: 1, pageSize: 100 })
-    expect(store.visualSearchProducts).toEqual([
+    expect(publicApi.getVisualCatalog).toHaveBeenCalledWith({ sample: true })
+    expect(page.list).toEqual([
       expect.objectContaining({
         id: 'p-visual',
         cover: '/uploads/2026/04/product-updated.png'

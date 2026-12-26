@@ -35,15 +35,21 @@ export function sendAiConsultMessage(payload) {
   })
 }
 
-export function recognizeVisualSearchImage(payload) {
+export function getVisualCatalog({ after, sample, signal } = {}) {
+  return request(withQuery('/api/public/visual-search/catalog', { after, sample: sample ? 1 : undefined }), { signal })
+}
+
+export function recognizeVisualSearchImage(payload, { signal } = {}) {
   return request('/api/public/visual-search/recognize', {
+    signal,
     method: 'POST',
     body: payload
   })
 }
 
-export function scoreVisualSearchProducts(payload) {
+export function scoreVisualSearchProducts(payload, { signal } = {}) {
   return request('/api/public/visual-search/similarity', {
+    signal,
     method: 'POST',
     body: payload
   })

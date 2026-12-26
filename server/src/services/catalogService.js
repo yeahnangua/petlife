@@ -7,6 +7,7 @@ import {
   findProductById,
   listProductImages,
   listActiveProductsByIds,
+  listVisualProducts,
   listProducts
 } from '../repositories/productRepository.js'
 import {
@@ -142,6 +143,19 @@ export function getProducts(db, query = {}) {
   return {
     list,
     pagination: formatPagination(pagination.page, pagination.pageSize, total)
+  }
+}
+
+export function getVisualCatalog(db, { after = '', sample } = {}) {
+  if (typeof after !== 'string' || after.length > 128) {
+    throw new AppError(400, 40000, '无效的商品位置')
+  }
+  const { rows, total, next } = listVisualProducts(db, after, sample === '1' ? 1 : 100)
+  return {
+    list: rows.map(({ tags_json, summary_json, ...item }) => ({
+      ...item, tags: parseJsonArray(tags_json), summary: parseJsonArray(summary_json)
+    })),
+    total, next
   }
 }
 
