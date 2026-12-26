@@ -469,7 +469,7 @@ function bookService() {
 
 .sdetail__date-remaining { color: var(--color-primary-deep); font-size: 10px; font-weight: 700; }
 .sdetail__date-week {
-  color: var(--color-text-mute);
+  color: var(--color-text-soft);
   font-size: var(--text-2xs);
 }
 
