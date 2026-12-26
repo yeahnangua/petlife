@@ -1,4 +1,5 @@
 <script setup>
+import OperationPages from '@/components/OperationPages.vue'
 import { formatStoreTime } from '../../../src/lib/storeTime.js'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useOperationPage } from '@/composables/useOperationPage'
@@ -7,7 +8,7 @@ import { useOperationsStore } from '@/stores/operations'
 import { bookingStatusFilterOptions } from '@/utils/enumLabels'
 
 const operationsStore = useOperationsStore()
-const { query, records, selected, statusFilter, pending, message, refresh, selectItem, confirmStatus, applyStatus } = useOperationPage('booking')
+const { query, records, searching, pages, goPage, selected, statusFilter, pending, message, refresh, selectItem, confirmStatus, applyStatus } = useOperationPage('booking')
 </script>
 
 <template>
@@ -28,10 +29,10 @@ const { query, records, selected, statusFilter, pending, message, refresh, selec
     <p v-if="operationsStore.error" role="alert" class="operations-page__error">{{ operationsStore.error }}</p>
     <div class="operations-page__layout">
       <aside class="operations-panel">
-        <header class="operations-panel__head">预约列表 · {{ records.length }}</header>
-        <input v-model="query" class="operations-search" type="search" aria-label="搜索预约"
+        <header class="operations-panel__head">预约列表 · {{ pages?.total ?? records.length }}</header>
+        <input v-model="query" maxlength="80" class="operations-search" @keydown.enter="goPage(1)" type="search" aria-label="搜索预约"
           placeholder="预约号、服务、宠物或门店" autocomplete="off" :disabled="operationsStore.submitting" />
-        <div v-if="operationsStore.loading.bookings" class="operations-panel__state">正在加载预约...</div>
+        <div v-if="searching || operationsStore.loading.bookings" class="operations-panel__state">正在加载预约...</div>
         <div v-else-if="!records.length && !operationsStore.error" class="operations-panel__state">
           当前没有符合条件的预约
         </div>
@@ -51,6 +52,7 @@ const { query, records, selected, statusFilter, pending, message, refresh, selec
           </div>
           <StatusTag :status="item.status" :label="item.status_label" />
         </button>
+        <OperationPages v-if="pages?.totalPages > 1" :pages="pages" :disabled="operationsStore.submitting" @change="goPage" />
       </aside>
 
       <article class="operations-panel operations-panel--detail">

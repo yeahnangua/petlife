@@ -1,3 +1,4 @@
+import { operationPage } from '../repositories/operationPage.js'
 import { success } from '../utils/apiResponse.js'
 import {
   getAdminOrderDetail,
@@ -7,6 +8,9 @@ import {
 
 export function listAdminOrders(req, res, next) {
   try {
+    if (['page', 'pageSize', 'q'].some(key => key in req.query)) {
+      return res.json(success(operationPage(req.app.locals.db, 'orders', req.query)))
+    }
     const list = getAdminOrders(req.app.locals.db, req.query)
     res.json(success({ list }))
   } catch (error) {

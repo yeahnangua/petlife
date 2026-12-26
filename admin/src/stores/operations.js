@@ -14,9 +14,10 @@ const booking = {
 }
 
 // Both lists share the same selection rules. A new list invalidates pending detail requests.
-async function fetchList(store, resource, status) {
+async function fetchList(store, resource, status, params = {}) {
   const { list, current, detail } = resource
   const request = ++store.requests[list]
+  store.pagination[list] = null
   const selectedId = store[current]?.id
   ++store.requests[detail]
   store.loading[detail] = false
@@ -26,8 +27,9 @@ async function fetchList(store, resource, status) {
   store[current] = null
   store[list] = []
   try {
-    const data = await resource.fetchList(status ? { status } : {})
+    const data = await resource.fetchList({ ...params, ...(status ? { status } : {}) })
     if (request !== store.requests[list]) return
+    store.pagination[list] = data.pagination || null
     store[list] = data.list || []
     const selected = store[list].find(item => item.id === selectedId) || store[list][0]
     if (selected) await fetchDetail(store, resource, selected.id)
@@ -92,16 +94,17 @@ async function changeStatus(store, resource, id, status, ...args) {
 export const useOperationsStore = defineStore('admin-operations', {
   state: () => ({
     orders: [], bookings: [], currentOrder: null, currentBooking: null,
+    pagination: { orders: null, bookings: null },
     filters: { orders: '', bookings: '' },
     requests: { orders: 0, bookings: 0, orderDetail: 0, bookingDetail: 0 },
     loading: { orders: false, bookings: false, orderDetail: false, bookingDetail: false },
     submitting: false, error: ''
   }),
   actions: {
-    fetchOrders(status = '') { return fetchList(this, order, status) },
+    fetchOrders(status = '', params) { return fetchList(this, order, status, params) },
     fetchOrderDetail(id) { return fetchDetail(this, order, id) },
     changeOrderStatus(id, status, ...args) { return changeStatus(this, order, id, status, ...args) },
-    fetchBookings(status = '') { return fetchList(this, booking, status) },
+    fetchBookings(status = '', params) { return fetchList(this, booking, status, params) },
     fetchBookingDetail(id) { return fetchDetail(this, booking, id) },
     changeBookingStatus(id, status) { return changeStatus(this, booking, id, status) }
   }

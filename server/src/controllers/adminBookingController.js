@@ -1,3 +1,4 @@
+import { operationPage } from '../repositories/operationPage.js'
 import { schedule, changeLimit } from '../services/storeSchedule.js'
 import { success } from '../utils/apiResponse.js'
 import {
@@ -8,6 +9,9 @@ import {
 
 export function listAdminBookings(req, res, next) {
   try {
+    if (['page', 'pageSize', 'q'].some(key => key in req.query)) {
+      return res.json(success(operationPage(req.app.locals.db, 'bookings', req.query)))
+    }
     const list = getAdminBookings(req.app.locals.db, req.query)
     res.json(success({ list }))
   } catch (error) {

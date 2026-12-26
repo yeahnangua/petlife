@@ -218,6 +218,19 @@ try {
   await desktop.setViewportSize({ width: 390, height: 844 })
   console.log('Passed store-specific capacity changes, customer slot availability and links to appointment details')
 
+  const sample = db.prepare("SELECT * FROM orders WHERE id='order_001'").get()
+  const insert = db.prepare('INSERT INTO orders VALUES (' + Object.keys(sample).map(key => '@' + key).join(',') + ')')
+  for (let i = 0; i < 22; i++) insert.run({ ...sample, id: 'page_' + i, order_no: 'TEST-PAGE-' + i })
+  await desktop.getByRole('link', { name: '订单', exact: true }).click()
+  await desktop.getByText('1 / 2', { exact: true }).waitFor()
+  await desktop.getByRole('button', { name: '下一页' }).click()
+  await desktop.getByText('2 / 2', { exact: true }).waitFor()
+  await desktop.getByLabel('搜索订单').fill('test-page-21')
+  await desktop.locator('.operations-panel--detail h3', { hasText: 'TEST-PAGE-21' }).waitFor()
+  assert.equal(await desktop.locator('.operations-list-item').count(), 1)
+  await desktop.locator('[data-path="/"]').click()
+  db.prepare("DELETE FROM orders WHERE id GLOB 'page_*'").run()
+  console.log('Passed order pagination and full-queue keyword filtering')
   for (const [resource, id, status, label] of [
     ['orders', orderId, 'pendingShipment', '订单'],
     ['bookings', bookingId, 'pendingService', '预约']

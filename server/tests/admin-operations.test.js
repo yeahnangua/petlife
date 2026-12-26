@@ -41,6 +41,34 @@ describe('admin order and booking operations apis', () => {
     }
   })
 
+  it('searches and pages both queues without disclosing unrelated personal data', async () => {
+    const { app, ctx, db } = createSeededApp(cleanups)
+    const get = (resource, query) => withAdminKey(ctx, request(app).get('/api/admin/' + resource)).query(query)
+    for (const [resource, number] of [['orders', 'order_no'], ['bookings', 'booking_no']]) {
+      const row = db.prepare('SELECT * FROM ' + resource).get()
+      const add = db.prepare('INSERT INTO ' + resource + ' VALUES (' + Object.keys(row).map(key => '@' + key).join(',') + ')')
+      for (let i = 0; i < 40; i++) add.run({ ...row, id: 'x' + i, [number]: 'TEST_' + i })
+      const first = await get(resource, { page: 1, status: 'completed' })
+      expect(first.body.data.pagination).toEqual({ page: 1, pageSize: 20, total: 41, totalPages: 3 })
+      expect(first.body.data.list).toHaveLength(20)
+      const last = await get(resource, { page: 99 })
+      expect(last.body.data.pagination.page).toBe(3)
+      expect(last.body.data.list).toHaveLength(1)
+      const filtered = await get(resource, { q: 'test_31', pageSize: 10 })
+      expect(filtered.body.data.list).toHaveLength(1)
+      expect(filtered.body.data.list[0].id).toBe('x31')
+      for (const field of ['contact_phone', 'note', 'remark', 'receiver_address_snapshot', 'receiver_phone_snapshot', 'items', 'user_id']) {
+        expect(filtered.body.data.list[0]).not.toHaveProperty(field)
+      }
+      expect((await get(resource, { q: '%' })).body.data.list).toEqual([])
+      expect((await get(resource, { q: 'x'.repeat(81) })).status).toBe(400)
+      expect((await get(resource, { page: '2xx' })).status).toBe(400)
+      expect((await get(resource, { pageSize: 101 })).status).toBe(400)
+    }
+    expect((await get('orders', { q: '猫粮' })).body.data.list).toMatchObject([{ id: 'order_001', item_count: 1 }])
+    expect((await get('bookings', { q: '橘子' })).body.data.pagination.total).toBe(41)
+  })
+
   it('lists orders and returns order detail for administrators', async () => {
     const { app, ctx } = createSeededApp(cleanups)
 

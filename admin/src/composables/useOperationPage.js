@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useOperationsStore } from '@/stores/operations'
 import { bookingStatusFilterOptions, orderStatusFilterOptions } from '@/utils/enumLabels'
@@ -14,19 +14,13 @@ export function useOperationPage(kind) {
   const change = isOrder ? store.changeOrderStatus : store.changeBookingStatus
   const current = computed(() => isOrder ? store.currentOrder : store.currentBooking)
   const query = ref(!isOrder && typeof route.query.number === 'string' ? route.query.number : '')
-  const records = computed(() => {
-    const rows = isOrder ? store.orders : store.bookings
-    const term = query.value.trim().toLowerCase()
-    if (!term) return rows
-    return rows.filter(row => {
-      const fields = isOrder
-        ? [row.order_no, row.receiver_name_snapshot, row.carrier, row.tracking_no,
-            ...(row.items || []).map(item => item.product_title_snapshot)]
-        : [row.booking_no, row.store_name_snapshot, row.pet_name_snapshot, row.service_title_snapshot, row.scheduled_at]
-      return fields.some(value => value?.toLowerCase().includes(term))
-    })
-  })
+  const list = isOrder ? 'orders' : 'bookings'
+  const searching = ref(false)
+  const records = computed(() => searching.value ? [] : store[list])
+  const pages = computed(() => searching.value ? null : store.pagination[list])
   const selected = computed(() => current.value && records.value.some(row => row.id === current.value.id))
+  let timer
+  onScopeDispose(() => clearTimeout(timer))
   const pending = ref(null)
   const message = ref('')
   const statusFilter = computed({
@@ -35,10 +29,16 @@ export function useOperationPage(kind) {
   })
 
   function refresh() {
+    return goPage(pages.value?.page ?? 1)
+  }
+
+  function goPage(page) {
+    clearTimeout(timer)
+    searching.value = false
     message.value = ''
     pending.value = null
     // Store actions keep the error in state for display alongside the retry button.
-    return load(statusFilter.value).then(rows => {
+    return load(statusFilter.value, { page, q: query.value.trim() }).then(rows => {
       if (!isOrder && route.query.number) {
         const appointment = rows?.find(item => item.booking_no === route.query.number)
         if (appointment && appointment.id !== current.value?.id) return selectItem(appointment.id)
@@ -66,9 +66,18 @@ export function useOperationPage(kind) {
     const item = await (target.shipment
       ? change(target.id, target.status, target.shipment)
       : change(target.id, target.status)).catch(() => null)
-    if (item) message.value = target.number + ' · ' + item.status_label
+    if (item) {
+      await refresh()
+      message.value = target.number + ' · ' + item.status_label
+    }
   }
 
-  watch(statusFilter, refresh, { immediate: true })
-  return { query, records, selected, statusFilter, pending, message, refresh, selectItem, confirmStatus, applyStatus }
+  watch(statusFilter, () => goPage(1), { immediate: true })
+  watch(query, () => {
+    clearTimeout(timer)
+    pending.value = null
+    searching.value = true
+    timer = setTimeout(() => goPage(1), 260)
+  })
+  return { query, records, searching, pages, goPage, selected, statusFilter, pending, message, refresh, selectItem, confirmStatus, applyStatus }
 }
