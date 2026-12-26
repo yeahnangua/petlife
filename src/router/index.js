@@ -62,6 +62,12 @@ export const routes = [
     meta: { browse: true, wide: true, title: '服务详情' }
   },
   {
+    path: '/collection',
+    name: 'collection',
+    component: () => import('@/views/CollectionView.vue'),
+    meta: { browse: true, wide: true, title: '收藏与足迹' }
+  },
+  {
     path: '/cart',
     name: 'cart',
     component: () => import('@/views/CartView.vue'),

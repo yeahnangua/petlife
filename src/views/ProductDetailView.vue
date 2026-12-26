@@ -1,13 +1,14 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import Stepper from '@/components/Stepper.vue'
+import FavoriteButton from '@/components/FavoriteButton.vue'
+import PurchaseSheet from '@/components/PurchaseSheet.vue'
+import { useCollectionStore } from '@/stores/collection'
 import { directCheckout } from '@/lib/checkout'
 import ProductCard from '@/components/ProductCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
-import BottomSheet from '@/components/BottomSheet.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import { useToast } from '@/composables/useToast'
 import { useGsapMotion } from '@/composables/useGsapMotion'
@@ -18,6 +19,7 @@ import { useCatalogStore } from '@/stores/catalog'
 const route = useRoute()
 const router = useRouter()
 const cartStore = useCartStore()
+const collection = useCollectionStore()
 const auth = useAuthStore()
 const catalogStore = useCatalogStore()
 const { success, error: toastError } = useToast()
@@ -61,6 +63,10 @@ watch(
     pendingAction.value = ''
     quantity.value = 1
     activeSlide.value = 0
+    if (product.value && product.value.id === route.params.id) {
+      collection.remember(product.value.id)
+      if (route.query.add === '1' && auth.isAuthenticated) openSheet('add')
+    }
   },
   { immediate: true }
 )
@@ -160,13 +166,9 @@ function openAiConsult() {
 async function confirmSheet() {
   if (!isSelectionComplete.value) return
 
+  if (pendingAction.value === 'buy') await buyNow()
+  if (pendingAction.value === 'add' && !await addToCart()) return
   sheetOpen.value = false
-
-  if (pendingAction.value === 'buy') {
-    await buyNow()
-  } else if (pendingAction.value === 'add') {
-    await addToCart()
-  }
 
   pendingAction.value = ''
 }
@@ -195,6 +197,7 @@ async function confirmSheet() {
           class="detail__dot"
         ><i /></button>
       </div>
+      <FavoriteButton :product="product" />
       <span v-if="soldOut" class="detail__soldout-flag">已售罄</span>
     </section>
 
@@ -286,47 +289,9 @@ async function confirmSheet() {
     </button>
 
     <!-- 规格选择弹层 -->
-    <BottomSheet :open="sheetOpen" title="选择规格" @close="sheetOpen = false">
-      <div class="sheet-product">
-        <img :src="galleryImages[0]" :alt="product.title" class="sheet-product__thumb" />
-        <div class="sheet-product__info">
-          <PriceText :value="product.memberPrice ?? product.price" size="lg" />
-          <span v-if="product.stock != null">库存 {{ product.stock }} 件</span>
-          <p class="sheet-product__label">{{ selectedSpecLabel || '请选择完整规格' }}</p>
-        </div>
-      </div>
-
-      <div v-for="group in product.specs" :key="group.group" class="sheet-spec">
-        <h4 class="sheet-spec__name">{{ group.group }}</h4>
-        <div class="sheet-spec__options">
-          <button
-            v-for="option in group.options"
-            :key="option"
-            type="button"
-            class="sheet-spec__option"
-            :class="{ 'sheet-spec__option--active': selectedSpecs[group.group] === option }"
-            :aria-pressed="selectedSpecs[group.group] === option"
-            @click="chooseSpec(group.group, option)"
-          >
-            {{ option }}
-          </button>
-        </div>
-      </div>
-
-      <div class="sheet-quantity">
-        <h4 class="sheet-spec__name">购买数量</h4>
-        <Stepper v-model="quantity" :max="product.stock ?? 99" />
-      </div>
-
-      <button
-        type="button"
-        class="button-primary sheet-confirm"
-        :disabled="!isSelectionComplete || soldOut"
-        @click="confirmSheet"
-      >
-        {{ soldOut ? '已售罄' : pendingAction === 'buy' ? '立即购买' : pendingAction === 'add' ? '加入购物车' : '确定' }}
-      </button>
-    </BottomSheet>
+    <PurchaseSheet :open="sheetOpen" :product="product" :busy="cartStore.submitting" :action="pendingAction"
+      :selected-specs="selectedSpecs" :selected-spec-label="selectedSpecLabel" :complete="isSelectionComplete"
+      v-model:quantity="quantity" :sold-out="soldOut" @close="sheetOpen = false" @choose="chooseSpec" @confirm="confirmSheet" />
   </div>
 
   <div v-else class="page-pad detail__missing">
@@ -341,8 +306,6 @@ async function confirmSheet() {
 </template>
 
 <style scoped>
-.sheet-quantity { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-4); }
-.sheet-quantity .sheet-spec__name { margin: 0; }
 .detail {
   padding-bottom: calc(var(--shell-bottom-offset) + var(--action-bar-height) + var(--space-8));
 }
@@ -731,73 +694,6 @@ async function confirmSheet() {
 .detail__ai-consult:active {
   transform: scale(0.94);
   box-shadow: 0 6px 14px rgba(217, 113, 78, 0.22);
-}
-
-/* ---------- 规格弹层 ---------- */
-.sheet-product {
-  display: flex;
-  gap: var(--space-3);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.sheet-product__thumb {
-  width: 76px;
-  height: 76px;
-  border-radius: var(--radius-md);
-  object-fit: cover;
-  background: var(--color-surface-warm);
-}
-
-.sheet-product__info {
-  display: grid;
-  align-content: center;
-  gap: 4px;
-}
-
-.sheet-product__label {
-  color: var(--color-text-mute);
-  font-size: var(--text-sm);
-}
-
-.sheet-spec {
-  padding: var(--space-4) 0;
-}
-
-.sheet-spec__name {
-  margin-bottom: var(--space-3);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--color-text-soft);
-}
-
-.sheet-spec__options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.sheet-spec__option {
-  min-height: 38px;
-  padding: 0 var(--space-4);
-  border: 1.5px solid var(--color-border-soft);
-  border-radius: var(--radius-full);
-  background: var(--color-surface);
-  color: var(--color-text-soft);
-  font-size: var(--text-sm);
-  transition: all var(--dur-base) var(--ease-out);
-}
-
-.sheet-spec__option--active {
-  border-color: var(--color-primary-deep);
-  background: var(--color-primary-deep);
-  color: var(--color-text-invert);
-  font-weight: var(--weight-semibold);
-}
-
-.sheet-confirm {
-  width: 100%;
-  margin-top: var(--space-3);
 }
 
 .detail__related-block { margin-top: 22px; }

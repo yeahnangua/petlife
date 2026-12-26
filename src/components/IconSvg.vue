@@ -103,7 +103,7 @@ const props = defineProps({
 
     <!-- heart -->
     <template v-else-if="name === 'heart'">
-      <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />
+      <path d="M12 20.5C9.7 18.7 3 14.4 3 9.3A5.1 5.1 0 0 1 12 6a5.1 5.1 0 0 1 9 3.3c0 5.1-6.7 9.4-9 11.2Z" />
     </template>
 
     <!-- bell -->

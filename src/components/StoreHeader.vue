@@ -50,6 +50,7 @@ function submit() {
         </button>
       </form>
       <div class="store-head__actions">
+        <router-link class="head-icon" to="/collection" title="收藏与足迹" aria-label="收藏与足迹"><IconSvg name="heart" :size="24" /></router-link>
         <router-link class="head-icon" to="/ai-consult" title="AI 售前咨询" aria-label="AI 售前咨询"><IconSvg name="chat" :size="22" /></router-link>
         <router-link class="head-icon" to="/cart" aria-label="购物车" title="购物车">
           <IconSvg name="cart" :size="23" :stroke="1.9" />

@@ -5,6 +5,7 @@ import {
   countProducts,
   findProductById,
   listProductImages,
+  listActiveProductsByIds,
   listProducts
 } from '../repositories/productRepository.js'
 import {
@@ -126,6 +127,20 @@ export function getProducts(db, query = {}) {
     list,
     pagination: formatPagination(pagination.page, pagination.pageSize, total)
   }
+}
+
+export function productIds(value) {
+  if (!Array.isArray(value) || value.length > 100 ||
+    value.some(id => typeof id !== 'string' || !id || id.length > 128)) {
+    throw new AppError(400, 40000, 'invalid product ids')
+  }
+  return [...new Set(value)]
+}
+
+export function lookupProducts(db, value) {
+  const ids = productIds(value)
+  const rows = new Map(listActiveProductsByIds(db, ids).map(row => [row.id, mapProduct(row)]))
+  return ids.map(id => rows.get(id)).filter(Boolean)
 }
 
 export function getProductDetail(db, productId) {

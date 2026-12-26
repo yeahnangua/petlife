@@ -1,3 +1,4 @@
+import { listFavorites, saveFavorites, deleteFavorite } from '../controllers/favoriteController.js'
 import { Router } from 'express'
 import { requireUserAuth } from '../middleware/requireUserAuth.js'
 import { uploadImage } from '../middleware/uploadImage.js'
@@ -31,6 +32,9 @@ export function createUserRouter() {
   const router = Router()
 
   router.use(requireUserAuth)
+  router.get('/favorites', listFavorites)
+  router.post('/favorites', saveFavorites)
+  router.delete('/favorites/:id', deleteFavorite)
   router.post('/uploads/images', uploadImage, uploadUserImageFile)
   router.get('/profile', getUserProfile)
   router.put('/profile', updateUserProfile)

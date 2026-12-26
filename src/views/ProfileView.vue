@@ -29,6 +29,8 @@ const shortcuts = [
 ]
 
 const functions = [
+  { label: '收藏与足迹', icon: 'heart', to: '/collection' },
+  { label: '我的优惠券', icon: 'coupon', to: '/coupons' },
   { label: '收货地址', icon: 'location', to: '/addresses' },
   { label: '编辑资料', icon: 'edit', to: { path: '/profile/edit', query: { redirect: '/profile' } } }
 ]

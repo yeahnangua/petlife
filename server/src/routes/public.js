@@ -1,3 +1,4 @@
+import { lookup } from '../controllers/favoriteController.js'
 import { Router } from 'express'
 import { createAiConsult } from '../controllers/aiConsultController.js'
 import { recognizeVisualSearch, scoreVisualSearch } from '../controllers/visualSearchController.js'
@@ -16,6 +17,7 @@ export function createPublicRouter() {
 
   router.get('/categories', listCategories)
   router.get('/products', listProducts)
+  router.post('/products/lookup', lookup)
   router.get('/products/:id', getProduct)
   router.get('/services', listServices)
   router.get('/services/:id', getService)
