@@ -22,7 +22,13 @@ async function checkPage(page, name) {
   const bounds = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])
   assert.ok(bounds[0] <= bounds[1], name + ' horizontal overflow ' + bounds)
   if (process.env.SMOKE_SCREENSHOTS) {
-    await page.screenshot({ path: resolve(process.env.SMOKE_SCREENSHOTS, name + '.png') })
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await Promise.all([...document.images].filter(img => img.getBoundingClientRect().top < innerHeight)
+        .map(img => img.decode().catch(() => {})))
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    await page.screenshot({ animations: 'disabled', path: resolve(process.env.SMOKE_SCREENSHOTS, name + '.png') })
   }
 }
 
@@ -81,10 +87,26 @@ try {
   await phone.goto(shop + '/')
   await phone.waitForLoadState('networkidle')
   await checkPage(phone, 'mobile')
-  await phone.goto(shop + '/products?pet=cat')
+  await phone.goto(shop + '/products?pet=cat&page=9')
+  await phone.waitForURL('**/#/products?pet=cat')
+  await phone.getByRole('button', { name: '价格', exact: true }).click()
+  await phone.getByRole('button', { name: '50 至 100 元' }).click()
+  await phone.getByLabel('最高价（元）').fill('20')
+  await phone.getByRole('button', { name: '应用筛选' }).click()
+  await phone.getByText('最低价不能高于最高价').waitFor()
+  await phone.getByLabel('最高价（元）').fill('５２')
+  await phone.getByRole('button', { name: '应用筛选' }).click()
+  await phone.waitForURL(/pet=cat&minPrice=50&maxPrice=52/)
+  await phone.getByText('共 1 件', { exact: true }).waitFor()
+  await phone.reload()
+  await phone.locator('.plist .product-card__title').filter({ hasText: '冻干鸡肉小食' }).waitFor()
+  await phone.getByRole('button', { name: /移除价格筛选/ }).click()
+  await phone.waitForURL('**/#/products?pet=cat')
+  await phone.getByText('鲜肉全价猫粮', { exact: true }).first().waitFor()
+  console.log('Passed page recovery, price filtering, full-width amounts and selective reset')
   const picks = phone.locator('.plist .compare-toggle')
   await picks.first().click()
-  await phone.getByRole('tab', { name: '狗狗' }).click()
+  await phone.getByRole('button', { name: '狗狗', exact: true }).click()
   await phone.waitForURL('**/#/products?pet=dog')
   await phone.getByText('狗粮', { exact: false }).first().waitFor()
   await picks.first().click()

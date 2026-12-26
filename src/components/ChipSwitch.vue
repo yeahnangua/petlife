@@ -10,15 +10,14 @@ defineEmits(['update:modelValue'])
 </script>
 
 <template>
-  <div class="chip-switch" role="tablist">
+  <div class="chip-switch" role="group" aria-label="适用宠物">
     <button
       v-for="option in options"
       :key="option.value"
       type="button"
-      role="tab"
       class="chip-switch__chip"
       :class="{ 'chip-switch__chip--active': modelValue === option.value }"
-      :aria-selected="modelValue === option.value"
+      :aria-pressed="modelValue === option.value"
       @click="$emit('update:modelValue', option.value)"
     >
       <IconSvg v-if="option.icon" :name="option.icon" :size="15" :stroke="2" />

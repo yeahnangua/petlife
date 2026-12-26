@@ -28,8 +28,9 @@ function parsePositiveInt(value, fallback, fieldName) {
     return fallback
   }
 
-  const parsed = Number.parseInt(value, 10)
-  if (!Number.isInteger(parsed) || parsed < 1) {
+  const parsed = Number(value)
+  if (!['number', 'string'].includes(typeof value) || !/^\d+$/.test(value) ||
+      !Number.isSafeInteger(parsed) || parsed < 1) {
     throw new AppError(400, 40000, `${fieldName} must be a positive integer`)
   }
 
@@ -39,6 +40,7 @@ function parsePositiveInt(value, fallback, fieldName) {
 function parsePagination(query = {}) {
   const page = parsePositiveInt(query.page, 1, 'page')
   const pageSize = parsePositiveInt(query.pageSize, 10, 'pageSize')
+  if (pageSize > 100 || page > 100000) throw new AppError(400, 40000, '分页范围过大')
 
   return {
     page,
@@ -110,17 +112,28 @@ export function getCategories(db) {
   return listEnabledCategories(db)
 }
 
+function priceBound(value) {
+  if (value == null || value === '') return undefined
+  if (!['number', 'string'].includes(typeof value) || !/^\d{1,9}$/.test(value)) {
+    throw new AppError(400, 40000, '请输入有效的整数金额')
+  }
+  return Number(value)
+}
+
 export function getProducts(db, query = {}) {
   const pagination = parsePagination(query)
   const text = (value) => typeof value === 'string' ? value.trim() : ''
   const filters = {
     categoryId: text(query.categoryId),
-    keyword: text(query.keyword).slice(0, 80),
+    keyword: text(query.keyword).slice(0, 80).normalize('NFKC'),
+    minPrice: priceBound(query.minPrice),
+    maxPrice: priceBound(query.maxPrice),
     petType: text(query.petType),
     available: query.available === '1',
     sort: query.sort
   }
 
+  if (filters.minPrice > filters.maxPrice) throw new AppError(400, 40000, '最低价不能高于最高价')
   const total = countProducts(db, filters)
   const list = listProducts(db, filters, pagination).map(mapProduct)
 

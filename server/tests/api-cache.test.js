@@ -37,15 +37,20 @@ describe('api cache headers', () => {
     }
   })
 
-  it('allows CDN caching for stable public catalog GET APIs', async () => {
+  it('revalidates price lists with ETags and keeps categories cacheable', async () => {
     const { app } = createSeededApp(cleanups)
 
     const response = await request(app).get('/api/public/products')
 
     expect(response.status).toBe(200)
-    expect(response.headers['cache-control']).toBe(
-      'public, max-age=60, s-maxage=300, stale-while-revalidate=60'
-    )
+    expect(response.headers['cache-control']).toBe('public, no-cache')
+    const tag = response.headers.etag
+    await request(app).get('/api/public/products').set('If-None-Match', tag).expect(304)
+    app.locals.db.prepare('UPDATE products SET member_price = member_price + 1').run()
+    const updated = await request(app).get('/api/public/products').set('If-None-Match', tag).expect(200)
+    expect(updated.headers.etag).not.toEqual(tag)
+    await request(app).get('/api/public/services').expect('Cache-Control', 'public, no-cache')
+    await request(app).get('/api/public/categories').expect('Cache-Control', /max-age=300/)
   })
 
   it('never caches live availability', async () => {

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import CompareTray from '@/components/CompareTray.vue'
@@ -8,13 +8,12 @@ import ChipSwitch from '@/components/ChipSwitch.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import CatalogSearch from '@/components/CatalogSearch.vue'
 import IconSvg from '@/components/IconSvg.vue'
-import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
+import PriceFilter from '@/components/PriceFilter.vue'
 import { useCatalogStore } from '@/stores/catalog'
 
 const route = useRoute()
 const router = useRouter()
 const catalogStore = useCatalogStore()
-const motionRoot = ref(null)
 
 const petOptions = [
   { value: '', label: '全部' },
@@ -45,29 +44,23 @@ const activePet = computed({
 const activeCategory = computed(() => route.query.category || '')
 const currentPage = computed(() => Math.max(1, Math.min(100000, Math.trunc(Number(route.query.page)) || 1)))
 const activeCategoryId = computed(() => catalogStore.resolveCategoryId(activeCategory.value, activePet.value))
-const productListKey = computed(() => catalogStore.productList.map((product) => product.id).join(','))
-
 const filterChips = computed(() => activePet.value ? catalogStore.categoriesByPetType(activePet.value) : catalogStore.categories)
 
-useGsapMotion(
-  motionRoot,
-  ({ gsap }) => {
-    gsap.timeline({ defaults: { ease: 'power3.out' } })
-      .from('.plist__head', { autoAlpha: 0, y: 16, duration: 0.42 })
-      .from('.plist__filter', { autoAlpha: 0, y: 12, scale: 0.9, duration: 0.28, stagger: 0.035 }, '-=0.18')
-      .from('.plist__grid > *', {
-        autoAlpha: 0,
-        y: 28,
-        scale: 0.94,
-        rotationX: 8,
-        duration: 0.5,
-        stagger: { each: 0.06, from: 'start' },
-        ease: 'back.out(1.25)'
-      }, '-=0.08')
-  }
-)
-
-watch(productListKey, animateProductGrid, { flush: 'post' })
+function bound(value) {
+  return typeof value === 'string' && /^\d{1,9}$/.test(value) ? String(Number(value)) : ''
+}
+const price = computed(() => {
+  const minPrice = bound(route.query.minPrice)
+  const maxPrice = bound(route.query.maxPrice)
+  if (minPrice && maxPrice && Number(minPrice) > Number(maxPrice)) return { minPrice: '', maxPrice: '' }
+  return { minPrice, maxPrice }
+})
+const priceLabel = computed(() => {
+  const { minPrice, maxPrice } = price.value
+  if (minPrice && maxPrice) return minPrice === maxPrice ? '¥' + minPrice : '¥' + minPrice + ' – ¥' + maxPrice
+  if (minPrice) return '¥' + minPrice + ' 起'
+  return maxPrice ? '¥' + maxPrice + ' 以内' : ''
+})
 
 const keyword = computed(() => typeof route.query.q === 'string' ? route.query.q.trim().slice(0, 80) : '')
 const input = ref('')
@@ -80,6 +73,7 @@ const filters = computed(() => ({
   keyword: keyword.value,
   available: available.value ? '1' : '',
   sort: sort.value,
+  ...price.value,
   page: currentPage.value,
   pageSize: 12
 }))
@@ -87,7 +81,14 @@ const filters = computed(() => ({
 watch(filters, loadProducts, { immediate: true })
 
 function loadProducts() {
-  catalogStore.fetchProductList(filters.value)
+  const requested = filters.value
+  catalogStore.fetchProductList(requested).then(() => {
+    const pages = catalogStore.productPagination.totalPages
+    if (route.path === '/products' && requested === filters.value &&
+        !catalogStore.error.products && requested.page > Math.max(1, pages)) {
+      replaceQuery({ page: pages > 1 ? pages : '' })
+    }
+  })
 }
 
 function search() {
@@ -107,26 +108,10 @@ function goToPage(page) {
   replaceQuery({ page })
 }
 
-async function animateProductGrid() {
-  if (!motionRoot.value || import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-    return
-  }
-
-  await nextTick()
-  gsap.from(motionRoot.value.querySelectorAll('.plist__grid > *'), {
-    autoAlpha: 0,
-    y: 24,
-    scale: 0.95,
-    duration: 0.42,
-    stagger: 0.05,
-    ease: 'power3.out',
-    overwrite: true
-  })
-}
 </script>
 
 <template>
-  <div ref="motionRoot" class="plist page-pad">
+  <div class="plist page-pad">
     <section class="plist__head">
       <div>
         <p class="plist__eyebrow">精选目录</p>
@@ -141,6 +126,7 @@ async function animateProductGrid() {
         type="button"
         class="plist__filter"
         :class="{ 'plist__filter--active': !activeCategoryId }"
+        :aria-pressed="!activeCategoryId"
         @click="setCategory('')"
       >
         全部
@@ -151,6 +137,7 @@ async function animateProductGrid() {
         type="button"
         class="plist__filter"
         :class="{ 'plist__filter--active': activeCategoryId === chip.id }"
+        :aria-pressed="activeCategoryId === chip.id"
         @click="setCategory(chip.id)"
       >
         {{ chip.label || chip.name }}
@@ -159,6 +146,7 @@ async function animateProductGrid() {
 
     <section class="plist__tools">
       <span role="status">{{ catalogStore.loading.products ? '搜索中…' : `共 ${catalogStore.productPagination.total} 件` }}</span>
+      <PriceFilter v-bind="price" @apply="replaceQuery({ ...$event, page: '' })" />
       <button type="button" class="stock" :aria-pressed="available" @click="replaceQuery({ available: available ? '' : '1', page: '' })">
         <IconSvg v-if="available" name="check" :size="15" /> 仅看有货
       </button>
@@ -173,6 +161,15 @@ async function animateProductGrid() {
         <IconSvg name="arrow-down" :size="15" />
       </label>
     </section>
+    <div v-if="priceLabel || keyword || activeCategoryId || available || activePet || sort" class="plist__active">
+      <button v-if="priceLabel" :aria-label="'移除价格筛选 ' + priceLabel" @click="replaceQuery({ minPrice: '', maxPrice: '', page: '' })">
+        {{ priceLabel }} <IconSvg name="close" :size="14" />
+      </button>
+      <button v-if="keyword" :aria-label="'移除关键词 ' + keyword" @click="replaceQuery({ q: '', page: '' })">
+        <span>{{ keyword }}</span> <IconSvg name="close" :size="14" />
+      </button>
+      <button class="reset" @click="clearFilters">全部重置</button>
+    </div>
     <div v-if="catalogStore.loading.products" class="plist__grid">
       <SkeletonBlock variant="card" />
       <SkeletonBlock variant="card" />
@@ -336,6 +333,20 @@ async function animateProductGrid() {
   font-size: var(--text-lg);
 }
 .plist__head { flex-wrap: wrap; }
+.plist__active { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.plist__active button { display: flex; align-items: center; gap: 6px; min-height: 34px; max-width: 100%; }
+.plist__active button:not(.reset) { background: var(--color-primary-soft); padding: 0 12px; border-radius: 18px; }
+.plist__active span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plist__active .reset { margin-left: auto; font-weight: 650; color: var(--color-primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .plist__grid > .product-card { animation: show-product .22s ease-out; }
+  @keyframes show-product { from { opacity: .7; transform: translateY(5px); } }
+}
+@media (max-width: 430px) {
+  .plist__tools > span { width: 100%; }
+  .plist__tools label { margin-left: auto; }
+}
+
 .plist__tools, .plist__tools label, .stock {
   display: flex;
   align-items: center;

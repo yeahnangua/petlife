@@ -175,6 +175,33 @@ describe('catalog search', () => {
     expect(popular.body.data.list[0].sold_count).toBe(db.prepare('SELECT max(sold_count) AS sold FROM products').get().sold)
   })
 
+  it('combines literal keywords across fields, including full-width package sizes', async () => {
+    const { app } = createSeededApp(cleanups)
+    const find = async keyword => (await request(app).get('/api/public/products').query({ keyword }).expect(200)).body.data.list
+    expect((await find('三文鱼   猫粮 １.５ＫＧ')).map(p => p.id)).toEqual(['p-001'])
+    expect(await find('猫粮 10kg')).toEqual([])
+    expect(await find('options')).toEqual([])
+  })
+
+  it('applies inclusive member price bounds before pagination including free items', async () => {
+    const { app, db } = createSeededApp(cleanups)
+    const find = async query => (await request(app).get('/api/public/products').query(query).expect(200)).body.data
+    db.prepare("UPDATE products SET member_price=0 WHERE id='p-001'").run()
+    expect((await find({ maxPrice: 0 })).list.map(p => p.id)).toEqual(['p-001'])
+    const result = await find({ minPrice: 52, maxPrice: 62, pageSize: 2, page: 2, sort: 'priceAsc' })
+    expect(result.pagination.total).toBe(3)
+    expect(result.list.map(p => p.member_price)).toEqual([62])
+    expect((await find({ petType: 'cat', minPrice: 52, maxPrice: 52 })).list.map(p => p.id)).toEqual(['p-002'])
+  })
+
+  it('rejects malformed or contradictory ranges and excessive result windows', async () => {
+    const { app } = createSeededApp(cleanups)
+    for (const query of [{ minPrice: -1 }, { maxPrice: '1.2' }, { minPrice: [2, 4] }, { page: '3abc' },
+      { minPrice: 3, maxPrice: 0 }, { pageSize: 101 }, { page: 100001 }]) {
+      await request(app).get('/api/public/products').query(query).expect(400)
+    }
+  })
+
   it('searches category names and tags and interprets percent as text', async () => {
     const { app, db } = createSeededApp(cleanups)
     db.prepare("UPDATE products SET tags_json = ? WHERE id = 'p-001'").run('["100%鲜肉"]')

@@ -10,9 +10,24 @@ function buildProductFilters(filters = {}) {
   }
 
   if (filters.keyword) {
-    clauses.push(`instr(lower(p.title || ' ' || COALESCE(p.subtitle, '') || ' ' ||
-      c.name || ' ' || COALESCE(p.tags_json, '')), lower(@keyword)) > 0`)
-    params.keyword = filters.keyword
+    const terms = [...new Set(filters.keyword.split(/\s+/).filter(Boolean))]
+    // Bind every word as literal text. Search option labels, not JSON property names.
+    const searchable = `lower(p.title || ' ' || COALESCE(p.subtitle, '') || ' ' ||
+      c.name || ' ' || COALESCE(p.tags_json, '') || ' ' || COALESCE(p.suitable_text, '') || ' ' ||
+      COALESCE((SELECT group_concat(atom, ' ') FROM json_tree(p.specs_json) WHERE type = 'text'), ''))`
+    terms.forEach((term, index) => {
+      clauses.push(`instr(${searchable}, lower(@term${index})) > 0`)
+      params['term' + index] = term
+    })
+  }
+
+  if (filters.minPrice != null) {
+    clauses.push('COALESCE(p.member_price, p.price) >= @minPrice')
+    params.minPrice = filters.minPrice
+  }
+  if (filters.maxPrice != null) {
+    clauses.push('COALESCE(p.member_price, p.price) <= @maxPrice')
+    params.maxPrice = filters.maxPrice
   }
 
   if (filters.available) {
