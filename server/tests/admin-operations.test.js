@@ -74,6 +74,37 @@ describe('admin order and booking operations apis', () => {
     ])
   })
 
+  it('records one shipment, rejects stale cancellation and completes on a verified receipt', async () => {
+    const { app, ctx, db, authHeader } = createSeededApp(cleanups)
+    const result = await request(app).post('/api/user/orders').set(authHeader).send({ address_id: 'addr_001' })
+    const { id, payable_amount } = result.body.data.order
+    const status = data => withAdminKey(ctx, request(app).post(`/api/admin/orders/${id}/status`).send(data))
+    const receive = () => request(app).post(`/api/user/orders/${id}/receipt`).set(authHeader)
+    const shipment = { status: 'pendingReceipt', carrier: '顺丰速运', tracking_no: 'SF123456789' }
+    expect((await receive()).status).toBe(409)
+    expect((await status({ ...shipment, tracking_no: '' })).status).toBe(400)
+    expect((await status({ ...shipment, carrier: ' ' })).status).toBe(400)
+    expect((await status(shipment)).body.data.order).toMatchObject({ ...shipment, payable_amount, status_label: '待收货' })
+    expect((await status(shipment)).status).toBe(200)
+    expect((await status({ ...shipment, tracking_no: 'OTHER99' })).status).toBe(409)
+    expect((await status({ status: 'cancelled' })).status).toBe(409)
+    expect((await request(app).post(`/api/user/orders/${id}/cancel`).set(authHeader)).status).toBe(409)
+
+    const listed = (await request(app).get('/api/user/orders').set(authHeader)).body.data.list.find(row => row.id === id)
+    expect(listed).toMatchObject(shipment)
+    expect(listed.user_id).toBeUndefined()
+    expect(listed.shipped_at).toBeTruthy()
+    expect(listed.items.length).toBeGreaterThan(0)
+    const receipt = (await receive()).body.data.order
+    expect(receipt.status).toBe('completed')
+    expect(receipt.received_at).toBeTruthy()
+    expect((await receive()).body.data.order).toEqual(receipt)
+    expect((await status(shipment)).status).toBe(409)
+    expect(db.prepare('SELECT stock FROM products WHERE id = ?').get('p-001').stock).toBe(47)
+    expect((await request(app).post('/api/user/orders/order_001/receipt').set(authHeader)).status).toBe(409)
+    expect((await request(app).post('/api/user/orders/unknown/receipt').set(authHeader)).status).toBe(404)
+  })
+
   it('lists bookings and returns booking detail for administrators', async () => {
     const { app, ctx } = createSeededApp(cleanups)
 

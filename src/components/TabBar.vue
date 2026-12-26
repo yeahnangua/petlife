@@ -17,7 +17,7 @@ const tabs = [
 
 const activeTab = computed(() => route.meta.tab)
 const pendingCount = computed(
-  () => accountStore.pendingShipmentCount + accountStore.pendingServiceCount
+  () => accountStore.pendingShipmentCount + accountStore.pendingReceiptCount + accountStore.pendingServiceCount
 )
 </script>
 

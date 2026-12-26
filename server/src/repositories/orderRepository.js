@@ -181,3 +181,26 @@ export function recordOrderRequest(db, userId, requestId, orderId) {
   db.prepare('INSERT INTO order_requests (user_id, request_id, order_id) VALUES (?, ?, ?)')
     .run(userId, requestId, orderId)
 }
+
+// json_each keeps the number of bound parameters constant even for a long order history.
+export function groupOrderItems(db, orders) {
+  const byOrder = new Map(orders.map(order => [order.id, []]))
+  if (byOrder.size) {
+    const items = db.prepare(`
+      SELECT * FROM order_items
+      WHERE order_id IN (SELECT value FROM json_each(?))
+      ORDER BY order_id, id
+    `).iterate(JSON.stringify([...byOrder.keys()]))
+    for (const item of items) byOrder.get(item.order_id).push(item)
+  }
+  return byOrder
+}
+
+export function recordShipment(db, id, carrier, trackingNo, shippedAt) {
+  db.prepare('UPDATE orders SET carrier = ?, tracking_no = ?, shipped_at = ? WHERE id = ?')
+    .run(carrier, trackingNo, shippedAt, id)
+}
+
+export function recordReceipt(db, id, receivedAt) {
+  db.prepare('UPDATE orders SET received_at = ? WHERE id = ?').run(receivedAt, id)
+}

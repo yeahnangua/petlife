@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { formatStoreTime } from '@/lib/storeTime'
 import { bookingCalendar } from '@/lib/bookingCalendar'
 import { adaptBooking } from '@/adapters/order'
 import { useToast } from '@/composables/useToast'
@@ -64,7 +65,7 @@ async function cancelCurrentBooking() {
             <h2 class="bdetail__status-label font-display">{{ booking.statusLabel }}</h2>
             <StatusBadge :status="booking.status" :label="booking.statusLabel" />
           </div>
-          <p class="bdetail__status-meta">创建时间 {{ booking.createdAt }}</p>
+          <p class="bdetail__status-meta">创建时间 {{ formatStoreTime(booking.createdAt) }}</p>
           <p class="bdetail__status-no">预约号 {{ booking.orderNo }}</p>
         </section>
 

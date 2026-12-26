@@ -1,5 +1,5 @@
 import { AppError } from '../utils/appError.js'
-import { requireEnum } from '../utils/validators.js'
+import { requireEnum, requireString } from '../utils/validators.js'
 import {
   findBookingByIdForAdmin,
   listBookings,
@@ -7,17 +7,12 @@ import {
 } from '../repositories/bookingRepository.js'
 import {
   findOrderByIdForAdmin,
-  listOrderItemsByOrderId,
+  recordShipment,
   listOrders,
   updateOrderStatus
 } from '../repositories/orderRepository.js'
-import { findAnyProductById, updateProductInventory } from '../repositories/productRepository.js'
-
-const ORDER_STATUS_LABELS = {
-  pendingShipment: '待发货',
-  completed: '已完成',
-  cancelled: '已取消'
-}
+import { ORDER_STATUS_LABELS, orderSummaries, orderSummary } from './orderSummary.js'
+import { cancelUserOrder } from './orderService.js'
 
 const BOOKING_STATUS_LABELS = {
   pendingService: '待服务',
@@ -27,47 +22,6 @@ const BOOKING_STATUS_LABELS = {
 
 function now() {
   return new Date().toISOString().slice(0, 19).replace('T', ' ')
-}
-
-function mapOrderItem(row) {
-  return {
-    id: row.id,
-    product_id: row.product_id,
-    product_title_snapshot: row.product_title_snapshot,
-    product_cover_snapshot: row.product_cover_snapshot,
-    spec_label_snapshot: row.spec_label_snapshot,
-    unit_price_snapshot: row.unit_price_snapshot,
-    quantity: row.quantity,
-    line_total: row.line_total
-  }
-}
-
-function mapOrder(db, row) {
-  const items = listOrderItemsByOrderId(db, row.id).map(mapOrderItem)
-
-  return {
-    id: row.id,
-    order_no: row.order_no,
-    user_id: row.user_id,
-    status: row.status,
-    status_label: row.status_label,
-    total_amount: row.total_amount,
-    subtotal_amount: row.subtotal_amount,
-    shipping_fee: row.shipping_fee,
-    discount_amount: row.discount_amount,
-    payable_amount: row.payable_amount,
-    coupon_id: row.coupon_id,
-    coupon_name_snapshot: row.coupon_name_snapshot,
-    remark: row.remark,
-    receiver_name_snapshot: row.receiver_name_snapshot,
-    receiver_phone_snapshot: row.receiver_phone_snapshot,
-    receiver_region_snapshot: row.receiver_region_snapshot,
-    receiver_address_snapshot: row.receiver_address_snapshot,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    item_count: items.reduce((sum, item) => sum + item.quantity, 0),
-    items
-  }
 }
 
 function mapBooking(row) {
@@ -119,65 +73,51 @@ function loadBooking(db, bookingId) {
   return booking
 }
 
-function restoreOrderInventory(db, orderId, timestamp) {
-  const items = listOrderItemsByOrderId(db, orderId)
-
-  for (const item of items) {
-    const product = findAnyProductById(db, item.product_id)
-    if (!product) {
-      continue
-    }
-
-    const nextStock = product.stock + item.quantity
-    updateProductInventory(db, {
-      id: product.id,
-      stock: nextStock,
-      stock_status: nextStock > 0 ? 'inStock' : 'soldOut',
-      updated_at: timestamp
-    })
-  }
-}
-
 export function getAdminOrders(db, query = {}) {
-  const status = query.status?.trim()
-  return listOrders(db, { status }).map((row) => mapOrder(db, row))
+  const status = typeof query.status === 'string' ? query.status.trim() : ''
+  return orderSummaries(db, listOrders(db, { status }), { admin: true })
 }
 
 export function getAdminOrderDetail(db, orderId) {
-  return mapOrder(db, loadOrder(db, orderId))
+  return orderSummary(db, loadOrder(db, orderId), { admin: true })
+}
+
+function shipmentDetails(payload) {
+  const carrier = requireString(payload.carrier, 'carrier')
+  const tracking = requireString(payload.tracking_no, 'tracking_no')
+  if (carrier.length > 40 || /[\r\n\t]/.test(carrier) || !/^[A-Za-z0-9][A-Za-z0-9-]{4,39}$/.test(tracking)) {
+    throw new AppError(400, 40000, 'invalid shipment details')
+  }
+  return { carrier, tracking }
 }
 
 export function updateAdminOrderStatus(db, orderId, payload) {
-  const targetStatus = requireEnum(payload.status, ['completed', 'cancelled'], 'status')
-  const currentOrder = loadOrder(db, orderId)
+  const status = requireEnum(payload?.status, ['pendingReceipt', 'completed', 'cancelled'], 'status')
+  const shipment = status === 'pendingReceipt' ? shipmentDetails(payload) : null
 
-  if (currentOrder.status === targetStatus) {
-    return mapOrder(db, currentOrder)
-  }
-
-  if (currentOrder.status !== 'pendingShipment') {
-    throw new AppError(409, 40900, 'order status cannot be changed')
-  }
-
-  const transaction = db.transaction(() => {
-    const timestamp = now()
-
-    if (targetStatus === 'cancelled') {
-      restoreOrderInventory(db, orderId, timestamp)
+  return db.transaction(() => {
+    const current = loadOrder(db, orderId)
+    if (current.status === status) {
+      if (shipment && (current.carrier !== shipment.carrier || current.tracking_no !== shipment.tracking)) {
+        throw new AppError(409, 40900, 'shipment already recorded')
+      }
+      return orderSummary(db, current, { admin: true })
     }
-
-    updateOrderStatus(db, {
-      id: orderId,
-      user_id: currentOrder.user_id,
-      status: targetStatus,
-      status_label: ORDER_STATUS_LABELS[targetStatus],
-      updated_at: timestamp
-    })
-  })
-
-  transaction()
-
-  return getAdminOrderDetail(db, orderId)
+    if (current.status !== 'pendingShipment' && !(current.status === 'pendingReceipt' && status === 'completed')) {
+      throw new AppError(409, 40900, 'order status cannot be changed')
+    }
+    if (status === 'cancelled') {
+      cancelUserOrder(db, current.user_id, orderId)
+    } else {
+      const timestamp = now()
+      if (shipment) recordShipment(db, orderId, shipment.carrier, shipment.tracking, timestamp)
+      updateOrderStatus(db, {
+        id: orderId, user_id: current.user_id, status,
+        status_label: ORDER_STATUS_LABELS[status], updated_at: timestamp
+      })
+    }
+    return getAdminOrderDetail(db, orderId)
+  }).immediate()
 }
 
 export function getAdminBookings(db, query = {}) {

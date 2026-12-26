@@ -20,6 +20,7 @@ import {
 import { listUserCouponsController } from '../controllers/userCouponController.js'
 import {
   cancelOrder,
+  confirmReceipt,
   createOrder,
   getUserOrder,
   listUserOrders
@@ -56,6 +57,7 @@ export function createUserRouter() {
   router.get('/orders', listUserOrders)
   router.get('/orders/:id', getUserOrder)
   router.post('/orders/:id/cancel', cancelOrder)
+  router.post('/orders/:id/receipt', confirmReceipt)
   router.post('/bookings', createBooking)
   router.get('/bookings', listUserBookings)
   router.get('/bookings/:id', getUserBooking)

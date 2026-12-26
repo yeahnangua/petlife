@@ -1,5 +1,5 @@
 import { success } from '../utils/apiResponse.js'
-import { cancelUserOrder, createUserOrder, getUserOrderDetail, getUserOrders } from '../services/orderService.js'
+import { confirmUserReceipt, cancelUserOrder, createUserOrder, getUserOrderDetail, getUserOrders } from '../services/orderService.js'
 
 export function createOrder(req, res, next) {
   try {
@@ -35,4 +35,9 @@ export function cancelOrder(req, res, next) {
   } catch (error) {
     next(error)
   }
+}
+
+export function confirmReceipt(req, res) {
+  const order = confirmUserReceipt(req.app.locals.db, req.user.id, req.params.id)
+  res.json(success({ order }))
 }

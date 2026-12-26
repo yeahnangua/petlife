@@ -17,6 +17,8 @@ export const useAccountStore = defineStore('account', {
     allOrders: (state) => sortByCreatedAt([...state.productOrders, ...state.serviceBookings]),
     pendingShipmentCount: (state) =>
       state.productOrders.filter((item) => item.status === 'pendingShipment').length,
+    pendingReceiptCount: (state) =>
+      state.productOrders.filter((item) => item.status === 'pendingReceipt').length,
     pendingServiceCount: (state) =>
       state.serviceBookings.filter((item) => item.status === 'pendingService').length
   },

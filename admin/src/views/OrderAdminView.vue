@@ -1,4 +1,6 @@
 <script setup>
+import { formatStoreTime } from '../../../src/lib/storeTime.js'
+import ShipmentForm from '@/components/ShipmentForm.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useOperationPage } from '@/composables/useOperationPage'
 import StatusTag from '@/components/StatusTag.vue'
@@ -6,7 +8,7 @@ import { useOperationsStore } from '@/stores/operations'
 import { orderStatusFilterOptions } from '@/utils/enumLabels'
 
 const operationsStore = useOperationsStore()
-const { statusFilter, pending, message, refresh, selectItem, confirmStatus, applyStatus } = useOperationPage('order')
+const { query, records, selected, statusFilter, pending, message, refresh, selectItem, confirmStatus, applyStatus } = useOperationPage('order')
 </script>
 
 <template>
@@ -14,7 +16,7 @@ const { statusFilter, pending, message, refresh, selectItem, confirmStatus, appl
     <div class="operations-page__toolbar">
       <div>
         <p class="operations-page__meta">订单管理</p>
-        <h2>发货与售后状态</h2>
+        <h2>订单与发货</h2>
       </div>
       <div class="operations-page__filters">
         <select v-model="statusFilter" aria-label="订单状态" :disabled="operationsStore.submitting">
@@ -27,13 +29,15 @@ const { statusFilter, pending, message, refresh, selectItem, confirmStatus, appl
     <p v-if="operationsStore.error" role="alert" class="operations-page__error">{{ operationsStore.error }}</p>
     <div class="operations-page__layout">
       <aside class="operations-panel">
-        <header class="operations-panel__head">订单列表</header>
+        <header class="operations-panel__head">订单列表 · {{ records.length }}</header>
+        <input v-model="query" class="operations-search" type="search" aria-label="搜索订单"
+          placeholder="订单号、收货人、商品或运单号" autocomplete="off" :disabled="operationsStore.submitting" />
         <div v-if="operationsStore.loading.orders" class="operations-panel__state">正在加载订单...</div>
-        <div v-else-if="!operationsStore.orders.length && !operationsStore.error" class="operations-panel__state">
+        <div v-else-if="!records.length && !operationsStore.error" class="operations-panel__state">
           当前没有符合条件的订单
         </div>
         <button
-          v-for="item in operationsStore.orders"
+          v-for="item in records"
           :key="item.id"
           type="button"
           class="operations-list-item"
@@ -53,11 +57,11 @@ const { statusFilter, pending, message, refresh, selectItem, confirmStatus, appl
       <article class="operations-panel operations-panel--detail">
         <header class="operations-panel__head">订单详情</header>
         <div v-if="operationsStore.loading.orderDetail" class="operations-panel__state">正在加载详情...</div>
-        <template v-else-if="operationsStore.currentOrder">
+        <template v-else-if="selected">
           <div class="operations-detail__header">
             <div>
               <h3>{{ operationsStore.currentOrder.order_no }}</h3>
-              <p>{{ operationsStore.currentOrder.created_at }}</p>
+              <p>{{ formatStoreTime(operationsStore.currentOrder.created_at) }}</p>
             </div>
             <StatusTag
               :status="operationsStore.currentOrder.status"
@@ -103,8 +107,17 @@ const { statusFilter, pending, message, refresh, selectItem, confirmStatus, appl
               <span>¥{{ item.line_total }}</span>
             </article>
           </div>
-          <div v-if="operationsStore.currentOrder.status === 'pendingShipment'" class="operations-detail__actions">
-            <button type="button" class="button-secondary" :disabled="operationsStore.submitting" @click="confirmStatus('cancelled')">
+          <ShipmentForm v-if="operationsStore.currentOrder.status === 'pendingShipment'"
+            :key="operationsStore.currentOrder.id" :disabled="operationsStore.submitting"
+            @ship="confirmStatus('pendingReceipt', $event)" />
+          <section v-if="operationsStore.currentOrder.tracking_no" class="shipment-info">
+            <h4>{{ operationsStore.currentOrder.carrier }}</h4>
+            <strong>{{ operationsStore.currentOrder.tracking_no }}</strong>
+            <p>已发货 · {{ formatStoreTime(operationsStore.currentOrder.shipped_at) }}</p>
+            <p v-if="operationsStore.currentOrder.received_at">顾客已收货 · {{ formatStoreTime(operationsStore.currentOrder.received_at) }}</p>
+          </section>
+          <div v-if="['pendingShipment', 'pendingReceipt'].includes(operationsStore.currentOrder.status)" class="operations-detail__actions">
+            <button v-if="operationsStore.currentOrder.status === 'pendingShipment'" type="button" class="button-secondary" :disabled="operationsStore.submitting" @click="confirmStatus('cancelled')" >
               取消订单
             </button>
             <button type="button" class="button-primary" :disabled="operationsStore.submitting" @click="confirmStatus('completed')">
@@ -115,13 +128,19 @@ const { statusFilter, pending, message, refresh, selectItem, confirmStatus, appl
         <div v-else class="operations-panel__state">选择一条订单查看详情。</div>
       </article>
     </div>
-    <ConfirmDialog v-if="pending" open :title="'确定' + pending.label + '？'"
-      :desc="pending.number + '，确认后无法撤销。'" :confirm-label="pending.label"
+    <ConfirmDialog v-if="pending" open :title="pending.shipment ? '核对发货信息' : '确定' + pending.label + '？'"
+      :desc="pending.shipment ? pending.number + ' · ' + pending.shipment.carrier + ' ' + pending.shipment.tracking_no : pending.number + '，确认后无法撤销。'" :confirm-label="pending.label"
       :danger="pending.status === 'cancelled'" @cancel="pending = null" @confirm="applyStatus" />
   </section>
 </template>
 
 <style scoped>
+.operations-search { display: block; min-width: 0; width: 100%; min-height: 42px; border-radius: 12px; padding: 0 12px; border: 1px solid #d8cbbd; background: white; }
+.operations-panel { min-width: 0; }
+.operations-list-item { overflow-wrap: anywhere; }
+.shipment-info { display: grid; gap: 6px; padding: 16px; background: #edf5eb; border-radius: 16px; overflow-wrap: anywhere; }
+.shipment-info p { font-size: 13px; color: #475a4b; }
+.operations-panel, .operations-detail__grid > div { min-width: 0; overflow-wrap: anywhere; }
 .operations-page {
   display: grid;
   gap: 20px;

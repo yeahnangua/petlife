@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { formatStoreTime } from '@/lib/storeTime'
 import IconSvg from './IconSvg.vue'
 import PriceText from './PriceText.vue'
 import StatusBadge from './StatusBadge.vue'
@@ -9,23 +9,16 @@ const props = defineProps({
   order: { type: Object, required: true }
 })
 
-const router = useRouter()
+
 
 const isService = computed(() => props.order.kind === 'service')
 const kindLabel = computed(() => (isService.value ? '服务预约' : '商品订单'))
 const firstItem = computed(() => props.order.items?.[0] ?? null)
 
-function openDetail() {
-  if (isService.value) {
-    router.push(`/bookings/${props.order.id}`)
-    return
-  }
-  router.push(`/orders/${props.order.id}`)
-}
 </script>
 
 <template>
-  <article class="order-card" @click="openDetail">
+  <router-link class="order-card" :to="(isService ? '/bookings/' : '/orders/') + order.id">
     <header class="order-card__head">
       <span class="order-card__kind" :class="{ 'order-card__kind--service': isService }">
         <IconSvg :name="isService ? 'sparkle' : 'box'" :size="12" :stroke="2" />
@@ -61,18 +54,23 @@ function openDetail() {
       </div>
     </div>
 
+    <p v-if="order.trackingNo" class="order-card__carrier">{{ order.carrier }} · {{ order.trackingNo }}</p>
     <footer class="order-card__foot">
-      <span class="order-card__date">{{ order.createdAt }}</span>
+      <span class="order-card__date">{{ formatStoreTime(order.createdAt).slice(0, 16) }}</span>
       <span class="order-card__total">
         合计
         <PriceText :value="isService ? order.totalAmount : order.payableAmount" size="sm" />
       </span>
     </footer>
-  </article>
+  </router-link>
 </template>
 
 <style scoped>
+.order-card__carrier { overflow-wrap: anywhere; color: var(--color-primary-deep); font-size: var(--text-sm); }
 .order-card {
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4);

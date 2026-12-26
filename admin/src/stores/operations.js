@@ -71,13 +71,13 @@ async function fetchDetail(store, resource, id) {
   }
 }
 
-async function changeStatus(store, resource, id, status) {
+async function changeStatus(store, resource, id, status, ...args) {
   if (store.submitting) return
   const request = store.requests[resource.detail]
   store.submitting = true
   store.error = ''
   try {
-    const data = await resource.update(id, status)
+    const data = await resource.update(id, status, ...args)
     const item = data[resource.key]
     if (request === store.requests[resource.detail]) applyRecord(store, resource, item)
     return item
@@ -100,7 +100,7 @@ export const useOperationsStore = defineStore('admin-operations', {
   actions: {
     fetchOrders(status = '') { return fetchList(this, order, status) },
     fetchOrderDetail(id) { return fetchDetail(this, order, id) },
-    changeOrderStatus(id, status) { return changeStatus(this, order, id, status) },
+    changeOrderStatus(id, status, ...args) { return changeStatus(this, order, id, status, ...args) },
     fetchBookings(status = '') { return fetchList(this, booking, status) },
     fetchBookingDetail(id) { return fetchDetail(this, booking, id) },
     changeBookingStatus(id, status) { return changeStatus(this, booking, id, status) }

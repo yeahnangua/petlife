@@ -6,8 +6,10 @@ import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
-import StatusBadge from '@/components/StatusBadge.vue'
-import { cancelOrder, getOrderDetail } from '@/api/user'
+import { formatStoreTime } from '@/lib/storeTime'
+import { useToast } from '@/composables/useToast'
+import { useAccountStore } from '@/stores/account'
+import { cancelOrder, confirmReceipt, getOrderDetail } from '@/api/user'
 import { adaptOrder } from '@/adapters/order'
 import { formatCurrency } from '@/lib/pricing'
 
@@ -18,21 +20,45 @@ const loading = ref(false)
 const error = ref('')
 const order = ref(null)
 const confirmOpen = ref(false)
-const cancelling = ref(false)
+const saving = ref(false)
+const account = useAccountStore()
+const { toast, success } = useToast()
+const receiving = computed(() => order.value?.status === 'pendingReceipt')
 
-async function cancelCurrentOrder() {
-  if (cancelling.value || order.value?.status !== 'pendingShipment') return
+function setOrder(row) {
+  order.value = adaptOrder(row)
+  const index = account.productOrders.findIndex(item => item.id === row.id)
+  if (index !== -1) account.productOrders[index] = order.value
+}
+
+async function copyTracking() {
+  try {
+    await navigator.clipboard.writeText(order.value.trackingNo)
+    success('运单号已复制')
+  } catch {
+    toast('请长按运单号复制')
+  }
+}
+
+async function submitAction() {
+  if (saving.value || !confirmOpen.value || !['pendingShipment', 'pendingReceipt'].includes(order.value?.status)) return
+  const receive = receiving.value
   confirmOpen.value = false
-  cancelling.value = true
+  saving.value = true
   error.value = ''
   try {
-    const data = await cancelOrder(order.value.id)
-    order.value = adaptOrder(data.order)
+    const data = await (receive ? confirmReceipt : cancelOrder)(order.value.id)
+    setOrder(data.order)
+    success(receive ? '已确认收货' : '订单已取消')
   } catch (err) {
-    if (err.status === 409) await loadOrder()
-    error.value = err.status === 409 ? '订单状态已更新，当前无法取消' : '未能取消订单，请稍后重试'
+    if (err.status === 409) {
+      await loadOrder()
+      error.value = '订单状态已更新，请核对详情'
+    } else {
+      error.value = '暂时无法确认操作结果，请刷新订单后再试'
+    }
   } finally {
-    cancelling.value = false
+    saving.value = false
   }
 }
 
@@ -44,7 +70,7 @@ async function loadOrder() {
 
   try {
     const data = await getOrderDetail(route.params.id)
-    order.value = adaptOrder(data.order)
+    setOrder(data.order)
   } catch (requestError) {
     error.value = requestError instanceof Error ? requestError.message : '订单加载失败'
   } finally {
@@ -70,15 +96,35 @@ onMounted(() => {
         <section class="odetail__status">
           <div class="odetail__status-row">
             <h2 class="odetail__status-label font-display">{{ order.statusLabel }}</h2>
-            <StatusBadge :status="order.status" :label="order.statusLabel" />
+            <button type="button" class="odetail__refresh" :disabled="saving" @click="loadOrder">刷新订单</button>
           </div>
-          <p class="odetail__status-meta">下单时间 {{ order.createdAt }}</p>
+          <p class="odetail__status-meta">下单时间 {{ formatStoreTime(order.createdAt) }}</p>
           <p class="odetail__status-no">订单号 {{ order.orderNo }}</p>
         </section>
+
+        <section v-if="order.trackingNo" class="odetail__card surface-card dispatch">
+          <h3 class="odetail__card-title">{{ order.carrier }}</h3>
+          <div class="dispatch__tracking">
+            <strong>{{ order.trackingNo }}</strong>
+            <button type="button" @click="copyTracking">复制运单号</button>
+          </div>
+          <ol class="dispatch__steps">
+            <li>已下单 <time>{{ formatStoreTime(order.createdAt).slice(5, 16) }}</time></li>
+            <li>已发货 <time>{{ formatStoreTime(order.shippedAt).slice(5, 16) }}</time></li>
+            <li :class="{ waiting: receiving }">{{ receiving ? '待收货' : order.receivedAt ? '已收货' : '已完成' }}
+              <time v-if="order.receivedAt">{{ formatStoreTime(order.receivedAt).slice(5, 16) }}</time>
+            </li>
+          </ol>
+          <button v-if="receiving" type="button" class="button-primary" :disabled="saving" @click="confirmOpen = true">
+            {{ saving ? '正在确认…' : '确认收货' }}
+          </button>
+        </section>
+        <p v-if="error" role="alert">{{ error }}</p>
 
         <!-- 收货信息 -->
         <section class="odetail__card surface-card">
           <h3 class="odetail__card-title">收货信息</h3>
+          <strong v-if="order.receiver">{{ order.receiver }} · {{ order.receiverPhone }}</strong>
           <p class="odetail__address">
             <IconSvg name="location" :size="15" :stroke="1.8" />
             {{ order.address }}
@@ -115,14 +161,16 @@ onMounted(() => {
             </div>
           </div>
         </section>
-        <p v-if="error" role="alert">{{ error }}</p>
         <button v-if="order.status === 'pendingShipment'" type="button" class="button-secondary"
-          :disabled="cancelling" @click="confirmOpen = true">{{ cancelling ? '取消中…' : '取消订单' }}</button>
+          :disabled="saving" @click="confirmOpen = true">{{ saving ? '取消中…' : '取消订单' }}</button>
         <button type="button" class="button-primary" @click="router.replace('/orders')">查看全部订单</button>
       </div>
-      <ConfirmDialog v-if="confirmOpen" open danger title="确定取消这笔订单？"
+      <ConfirmDialog v-if="confirmOpen && receiving" open title="包裹已收到？"
+        desc="请先核对商品数量和状态。确认收货后订单将完成。" confirm-label="确认收货"
+        @confirm="submitAction" @cancel="confirmOpen = false" />
+      <ConfirmDialog v-else-if="confirmOpen" open danger title="确定取消这笔订单？"
         :desc="order.couponId ? '取消后无法恢复，已使用的优惠券不会退回。' : '取消后无法恢复，需要重新下单。'"
-        confirm-label="取消订单" @confirm="cancelCurrentOrder" @cancel="confirmOpen = false" />
+        confirm-label="取消订单" @confirm="submitAction" @cancel="confirmOpen = false" />
     </template>
 
     <EmptyState
@@ -137,6 +185,17 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.odetail__refresh { min-height: 40px; padding: 0 14px; border: 1px solid #ffffff66; color: white; border-radius: 24px; }
+.dispatch__tracking { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dispatch__tracking strong { font-family: var(--font-mono); overflow-wrap: anywhere; user-select: all; }
+.dispatch__tracking button { flex: none; background: var(--color-primary-tint); color: var(--color-primary-deep); padding: 10px 12px; border-radius: 22px; font-size: var(--text-sm); }
+.dispatch__steps { display: flex; padding: 0; margin: 10px 0; list-style: none; }
+.dispatch__steps li { position: relative; flex: 1; display: grid; gap: 5px; text-align: center; align-content: start; font-size: 14px; color: var(--color-primary-deep); }
+.dispatch__steps li::before { content: ''; margin: 0 auto 5px; z-index: 1; width: 10px; height: 10px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px var(--color-primary-tint); }
+.dispatch__steps li + li::after { content: ''; position: absolute; right: 50%; top: 4px; width: 100%; border-top: 2px solid currentColor; }
+.dispatch__steps .waiting { color: var(--color-text-mute); }
+.dispatch__steps .waiting::after { border-top-style: dashed; }
+.dispatch__steps time { font-size: 11px; color: var(--color-text-soft); font-variant-numeric: tabular-nums; }
 .odetail {
   padding-top: var(--space-2);
   padding-bottom: var(--space-6);
@@ -170,12 +229,12 @@ onMounted(() => {
 }
 
 .odetail__status-meta {
-  color: rgba(247, 244, 236, 0.66);
+  color: rgba(247, 244, 236, 0.9);
   font-size: var(--text-xs);
 }
 
 .odetail__status-no {
-  color: rgba(247, 244, 236, 0.5);
+  color: rgba(247, 244, 236, 0.86);
   font-size: var(--text-2xs);
   font-family: var(--font-mono);
 }

@@ -25,10 +25,10 @@ export function getOrderDetail(id) {
   return request(`/api/admin/orders/${id}`)
 }
 
-export function updateOrderStatus(id, status) {
+export function updateOrderStatus(id, status, shipment) {
   return request(`/api/admin/orders/${id}/status`, {
     method: 'POST',
-    body: { status }
+    body: { ...shipment, status }
   })
 }
 

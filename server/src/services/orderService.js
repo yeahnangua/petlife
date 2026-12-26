@@ -1,3 +1,4 @@
+import { ORDER_STATUS_LABELS, orderSummaries, orderSummary } from './orderSummary.js'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../utils/appError.js'
 import { requireString } from '../utils/validators.js'
@@ -9,6 +10,7 @@ import {
   findOrderById,
   findSubmittedOrderId,
   recordOrderRequest,
+  recordReceipt,
   listOrderItemsByOrderId,
   listOrdersByUserId,
   updateOrderStatus
@@ -16,12 +18,6 @@ import {
 import { findAnyProductById, updateProductInventory } from '../repositories/productRepository.js'
 import { getCart } from './cartService.js'
 import { PRODUCT_ORDER_SHIPPING_FEE, getRedeemableCoupon, markCouponUsed } from './couponService.js'
-
-const ORDER_STATUS_LABELS = {
-  pendingShipment: '待发货',
-  completed: '已完成',
-  cancelled: '已取消'
-}
 
 function now() {
   return new Date().toISOString().slice(0, 19).replace('T', ' ')
@@ -40,52 +36,8 @@ function formatOrderNumber(date = new Date()) {
   return `PO${parts.join('')}${randomUUID().slice(0, 4).toUpperCase()}`
 }
 
-function getStatusLabel(status) {
-  return ORDER_STATUS_LABELS[status] ?? status
-}
-
 function getUnitPrice(product) {
   return product.member_price ?? product.price
-}
-
-function mapOrderItem(row) {
-  return {
-    id: row.id,
-    product_id: row.product_id,
-    product_title_snapshot: row.product_title_snapshot,
-    product_cover_snapshot: row.product_cover_snapshot,
-    spec_label_snapshot: row.spec_label_snapshot,
-    unit_price_snapshot: row.unit_price_snapshot,
-    quantity: row.quantity,
-    line_total: row.line_total
-  }
-}
-
-function mapOrder(db, row) {
-  const items = listOrderItemsByOrderId(db, row.id).map(mapOrderItem)
-
-  return {
-    id: row.id,
-    order_no: row.order_no,
-    status: row.status,
-    status_label: row.status_label,
-    total_amount: row.total_amount,
-    subtotal_amount: row.subtotal_amount,
-    shipping_fee: row.shipping_fee,
-    discount_amount: row.discount_amount,
-    payable_amount: row.payable_amount,
-    coupon_id: row.coupon_id,
-    coupon_name_snapshot: row.coupon_name_snapshot,
-    remark: row.remark,
-    receiver_name_snapshot: row.receiver_name_snapshot,
-    receiver_phone_snapshot: row.receiver_phone_snapshot,
-    receiver_region_snapshot: row.receiver_region_snapshot,
-    receiver_address_snapshot: row.receiver_address_snapshot,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    item_count: items.reduce((sum, item) => sum + item.quantity, 0),
-    items
-  }
 }
 
 function getSelectedCartItems(db, userId) {
@@ -226,7 +178,7 @@ export function createUserOrder(db, userId, payload) {
       order_no: formatOrderNumber(),
       user_id: userId,
       status: 'pendingShipment',
-      status_label: getStatusLabel('pendingShipment'),
+      status_label: ORDER_STATUS_LABELS.pendingShipment,
       total_amount: productPayableAmount,
       subtotal_amount: subtotalAmount,
       shipping_fee: shippingFee,
@@ -269,21 +221,19 @@ export function createUserOrder(db, userId, payload) {
 }
 
 export function getUserOrders(db, userId) {
-  return listOrdersByUserId(db, userId).map((row) => mapOrder(db, row))
+  return orderSummaries(db, listOrdersByUserId(db, userId))
 }
 
 export function getUserOrderDetail(db, userId, orderId) {
-  return mapOrder(db, loadOwnedOrder(db, userId, orderId))
+  return orderSummary(db, loadOwnedOrder(db, userId, orderId))
 }
 
 export function cancelUserOrder(db, userId, orderId) {
-  const currentOrder = loadOwnedOrder(db, userId, orderId)
-
-  if (currentOrder.status !== 'pendingShipment') {
-    throw new AppError(409, 40900, 'order cannot be cancelled')
-  }
-
   const transaction = db.transaction(() => {
+    const currentOrder = loadOwnedOrder(db, userId, orderId)
+    if (currentOrder.status !== 'pendingShipment') {
+      throw new AppError(409, 40900, 'order cannot be cancelled')
+    }
     const timestamp = now()
     const items = listOrderItemsByOrderId(db, orderId)
 
@@ -291,7 +241,7 @@ export function cancelUserOrder(db, userId, orderId) {
       id: orderId,
       user_id: userId,
       status: 'cancelled',
-      status_label: getStatusLabel('cancelled'),
+      status_label: ORDER_STATUS_LABELS.cancelled,
       updated_at: timestamp
     })
 
@@ -305,7 +255,23 @@ export function cancelUserOrder(db, userId, orderId) {
     }
   })
 
-  transaction()
+  transaction.immediate()
 
   return getUserOrderDetail(db, userId, orderId)
+}
+
+export function confirmUserReceipt(db, userId, orderId) {
+  return db.transaction(() => {
+    const order = loadOwnedOrder(db, userId, orderId)
+    if (order.status === 'completed' && order.received_at) return orderSummary(db, order)
+    if (order.status !== 'pendingReceipt') throw new AppError(409, 40900, 'order is not awaiting receipt')
+
+    const timestamp = now()
+    recordReceipt(db, orderId, timestamp)
+    updateOrderStatus(db, {
+      id: orderId, user_id: userId, status: 'completed',
+      status_label: ORDER_STATUS_LABELS.completed, updated_at: timestamp
+    })
+    return getUserOrderDetail(db, userId, orderId)
+  }).immediate()
 }

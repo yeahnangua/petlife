@@ -1,4 +1,5 @@
 <script setup>
+import { formatStoreTime } from '../../../src/lib/storeTime.js'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useOperationPage } from '@/composables/useOperationPage'
 import StatusTag from '@/components/StatusTag.vue'
@@ -6,7 +7,7 @@ import { useOperationsStore } from '@/stores/operations'
 import { bookingStatusFilterOptions } from '@/utils/enumLabels'
 
 const operationsStore = useOperationsStore()
-const { statusFilter, pending, message, refresh, selectItem, confirmStatus, applyStatus } = useOperationPage('booking')
+const { query, records, selected, statusFilter, pending, message, refresh, selectItem, confirmStatus, applyStatus } = useOperationPage('booking')
 </script>
 
 <template>
@@ -27,13 +28,15 @@ const { statusFilter, pending, message, refresh, selectItem, confirmStatus, appl
     <p v-if="operationsStore.error" role="alert" class="operations-page__error">{{ operationsStore.error }}</p>
     <div class="operations-page__layout">
       <aside class="operations-panel">
-        <header class="operations-panel__head">预约列表</header>
+        <header class="operations-panel__head">预约列表 · {{ records.length }}</header>
+        <input v-model="query" class="operations-search" type="search" aria-label="搜索预约"
+          placeholder="预约号、服务、宠物或门店" autocomplete="off" :disabled="operationsStore.submitting" />
         <div v-if="operationsStore.loading.bookings" class="operations-panel__state">正在加载预约...</div>
-        <div v-else-if="!operationsStore.bookings.length && !operationsStore.error" class="operations-panel__state">
+        <div v-else-if="!records.length && !operationsStore.error" class="operations-panel__state">
           当前没有符合条件的预约
         </div>
         <button
-          v-for="item in operationsStore.bookings"
+          v-for="item in records"
           :key="item.id"
           type="button"
           class="operations-list-item"
@@ -53,11 +56,11 @@ const { statusFilter, pending, message, refresh, selectItem, confirmStatus, appl
       <article class="operations-panel operations-panel--detail">
         <header class="operations-panel__head">预约详情</header>
         <div v-if="operationsStore.loading.bookingDetail" class="operations-panel__state">正在加载详情...</div>
-        <template v-else-if="operationsStore.currentBooking">
+        <template v-else-if="selected">
           <div class="operations-detail__header">
             <div>
               <h3>{{ operationsStore.currentBooking.booking_no }}</h3>
-              <p>{{ operationsStore.currentBooking.created_at }}</p>
+              <p>{{ formatStoreTime(operationsStore.currentBooking.created_at) }}</p>
             </div>
             <StatusTag
               :status="operationsStore.currentBooking.status"
@@ -117,6 +120,9 @@ const { statusFilter, pending, message, refresh, selectItem, confirmStatus, appl
 </template>
 
 <style scoped>
+.operations-search { display: block; min-width: 0; width: 100%; min-height: 42px; border-radius: 12px; padding: 0 12px; border: 1px solid #d8cbbd; background: white; }
+.operations-panel { min-width: 0; }
+.operations-list-item { overflow-wrap: anywhere; }
 .operations-page {
   display: grid;
   gap: 20px;

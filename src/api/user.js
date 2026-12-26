@@ -108,6 +108,10 @@ export function getOrderDetail(id) {
   return request(`/api/user/orders/${id}`)
 }
 
+export function confirmReceipt(id) {
+  return request(`/api/user/orders/${id}/receipt`, { method: 'POST' })
+}
+
 export function cancelOrder(id) {
   return request(`/api/user/orders/${id}/cancel`, {
     method: 'POST'

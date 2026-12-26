@@ -1,0 +1,62 @@
+import { groupOrderItems, listOrderItemsByOrderId } from '../repositories/orderRepository.js'
+
+export const ORDER_STATUS_LABELS = {
+  pendingShipment: '待发货',
+  pendingReceipt: '待收货',
+  completed: '已完成',
+  cancelled: '已取消'
+}
+
+function mapOrderItem(row) {
+  return {
+    id: row.id,
+    product_id: row.product_id,
+    product_title_snapshot: row.product_title_snapshot,
+    product_cover_snapshot: row.product_cover_snapshot,
+    spec_label_snapshot: row.spec_label_snapshot,
+    unit_price_snapshot: row.unit_price_snapshot,
+    quantity: row.quantity,
+    line_total: row.line_total
+  }
+}
+
+function mapOrder(row, rows, admin) {
+  const items = rows.map(mapOrderItem)
+
+  return {
+    id: row.id,
+    order_no: row.order_no,
+    ...(admin ? { user_id: row.user_id } : {}),
+    carrier: row.carrier,
+    tracking_no: row.tracking_no,
+    shipped_at: row.shipped_at,
+    received_at: row.received_at,
+    status: row.status,
+    status_label: row.status_label,
+    total_amount: row.total_amount,
+    subtotal_amount: row.subtotal_amount,
+    shipping_fee: row.shipping_fee,
+    discount_amount: row.discount_amount,
+    payable_amount: row.payable_amount,
+    coupon_id: row.coupon_id,
+    coupon_name_snapshot: row.coupon_name_snapshot,
+    remark: row.remark,
+    receiver_name_snapshot: row.receiver_name_snapshot,
+    receiver_phone_snapshot: row.receiver_phone_snapshot,
+    receiver_region_snapshot: row.receiver_region_snapshot,
+    receiver_address_snapshot: row.receiver_address_snapshot,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    item_count: items.reduce((sum, item) => sum + item.quantity, 0),
+    items
+  }
+}
+
+export function orderSummary(db, row, { admin = false } = {}) {
+  return mapOrder(row, listOrderItemsByOrderId(db, row.id), admin)
+}
+
+export function orderSummaries(db, rows, { admin = false } = {}) {
+  const items = groupOrderItems(db, rows)
+  return rows.map(row => mapOrder(row, items.get(row.id), admin))
+}

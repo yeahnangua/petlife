@@ -15,6 +15,8 @@ const orderIntroComplete = ref(false)
 const orderIntroPending = ref(false)
 let pendingOrderResults = false
 
+const search = ref('')
+
 const kindTabs = [
   { id: 'product', label: '商品订单' },
   { id: 'service', label: '服务预约' }
@@ -23,6 +25,7 @@ const kindTabs = [
 const productStatusTabs = [
   { id: 'all', label: '全部' },
   { id: 'pendingShipment', label: '待发货' },
+  { id: 'pendingReceipt', label: '待收货' },
   { id: 'completed', label: '已完成' },
   { id: 'cancelled', label: '已取消' }
 ]
@@ -54,12 +57,12 @@ function replaceQuery(nextQuery) {
 }
 
 const activeKind = computed({
-  get: () => route.query.kind || 'product',
+  get: () => route.query.kind === 'service' ? 'service' : 'product',
   set: (value) => replaceQuery({ kind: value, status: '' })
 })
 
 const activeStatus = computed({
-  get: () => route.query.status || 'all',
+  get: () => currentStatusTabs.value.find(tab => tab.id === route.query.status)?.id || 'all',
   set: (value) => replaceQuery({ status: value === 'all' ? '' : value })
 })
 
@@ -67,16 +70,20 @@ const currentStatusTabs = computed(() =>
   activeKind.value === 'service' ? serviceStatusTabs : productStatusTabs
 )
 
+watch(activeKind, () => { search.value = '' })
 const visibleOrders = computed(() => {
   const source = activeKind.value === 'service'
     ? accountStore.serviceBookings
     : accountStore.productOrders
 
-  if (activeStatus.value === 'all') {
-    return source
-  }
-
-  return source.filter((order) => order.status === activeStatus.value)
+  const query = search.value.trim().toLowerCase()
+  return source.filter(order => {
+    if (activeStatus.value !== 'all' && order.status !== activeStatus.value) return false
+    if (!query) return true
+    const fields = [order.orderNo, order.carrier, order.trackingNo, order.service?.title, order.store,
+      order.pet?.name, order.scheduledAt, ...(order.items?.map(item => item.title) || [])]
+    return fields.some(value => value?.toLowerCase().includes(query))
+  })
 })
 
 const orderListKey = computed(() => [
@@ -124,7 +131,7 @@ useGsapMotion(
         y: 0,
         scale: 1,
         duration: 0.46,
-        stagger: 0.06,
+        stagger: Math.min(0.06, 0.3 / orderItems.length),
         ease: 'back.out(1.16)',
         clearProps: 'transform,opacity,visibility'
       }, '<0.02')
@@ -157,7 +164,7 @@ async function animateOrderResults() {
       y: 0,
       scale: 1,
       duration: 0.4,
-      stagger: 0.05,
+      stagger: Math.min(0.05, 0.3 / orderItems.length),
       ease: 'power3.out',
       overwrite: true,
       clearProps: 'transform,opacity,visibility'
@@ -185,6 +192,7 @@ async function animateOrderResults() {
         type="button"
         class="orders__tab orders__kind-tab"
         :class="{ 'is-active': activeKind === tab.id }"
+        :aria-pressed="activeKind === tab.id"
         @click="activeKind = tab.id"
       >
         {{ tab.label }}
@@ -199,34 +207,38 @@ async function animateOrderResults() {
         type="button"
         class="orders__tab orders__status-tab"
         :class="{ 'is-active': activeStatus === tab.id }"
+        :aria-pressed="activeStatus === tab.id"
         @click="activeStatus = tab.id"
       >
         {{ tab.label }}
       </button>
     </section>
 
+    <input v-model="search" class="orders__search" type="search" autocomplete="off" aria-label="搜索当前记录"
+      :placeholder="activeKind === 'service' ? '搜索预约号、门店、服务或宠物' : '搜索商品、订单号或运单号'" />
     <div v-if="accountStore.loading" class="orders__stack">
       <SkeletonBlock variant="card" />
       <SkeletonBlock variant="card" />
     </div>
 
+    <EmptyState v-else-if="accountStore.error" title="订单记录加载失败" :description="accountStore.error"
+      action-label="重新加载" @action="accountStore.fetchOrdersAndBookings()" />
     <section v-else-if="visibleOrders.length" class="orders__stack">
       <OrderCard v-for="order in visibleOrders" :key="order.id" :order="order" />
     </section>
-    <EmptyState
-      v-else
-      icon="order"
-      :title="accountStore.error ? '订单记录加载失败' : '这个状态下还没有订单'"
-      :description="accountStore.error || '可以先从首页或者服务页逛一逛，再回来查看。'"
-      action-label="回首页"
-      @action="router.push('/')"
-    />
+    <EmptyState v-else-if="search.trim()" title="没有找到匹配的记录" description="试试其他关键词或状态"
+      action-label="清空搜索" @action="search = ''" />
+    <EmptyState v-else icon="order" title="这个状态下还没有订单"
+      :action-label="activeKind === 'service' ? '去预约' : '逛逛商品'"
+      @action="router.push(activeKind === 'service' ? '/service' : '/products')" />
   </div>
 </template>
 
 <style scoped>
+.orders__search { min-width: 0; width: 100%; border: 1px solid var(--color-border); background: var(--color-surface); border-radius: 24px; padding: 10px 17px; min-height: 44px; font-size: 16px; }
 .orders {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   padding-bottom: var(--space-6);
   align-content: start;
@@ -283,15 +295,15 @@ async function animateOrderResults() {
 
 .orders__status {
   display: flex;
-  gap: var(--space-2);
+  gap: 5px;
   overflow-x: auto;
   padding-bottom: 2px;
 }
 
 .orders__status-tab {
   flex-shrink: 0;
-  min-height: 32px;
-  padding: 0 var(--space-4);
+  min-height: 38px;
+  padding: 0 clamp(8px, 2vw, 16px);
   border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-full);
   background: var(--color-surface);

@@ -15,6 +15,9 @@ function loadMigrationSql() {
 export function migrate(db) {
   db.exec(loadMigrationSql())
   ensureOrderPricingColumns(db)
+  for (const column of ['carrier', 'tracking_no', 'shipped_at', 'received_at']) {
+    addColumnIfMissing(db, 'orders', column, "TEXT NOT NULL DEFAULT ''")
+  }
   ensureCouponCampaignTargetColumns(db)
   ensureBookingPricingColumns(db)
   addColumnIfMissing(db, 'bookings', 'start_snapshot', "TEXT NOT NULL DEFAULT ''")

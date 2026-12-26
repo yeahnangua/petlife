@@ -13,6 +13,20 @@ export function useOperationPage(kind) {
   const select = isOrder ? store.fetchOrderDetail : store.fetchBookingDetail
   const change = isOrder ? store.changeOrderStatus : store.changeBookingStatus
   const current = computed(() => isOrder ? store.currentOrder : store.currentBooking)
+  const query = ref('')
+  const records = computed(() => {
+    const rows = isOrder ? store.orders : store.bookings
+    const term = query.value.trim().toLowerCase()
+    if (!term) return rows
+    return rows.filter(row => {
+      const fields = isOrder
+        ? [row.order_no, row.receiver_name_snapshot, row.carrier, row.tracking_no,
+            ...(row.items || []).map(item => item.product_title_snapshot)]
+        : [row.booking_no, row.store_name_snapshot, row.pet_name_snapshot, row.service_title_snapshot, row.scheduled_at]
+      return fields.some(value => value?.toLowerCase().includes(term))
+    })
+  })
+  const selected = computed(() => current.value && records.value.some(row => row.id === current.value.id))
   const pending = ref(null)
   const message = ref('')
   const statusFilter = computed({
@@ -32,22 +46,24 @@ export function useOperationPage(kind) {
     return select(id).catch(() => {})
   }
 
-  function confirmStatus(status) {
+  function confirmStatus(status, shipment) {
     const item = current.value
     if (!item || store.submitting) return
     const number = isOrder ? item.order_no : item.booking_no
-    const label = status === 'completed' ? '标记完成' : (isOrder ? '取消订单' : '取消预约')
-    pending.value = { id: item.id, status, label, number }
+    const label = shipment ? '确认发货' : status === 'completed' ? '标记完成' : (isOrder ? '取消订单' : '取消预约')
+    pending.value = { id: item.id, status, label, number, shipment }
   }
 
   async function applyStatus() {
     const target = pending.value
     pending.value = null
     if (!target || current.value?.id !== target.id || store.submitting) return
-    const item = await change(target.id, target.status).catch(() => null)
+    const item = await (target.shipment
+      ? change(target.id, target.status, target.shipment)
+      : change(target.id, target.status)).catch(() => null)
     if (item) message.value = target.number + ' · ' + item.status_label
   }
 
   watch(statusFilter, refresh, { immediate: true })
-  return { statusFilter, pending, message, refresh, selectItem, confirmStatus, applyStatus }
+  return { query, records, selected, statusFilter, pending, message, refresh, selectItem, confirmStatus, applyStatus }
 }
