@@ -39,6 +39,10 @@ export function getPets() {
   return request('/api/user/pets')
 }
 
+export function claimCoupon(id) {
+  return request(`/api/user/coupons/${encodeURIComponent(id)}/claim`, { method: 'POST' })
+}
+
 export function getCoupons(params = {}) {
   return request(withQuery('/api/user/coupons', params))
 }

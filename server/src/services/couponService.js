@@ -3,6 +3,7 @@ import { AppError } from '../utils/appError.js'
 import { requireEnum, requireString } from '../utils/validators.js'
 import { findUserById } from '../repositories/userRepository.js'
 import {
+  claimableCampaigns,
   countAvailableUserCoupons,
   createCouponCampaign,
   createUserCoupon,
@@ -97,6 +98,7 @@ function mapCampaign(row) {
     discount_amount: row.discount_amount,
     min_order_amount: row.min_order_amount,
     target_type: row.target_type || 'product',
+    self_claim: Boolean(row.self_claim),
     total_limit: row.total_limit,
     issued_count: row.issued_count,
     status: row.status,
@@ -220,6 +222,7 @@ export function createAdminCouponCampaign(db, payload) {
     min_order_amount: parseAmount(payload.min_order_amount, 'min_order_amount'),
     total_limit: parseAmount(payload.total_limit ?? 0, 'total_limit'),
     target_type: normalizeCouponTarget(payload.target_type),
+    self_claim: payload.self_claim === true ? 1 : 0,
     issued_count: 0,
     status: 'active',
     ...campaignPeriod(payload),
@@ -245,6 +248,7 @@ export function updateAdminCouponCampaign(db, campaignId, payload) {
     min_order_amount: parseAmount(payload.min_order_amount, 'min_order_amount'),
     total_limit: parseAmount(payload.total_limit ?? 0, 'total_limit'),
     target_type: normalizeCouponTarget(payload.target_type ?? current.target_type ?? 'product'),
+    self_claim: payload.self_claim === undefined ? current.self_claim : Number(payload.self_claim === true),
     status: requireEnum(payload.status, ['active', 'disabled'], 'status'),
     ...campaignPeriod(payload),
     updated_at: now()
@@ -274,21 +278,40 @@ export function issueCouponToUser(db, campaignId, payload) {
     if (campaign.valid_to < timestamp) {
       throw new AppError(409, 40912, '优惠活动已过期')
     }
-    const coupon = {
-      id: `uc_${randomUUID().slice(0, 10)}`,
-      campaign_id: campaignId,
-      user_id: userId,
-      status: 'available',
-      issued_at: timestamp,
-      used_at: '',
-      used_order_id: '',
-      created_at: timestamp,
-      updated_at: timestamp
-    }
+    return issue(db, campaignId, userId, timestamp)
+  }).immediate()
+}
 
-    createUserCoupon(db, coupon)
-    incrementCampaignIssuedCount(db, campaignId, timestamp)
-    return mapIssuedCoupon(findIssuedCouponById(db, coupon.id))
+function issue(db, campaignId, userId, timestamp) {
+  const coupon = {
+    id: `uc_${randomUUID().slice(0, 10)}`,
+    campaign_id: campaignId,
+    user_id: userId,
+    status: 'available',
+    issued_at: timestamp,
+    used_at: '',
+    used_order_id: '',
+    created_at: timestamp,
+    updated_at: timestamp
+  }
+
+  createUserCoupon(db, coupon)
+  incrementCampaignIssuedCount(db, campaignId, timestamp)
+  return mapIssuedCoupon(findIssuedCouponById(db, coupon.id))
+}
+
+export function getCouponOffers(db, userId) {
+  return claimableCampaigns(db, userId, now())
+}
+
+export function claimCoupon(db, userId, campaignId) {
+  return db.transaction(() => {
+    const timestamp = now()
+    const [eligible] = claimableCampaigns(db, userId, timestamp, campaignId)
+    if (!eligible) {
+      throw new AppError(409, 40912, '该券已领取或活动已结束，请查看最新券包')
+    }
+    return issue(db, campaignId, userId, timestamp)
   }).immediate()
 }
 

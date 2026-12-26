@@ -110,6 +110,7 @@ export function createCouponCampaign(db, campaign) {
         min_order_amount,
         total_limit,
         target_type,
+        self_claim,
         issued_count,
         status,
         valid_from,
@@ -125,6 +126,7 @@ export function createCouponCampaign(db, campaign) {
         @min_order_amount,
         @total_limit,
         @target_type,
+        @self_claim,
         @issued_count,
         @status,
         @valid_from,
@@ -146,6 +148,7 @@ export function updateCouponCampaign(db, campaign) {
           min_order_amount = @min_order_amount,
           total_limit = @total_limit,
           target_type = @target_type,
+          self_claim = @self_claim,
           status = @status,
           valid_from = @valid_from,
           valid_to = @valid_to,
@@ -260,4 +263,22 @@ export function updateUserCouponStatus(db, coupon) {
       WHERE id = @id
     `
   ).run(coupon)
+}
+
+// Include all historical issues in the exclusion. Spending or disabling a
+// coupon never makes an account eligible for the same public offer again.
+export function claimableCampaigns(db, userId, timestamp, campaignId = null) {
+  return db.prepare(`
+    SELECT c.id, c.name, c.description, c.target_type, c.discount_amount,
+           c.min_order_amount, c.valid_from, c.valid_to
+    FROM coupon_campaigns c
+    WHERE c.self_claim=1 AND c.status='active' AND c.discount_amount>0
+      AND (@campaignId IS NULL OR c.id=@campaignId)
+      AND c.valid_from<=@timestamp AND c.valid_to>=@timestamp
+      AND (c.total_limit=0 OR c.issued_count<c.total_limit)
+      AND NOT EXISTS (
+        SELECT 1 FROM user_coupons uc WHERE uc.user_id=@userId AND uc.campaign_id=c.id
+      )
+    ORDER BY c.valid_to, c.discount_amount DESC, c.id
+  `).all({ userId, timestamp, campaignId })
 }

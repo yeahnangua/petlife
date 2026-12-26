@@ -136,9 +136,9 @@ async function handleLogout() {
         <!-- 积分与权益 -->
         <router-link class="me__points surface-card" to="/coupons">
           <div class="me__points-info">
-            <p class="me__pet-eyebrow">积分与权益</p>
+            <p class="me__pet-eyebrow">领券中心</p>
             <h3 class="me__points-value font-display">{{ profile.points }} <small>积分</small></h3>
-            <p class="me__pet-meta">{{ profile.couponCount }} 张可用券 · 完整权益看会员页</p>
+            <p class="me__pet-meta">{{ profile.couponCount }} 张可用券 · 去领券或查看使用条件</p>
           </div>
           <span class="me__points-cta">
             <IconSvg name="gift" :size="18" :stroke="1.7" />

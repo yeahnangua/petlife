@@ -1,7 +1,7 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { claimCoupon } from '@/api/user'
 import EmptyState from '@/components/EmptyState.vue'
-import IconSvg from '@/components/IconSvg.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import { formatStoreTime } from '@/lib/storeTime'
 import { useCouponStore } from '@/stores/coupons'
@@ -22,9 +22,28 @@ function couponTerms(coupon) {
   return threshold + ' · 有效期至 ' + formatStoreTime(coupon.validTo)
 }
 
-onMounted(() => {
-  couponStore.fetchCoupons()
-})
+let active = true
+const busy = ref('')
+const notice = ref('')
+function refresh() {
+  return couponStore.fetchCoupons({ offers: 1 })
+}
+async function claim(offer) {
+  if (busy.value) return
+  busy.value = offer.id
+  notice.value = ''
+  try {
+    await claimCoupon(offer.id)
+    notice.value = '已领取「' + offer.name + '」，结算时可选择使用'
+  } catch (error) {
+    notice.value = error.message || '领券失败，请重试'
+  } finally {
+    if (active) await refresh()
+    busy.value = ''
+  }
+}
+onMounted(refresh)
+onBeforeUnmount(() => { active = false })
 </script>
 
 <template>
@@ -34,6 +53,7 @@ onMounted(() => {
       <h1 class="coupons__title font-display">我的优惠券</h1>
     </header>
 
+    <p v-if="notice" class="wallet-notice" role="status">{{ notice }}</p>
     <div v-if="couponStore.loading" class="coupons__stack">
       <SkeletonBlock variant="card" />
       <SkeletonBlock variant="card" />
@@ -45,10 +65,24 @@ onMounted(() => {
       title="优惠券加载失败"
       :description="couponStore.error"
       action-label="重新加载"
-      @action="couponStore.fetchCoupons()"
+      @action="refresh"
     />
 
-    <template v-else-if="sections.length">
+    <template v-else-if="sections.length || couponStore.offers.length">
+      <section v-if="couponStore.offers.length" class="coupons__stack">
+        <h2 class="coupons__section-title">可领取 · 每个活动每人限领一次</h2>
+        <article v-for="offer in couponStore.offers" :key="offer.id" class="coupons__item coupons__offer">
+          <div class="coupons__amount"><small>¥</small><strong>{{ offer.amount }}</strong></div>
+          <div class="coupons__body">
+            <h3>{{ offer.name }}<span class="coupons__target">{{ offer.targetLabel }}</span></h3>
+            <p>{{ offer.description }}</p>
+            <span>{{ couponTerms({ ...offer, walletActive: true }) }}</span>
+          </div>
+          <button class="coupons__action" type="button" :disabled="!!busy" :aria-label="'领取' + offer.name" @click="claim(offer)">
+            {{ busy === offer.id ? '领取中' : '领取' }}
+          </button>
+        </article>
+      </section>
       <section v-for="section in sections" :key="section.title" class="coupons__stack">
         <h2 class="coupons__section-title">{{ section.title }} · {{ section.coupons.length }}</h2>
         <article v-for="coupon in section.coupons" :key="coupon.id" class="coupons__item surface-card"
@@ -62,7 +96,10 @@ onMounted(() => {
             <p>{{ coupon.description }}</p>
             <span>{{ couponTerms(coupon) }}</span>
           </div>
-          <IconSvg v-if="section.active" name="coupon" :size="20" :stroke="1.8" />
+          <div v-if="section.active" class="coupons__links">
+            <RouterLink v-if="coupon.targetType !== 'service'" to="/products" class="coupons__action">选商品</RouterLink>
+            <RouterLink v-if="coupon.targetType !== 'product'" to="/service" class="coupons__action">约服务</RouterLink>
+          </div>
         </article>
       </section>
       <p class="coupons__timezone">以上时间均为北京时间</p>
@@ -74,7 +111,7 @@ onMounted(() => {
       title="暂无优惠券"
       description="可用优惠券会在这里显示。"
       action-label="刷新"
-      @action="couponStore.fetchCoupons()"
+      @action="refresh"
     />
   </div>
 </template>
@@ -177,4 +214,14 @@ onMounted(() => {
 .coupons__item--muted { background: var(--color-surface-warm); }
 .coupons__item--muted .coupons__amount { color: var(--color-text-soft); }
 .coupons__timezone { margin-top: var(--space-4); color: var(--color-text-soft); font-size: var(--text-xs); }
+.coupons__offer { background: #fff2dd; border: 1px dashed #ca814e; }
+.coupons__action { display: grid; place-items: center; border-radius: 24px; color: white; background: #2e5744; min-height: 44px; padding: 8px 14px; font-size: 14px; font-weight: 700; }
+.coupons__links { display: flex; gap: 6px; flex-wrap: wrap; }
+.coupons__body, .wallet-notice { overflow-wrap: anywhere; }
+.wallet-notice { color: #2c533d; background: #e7f3df; border-radius: 12px; padding: 12px; margin-bottom: 16px; }
+@media (max-width: 550px) {
+  .coupons__item { grid-template-columns: minmax(62px, auto) minmax(0, 1fr); }
+  .coupons__links, .coupons__item > button { grid-column: 1/-1; }
+  .coupons__action { flex: 1; }
+}
 </style>

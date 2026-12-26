@@ -18,7 +18,7 @@ import {
   removeCartItem,
   updateCartItem
 } from '../controllers/userCartController.js'
-import { listUserCouponsController } from '../controllers/userCouponController.js'
+import { claimUserCoupon, listUserCouponsController } from '../controllers/userCouponController.js'
 import {
   cancelOrder,
   confirmReceipt,
@@ -56,6 +56,7 @@ export function createUserRouter() {
   router.delete('/cart/items/:id', removeCartItem)
   router.delete('/cart/invalid-items', clearInvalidCartItems)
   router.get('/coupons', listUserCouponsController)
+  router.post('/coupons/:id/claim', claimUserCoupon)
   router.post('/orders', createOrder)
   router.get('/orders', listUserOrders)
   router.get('/orders/:id', getUserOrder)

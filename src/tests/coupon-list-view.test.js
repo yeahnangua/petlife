@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
 const userApi = vi.hoisted(() => ({
-  getCoupons: vi.fn()
+  claimCoupon: vi.fn(), getCoupons: vi.fn()
 }))
 
 vi.mock('@/api/user', () => userApi)
@@ -82,7 +82,7 @@ describe('coupon list view', () => {
 
     await flushPromises()
 
-    expect(userApi.getCoupons).toHaveBeenCalledWith({})
+    expect(userApi.getCoupons).toHaveBeenCalledWith({ offers: 1 })
     expect(wrapper.text()).toContain('我的优惠券')
     expect(wrapper.text()).toContain('购物车唤醒券')
     expect(wrapper.text()).toContain('商品券')
@@ -108,6 +108,20 @@ describe('coupon list view', () => {
     expect(wrapper.text()).toContain('尚未生效 · 2027-01-01 00:00:00')
     expect(wrapper.text()).toContain('优惠券已过期')
     expect(wrapper.text()).not.toContain('待使用')
+  })
+
+  it('refreshes offers after a claim conflict and leaves other coupons available', async () => {
+    const offer = { id: 'offer', name: '新活动', discount_amount: 5, target_type: 'service' }
+    userApi.getCoupons.mockResolvedValueOnce({ offers: [offer] }).mockResolvedValueOnce({ list: [] })
+    userApi.claimCoupon.mockRejectedValueOnce(new Error('已领完'))
+    const wrapper = mount(CouponListView)
+    await flushPromises()
+    await wrapper.get('button[aria-label="领取新活动"]').trigger('click')
+    await flushPromises()
+    expect(userApi.claimCoupon).toHaveBeenCalledWith('offer')
+    expect(wrapper.get('[role=status]').text()).toContain('已领完')
+    expect(wrapper.find('.coupons__offer').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('keeps the best applicable discount, ignoring late responses and clearing stale coupons on failure', async () => {

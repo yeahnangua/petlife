@@ -45,6 +45,7 @@ function adaptCoupon(coupon = {}) {
 export const useCouponStore = defineStore('coupons', {
   state: () => ({
     items: [],
+    offers: [],
     activeRequest: null,
     loading: false,
     error: ''
@@ -68,10 +69,12 @@ export const useCouponStore = defineStore('coupons', {
       try {
         const data = await getCoupons(params)
         if (request !== this.activeRequest) return []
+        this.offers = (data.offers || []).map(adaptCoupon)
         this.items = (data.list || []).map(adaptCoupon)
         return this.items
       } catch (error) {
         if (request !== this.activeRequest) return []
+        this.offers = []
         this.items = []
         this.error = error instanceof Error ? error.message : '优惠券加载失败'
         return []

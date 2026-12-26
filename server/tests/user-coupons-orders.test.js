@@ -40,6 +40,55 @@ describe('user coupons and order redemption', () => {
     }
   })
 
+  it('keeps campaigns private by default and checks dates, status and previous issues at claim time', async () => {
+    const { app, authHeader, ctx, db } = createSeededApp(cleanups)
+    const payload = {
+      name: '到店立减', description: '门店服务券', discount_amount: 8, target_type: 'service',
+      min_order_amount: 25, valid_from: '2020-01-01 00:00:00', valid_to: '2099-12-31 23:59:59'
+    }
+    const admin = builder => builder.set('x-admin-key', ctx.adminKey)
+    const base = '/api/admin/coupon-campaigns'
+    const item = (await admin(request(app).post(base)).send(payload).expect(201)).body.data.item
+    const path = '/api/user/coupons/' + item.id + '/claim'
+    const offers = async () => (await request(app).get('/api/user/coupons?offers=1').set(authHeader)).body.data.offers
+    const claim = () => request(app).post(path).set(authHeader).send({ user_id: 'not-my-account' })
+    const edit = props => admin(request(app).put(base + '/' + item.id))
+      .send({ ...payload, self_claim: true, status: 'active', ...props }).expect(200)
+    await request(app).post(path).expect(401)
+    expect(await offers()).toEqual([])
+    await claim().expect(409)
+    for (const override of [{ status: 'disabled' }, { valid_to: '2020-01-02 00:00:00' }, { valid_from: '2099-01-01 00:00:00' }]) {
+      await edit(override)
+      expect(await offers()).toEqual([])
+      await claim().expect(409)
+    }
+    await edit({})
+    expect(await offers()).toEqual([expect.objectContaining({ id: item.id, target_type: 'service' })])
+    const results = await Promise.all([claim(), claim()])
+    expect(results.map(r => r.status).sort()).toEqual([201, 409])
+    const issued = results.find(r => r.status === 201).body.data.item
+    expect(issued.user_id).toBe('u_demo_001')
+    expect(await offers()).toEqual([])
+    db.prepare("UPDATE user_coupons SET status='used' WHERE id=?").run(issued.id)
+    await claim().expect(409)
+    expect(db.prepare('SELECT issued_count FROM coupon_campaigns WHERE id=?').get(item.id).issued_count).toBe(1)
+  })
+
+  it('reserves the final public issue once across customer and staff requests', async () => {
+    const { app, authHeader, ctx } = createSeededApp(cleanups)
+    const base = '/api/admin/coupon-campaigns'
+    const post = (route, body) => request(app).post(base + route).set('x-admin-key', ctx.adminKey).send(body)
+    const { id } = (await post('', {
+      name: '最后一张', description: '限额', discount_amount: 2, min_order_amount: 0, total_limit: 1,
+      self_claim: true, valid_from: '2020-01-01 00:00:00', valid_to: '2099-12-31 23:59:59'
+    })).body.data.item
+    const responses = await Promise.all([
+      request(app).post('/api/user/coupons/' + id + '/claim').set(authHeader),
+      post('/' + id + '/issue', { user_id: 'u_demo_001' })
+    ])
+    expect(responses.map(r => r.status).sort()).toEqual([201, 409])
+  })
+
   it('lists account-owned coupons with checkout availability', async () => {
     const { app, authHeader } = createSeededApp(cleanups)
 

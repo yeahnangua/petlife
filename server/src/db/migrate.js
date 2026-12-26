@@ -20,6 +20,7 @@ export function migrate(db) {
     addColumnIfMissing(db, 'orders', column, "TEXT NOT NULL DEFAULT ''")
   }
   ensureCouponCampaignTargetColumns(db)
+  addColumnIfMissing(db, 'coupon_campaigns', 'self_claim', 'INTEGER NOT NULL DEFAULT 0 CHECK(self_claim IN (0,1))')
   ensureBookingPricingColumns(db)
   addColumnIfMissing(db, 'bookings', 'start_snapshot', "TEXT NOT NULL DEFAULT ''")
   addColumnIfMissing(db, 'bookings', 'duration_snapshot', 'INTEGER NOT NULL DEFAULT 0')

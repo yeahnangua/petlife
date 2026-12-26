@@ -1,4 +1,5 @@
 <script setup>
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { onMounted, reactive, ref } from 'vue'
 import {
   createCouponCampaign,
@@ -16,6 +17,7 @@ const campaigns = ref([])
 const issuedCoupons = ref([])
 const issueUserId = ref('')
 const notice = ref('')
+const publishing = ref(null)
 const appliedUserId = ref('u_demo_001')
 const issuedFilterUserId = ref('u_demo_001')
 
@@ -56,7 +58,7 @@ function defaultCampaign() {
   const start = Date.now()
   return {
     name: '', description: '', discount_amount: 0, min_order_amount: 0,
-    target_type: 'product', total_limit: 0,
+    target_type: 'product', total_limit: 0, self_claim: false,
     valid_from: storeTime(start), valid_to: storeTime(start + 30 * 86400000)
   }
 }
@@ -136,6 +138,7 @@ function formatCouponTarget(targetType) {
 
 function serializeCampaignForm() {
   return {
+    ...(campaignForm.self_claim ? { self_claim: true } : {}),
     name: campaignForm.name.trim(),
     description: campaignForm.description.trim(),
     discount_amount: Number(campaignForm.discount_amount),
@@ -178,13 +181,15 @@ async function submitCampaign() {
   }
 }
 
-async function updateCampaignStatus(campaign, status) {
+async function updateCampaignStatus(campaign, status, selfClaim) {
+  publishing.value = null
   saving.value = true
   notice.value = ''
   error.value = ''
 
   try {
     const data = await updateCouponCampaign(campaign.id, {
+      ...(selfClaim === undefined ? {} : { self_claim: selfClaim }),
       name: campaign.name,
       description: campaign.description,
       discount_amount: campaign.discount_amount,
@@ -252,6 +257,11 @@ onMounted(() => {
       </div>
     </div>
 
+    <ConfirmDialog :open="!!publishing" title="向所有会员开放领券？"
+      :desc="publishing ? '活动「' + publishing.name + '」将出现在会员券包。每个账号限领一次，定向发放和自领共用发行上限。' : ''"
+      confirm-label="开放自领" @cancel="publishing = null"
+      @confirm="updateCampaignStatus(publishing, publishing.status, true)" />
+
     <form class="coupon-form" @submit.prevent="submitCampaign">
       <label>
         <span>活动名称</span>
@@ -287,8 +297,15 @@ onMounted(() => {
         <span>失效时间（北京时间）</span>
         <input v-model="campaignForm.valid_to" required type="datetime-local" step="1" data-test="campaign-valid-to" />
       </label>
+      <label>
+        <span>领券方式</span>
+        <select v-model="campaignForm.self_claim" data-test="campaign-public">
+          <option :value="false">仅后台发放</option>
+          <option :value="true">开放会员自领 · 每人限领一次</option>
+        </select>
+      </label>
       <button type="submit" class="button-primary" :disabled="saving || loading" data-test="create-campaign">
-        创建优惠券
+        {{ campaignForm.self_claim ? '创建并开放自领' : '创建优惠券' }}
       </button>
     </form>
 
@@ -313,6 +330,7 @@ onMounted(() => {
       </header>
       <article v-for="item in campaigns" :key="item.id" class="admin-table__row coupon-row">
         <span data-label="名称">{{ item.name }}
+          <small>{{ item.self_claim ? '会员可自领' : '仅后台发放' }}</small>
           <small>至 {{ storeTime(utcTimestamp(item.valid_to)).replace('T', ' ') }}</small>
         </span>
         <span data-label="优惠内容">{{ formatCouponTarget(item.target_type) }} · 满 {{ item.min_order_amount }} 减 {{ item.discount_amount }} · {{ item.description }}</span>
@@ -320,6 +338,10 @@ onMounted(() => {
         <span data-label="发行">{{ item.issued_count }} / {{ item.total_limit || '不限' }}</span>
         <div class="admin-table__actions">
           <button type="button" :disabled="saving || !issueUserId.trim() || item.status === 'disabled' || issueLabel(item) !== '发放'" :data-test="`issue-${item.id}`" @click="submitIssue(item)">{{ issueLabel(item) }}</button>
+          <button v-if="item.self_claim" type="button" :disabled="saving || loading"
+            title="已发出的券仍可使用" @click="updateCampaignStatus(item, item.status, false)">关闭自领</button>
+          <button v-else-if="item.status === 'active' && issueLabel(item) === '发放'" type="button"
+            :disabled="saving || loading" @click="publishing = item">开放自领</button>
           <button
             v-if="item.status === 'disabled'"
             type="button"
@@ -518,6 +540,8 @@ onMounted(() => {
 
 .admin-table__actions {
   gap: 8px;
+  flex-wrap: wrap;
+  padding-block: 8px;
 }
 
 .admin-table__actions button,
@@ -553,5 +577,5 @@ onMounted(() => {
 }
 small { display: block; color: #536e60; }
 [role=status] { background: #eaf4e8; color: #284835; padding: 12px; border-radius: 12px; }
-.coupon-form input, .coupon-issue input, .coupon-filter input { min-width: 0; width: 100%; font-size: 14px; }
+.coupon-form select, .coupon-form input, .coupon-issue input, .coupon-filter input { min-width: 0; width: 100%; font-size: 14px; }
 </style>
