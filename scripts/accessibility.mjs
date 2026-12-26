@@ -13,7 +13,7 @@ const storefront = [
   '/support', '/support/order/order_001', '/support/booking/booking_001', '/addresses/new', '/pets', '/coupons', '/ai-consult'
 ]
 const operations = [
-  '/login', '/', '/orders', '/bookings', '/products', '/stores', '/services',
+  '/login', '/', '/orders', '/bookings', '/products', '/products?ledger', '/stores', '/services',
   '/categories', '/time-slots', '/coupons', '/reviews', '/schedule', '/support', '/support/order/order_001'
 ]
 const widths = [320, 390, 768, 1024, 1360]
@@ -66,6 +66,10 @@ async function audit(base, paths) {
     await page.goto(base + path, { waitUntil: 'networkidle' })
     assert.equal(new URL(page.url()).hash.split('?')[0], '#' + path.split('?')[0], site + path)
     await page.locator('main').first().waitFor()
+    if (path === '/products?ledger') {
+      await page.getByRole('button', { name: /调库存/ }).first().click()
+      await page.getByLabel('变动类型').waitFor()
+    }
     if (path === '/pets') {
       await page.locator('.journal header').first().waitFor()
       await page.getByRole('button', { name: '记体重' }).click()

@@ -327,5 +327,7 @@ describe('user order apis', () => {
     expect(stock()).toBe(45)
     await request(app).post(`/api/user/orders/${order.id}/cancel`).set(authHeader).expect(200)
     expect(stock()).toBe(48)
+    expect(db.prepare('SELECT kind,previous,balance FROM stock_movements WHERE order_id=? ORDER BY id').all(order.id))
+      .toEqual([{ kind: 'sale', previous: 48, balance: 45 }, { kind: 'cancel', previous: 45, balance: 48 }])
   })
 })

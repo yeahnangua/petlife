@@ -17,7 +17,8 @@ import {
   listOrdersByUserId,
   updateOrderStatus
 } from '../repositories/orderRepository.js'
-import { findAnyProductById, updateProductInventory } from '../repositories/productRepository.js'
+import { changeStock } from './inventory.js'
+import { findAnyProductById } from '../repositories/productRepository.js'
 import { getCart } from './cartService.js'
 import { PRODUCT_ORDER_SHIPPING_FEE, getRedeemableCoupon, markCouponUsed } from './couponService.js'
 
@@ -106,16 +107,17 @@ function getDirectSpecLabel(product, options) {
 }
 
 function buildOrderItems(db, cartItems) {
-  const reservedQuantityByProductId = new Map()
+  const reservations = new Map()
 
-  return cartItems.map((item, index) => {
-    const product = findAnyProductById(db, item.productId)
+  const lines = cartItems.map((item, index) => {
+    const reservation = reservations.get(item.productId)
+    const product = reservation?.product ?? findAnyProductById(db, item.productId)
     if (!product || product.status !== 'active') {
       throw new AppError(409, 40900, 'product is unavailable')
     }
 
-    const reservedQuantity = (reservedQuantityByProductId.get(product.id) ?? 0) + item.quantity
-    reservedQuantityByProductId.set(product.id, reservedQuantity)
+    const reservedQuantity = (reservation?.quantity ?? 0) + item.quantity
+    reservations.set(product.id, { product, quantity: reservedQuantity })
 
     if (product.stock_status === 'soldOut' || product.stock < reservedQuantity) {
       throw new AppError(409, 40900, 'product stock is insufficient')
@@ -127,31 +129,26 @@ function buildOrderItems(db, cartItems) {
     }
 
     return {
-      reservedQuantity,
-      product,
-      orderItem: {
-        id: `oi_${String(index + 1).padStart(2, '0')}_${randomUUID().slice(0, 6)}`,
-        product_id: product.id,
-        product_title_snapshot: product.title,
-        product_cover_snapshot: product.cover_url,
-        spec_label_snapshot: item.options ? getDirectSpecLabel(product, item.options) : item.specLabel,
-        unit_price_snapshot: unitPrice,
-        quantity: item.quantity,
-        line_total: unitPrice * item.quantity
-      }
+      id: `oi_${String(index + 1).padStart(2, '0')}_${randomUUID().slice(0, 6)}`,
+      product_id: product.id,
+      product_title_snapshot: product.title,
+      product_cover_snapshot: product.cover_url,
+      spec_label_snapshot: item.options ? getDirectSpecLabel(product, item.options) : item.specLabel,
+      unit_price_snapshot: unitPrice,
+      quantity: item.quantity,
+      line_total: unitPrice * item.quantity
     }
   })
+  return { lines, reservations }
 }
 
-function updateInventory(db, product, delta, timestamp) {
-  const nextStock = product.stock + delta
-
-  updateProductInventory(db, {
-    id: product.id,
-    stock: nextStock,
-    stock_status: nextStock > 0 ? 'inStock' : 'soldOut',
-    updated_at: timestamp
-  })
+// All variants of a product draw from one stock balance.
+function quantitiesByProduct(items) {
+  const quantities = new Map()
+  for (const item of items) {
+    quantities.set(item.product_id, (quantities.get(item.product_id) || 0) + item.quantity)
+  }
+  return quantities
 }
 
 export function createUserOrder(db, userId, payload) {
@@ -169,8 +166,8 @@ export function createUserOrder(db, userId, payload) {
     const address = getAddressSnapshot(db, userId, addressId)
     const selectedCartItems = getCheckoutItems(db, userId, payload)
     const timestamp = now()
-    const pendingOrderItems = buildOrderItems(db, selectedCartItems)
-    const subtotalAmount = pendingOrderItems.reduce((sum, item) => sum + item.orderItem.line_total, 0)
+    const { lines, reservations } = buildOrderItems(db, selectedCartItems)
+    const subtotalAmount = lines.reduce((sum, item) => sum + item.line_total, 0)
     const coupon = getRedeemableCoupon(db, userId, payload.coupon_id, subtotalAmount, 'product')
     const discountAmount = coupon ? Math.min(coupon.discount_amount, subtotalAmount) : 0
     const productPayableAmount = Math.max(subtotalAmount - discountAmount, 0)
@@ -211,13 +208,9 @@ export function createUserOrder(db, userId, payload) {
       markCouponUsed(db, coupon.id, order.id, timestamp)
     }
 
-    for (const item of pendingOrderItems) {
-      createOrderItem(db, {
-        ...item.orderItem,
-        order_id: order.id
-      })
-      // Each line was priced against the same pre-order stock snapshot.
-      updateInventory(db, item.product, -item.reservedQuantity, timestamp)
+    for (const line of lines) createOrderItem(db, { ...line, order_id: order.id })
+    for (const { product, quantity } of reservations.values()) {
+      changeStock(db, product, product.stock - quantity, 'sale', { orderId: order.id })
     }
 
     if (!payload.direct_item) {
@@ -256,13 +249,9 @@ export function cancelUserOrder(db, userId, orderId) {
       updated_at: timestamp
     })
 
-    for (const item of items) {
-      const product = findAnyProductById(db, item.product_id)
-      if (!product) {
-        continue
-      }
-
-      updateInventory(db, product, item.quantity, timestamp)
+    for (const [id, quantity] of quantitiesByProduct(items)) {
+      const product = findAnyProductById(db, id)
+      if (product) changeStock(db, product, product.stock + quantity, 'cancel', { orderId })
     }
   })
 

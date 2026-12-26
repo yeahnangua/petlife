@@ -30,6 +30,8 @@ import {
   updateAdminOrder
 } from '../controllers/adminOrderController.js'
 import {
+  inventoryHistory,
+  adjustStock,
   createProduct,
   createProductAiDraft,
   deleteProduct,
@@ -77,6 +79,8 @@ export function createAdminRouter() {
   router.get('/products', listAdminProducts)
   router.post('/products/ai-draft', createProductAiDraft)
   router.post('/products', createProduct)
+  router.get('/products/:id/inventory', inventoryHistory)
+  router.post('/products/:id/inventory', adjustStock)
   router.put('/products/:id', updateProduct)
   router.delete('/products/:id', deleteProduct)
 

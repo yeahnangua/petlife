@@ -1,4 +1,5 @@
 <script setup>
+import InventoryDialog from '@/components/InventoryDialog.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import RemoveCatalogItem from '@/components/RemoveCatalogItem.vue'
 import { computed, onMounted, ref } from 'vue'
@@ -17,6 +18,7 @@ const statusFilter = ref('all')
 const route = useRoute()
 const router = useRouter()
 const query = ref('')
+const inventoryId = ref('')
 const reloadOpen = ref(false)
 const conflict = ref(false)
 const saveError = ref('')
@@ -119,7 +121,10 @@ onMounted(() => {
         <span data-label="标题">{{ item.title }}</span>
         <span data-label="分类">{{ categoryNameById.get(item.category_id) || item.category_slug }}</span>
         <span data-label="库存" :class="{ warning: item.low_stock || !item.stock }">
-          {{ item.stock }} 件 · {{ item.low_stock ? '低库存' : getStockStatusLabel(item.stock ? item.stock_status : 'soldOut') }}
+          <button class="stock-link" type="button" :aria-description="item.title" @click="inventoryId = item.id">
+            <b>{{ item.stock }} 件 · {{ item.low_stock ? '低库存' : getStockStatusLabel(item.stock ? item.stock_status : 'soldOut') }}</b>
+            <span>调库存 / 查流水</span>
+          </button>
           <strong v-if="item.waiting_count"> · {{ item.waiting_count }} 人等到货</strong>
         </span>
         <span data-label="状态">{{ getPublishStatusLabel(item.status) }}</span>
@@ -131,6 +136,7 @@ onMounted(() => {
       </article>
     </div>
 
+    <InventoryDialog v-if="inventoryId" :id="inventoryId" @close="inventoryId = ''" @changed="catalogStore.fetchProducts().catch(() => {})" />
     <ProductFormDialog
       v-model="catalogStore.dialogs.product.open"
       :initial-value="catalogStore.dialogs.product.item"
@@ -145,6 +151,8 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.stock-link { display: grid; min-height: 44px; text-align: left; padding: 0; border: 0; background: none; }
+.stock-link span { color: #246148; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .warning { color: #9d431e; font-weight: 650; }
 .admin-list-page {
   display: grid;

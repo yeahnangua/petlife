@@ -27,6 +27,7 @@ const expectedTables = [
   'reviews',
   'service_images',
   'services',
+  'stock_movements',
   'store_slot_limits',
   'stores',
   'support_messages',

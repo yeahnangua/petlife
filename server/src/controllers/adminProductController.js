@@ -1,3 +1,4 @@
+import { getInventory, adjustInventory } from '../services/inventory.js'
 import { success } from '../utils/apiResponse.js'
 import {
   createAdminProduct,
@@ -54,4 +55,12 @@ export function deleteProduct(req, res, next) {
   } catch (error) {
     next(error)
   }
+}
+
+export function inventoryHistory(req, res) {
+  res.json(success(getInventory(req.app.locals.db, req.params.id, req.query.before)))
+}
+
+export function adjustStock(req, res) {
+  res.json(success(adjustInventory(req.app.locals.db, req.params.id, req.body)))
 }

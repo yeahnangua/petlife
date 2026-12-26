@@ -146,3 +146,11 @@ export function deleteTimeSlot(id) {
     method: 'DELETE'
   })
 }
+
+export function getInventory(id, before) {
+  return request(withQuery(`/api/admin/products/${encodeURIComponent(id)}/inventory`, { before }))
+}
+
+export function adjustInventory(id, body) {
+  return request(`/api/admin/products/${encodeURIComponent(id)}/inventory`, { method: 'POST', body })
+}

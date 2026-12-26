@@ -1,3 +1,4 @@
+import { recordMovement } from './inventory.js'
 import { isLowStock } from '../utils/inventory.js'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../utils/appError.js'
@@ -418,6 +419,7 @@ export function createAdminProduct(db, payload) {
     }
 
     createProduct(db, record)
+    recordMovement(db, { id: record.id, stock: 0 }, record.stock, 'initial')
     replaceProductImages(db, record.id, product.image_urls)
     return record.id
   })
@@ -442,6 +444,7 @@ export function updateAdminProduct(db, productId, payload) {
       summary_json: JSON.stringify(product.summary),
       updated_at: now()
     })
+    recordMovement(db, existing, product.stock, 'edit')
     replaceProductImages(db, productId, product.image_urls)
   })
 
