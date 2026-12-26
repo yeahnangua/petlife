@@ -7,6 +7,7 @@ import { ensureDemoCoupons, seed } from './db/seed.js'
 import { apiCache } from './middleware/apiCache.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import { notFound } from './middleware/notFound.js'
+import { securityHeaders } from './middleware/securityHeaders.js'
 import { createAuthRouter } from './routes/auth.js'
 import { createAdminRouter } from './routes/admin.js'
 import { createPublicRouter } from './routes/public.js'
@@ -59,6 +60,8 @@ export function createApp(overrides = {}) {
   mkdirSync(config.uploadDir, { recursive: true })
 
   const app = express()
+  app.disable('x-powered-by')
+  app.use(securityHeaders)
   app.locals.config = config
   app.locals.db = db
   app.locals.aiChatClient = overrides.aiChatClient ?? createSiliconFlowChatClient(config)

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import { mkdirSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { basename, extname, join, relative, sep } from 'node:path'
@@ -73,6 +75,48 @@ function normalizeRemoteImageUrl(value) {
   return url
 }
 
+function isPrivateIpv4(address) {
+  const parts = address.split('.').map(Number)
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return false
+  const [first, second] = parts
+  return first === 0 || first === 10 || first === 127 ||
+    (first === 100 && second >= 64 && second <= 127) ||
+    (first === 169 && second === 254) ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && (second === 0 || second === 168)) ||
+    (first === 198 && second >= 18 && second <= 19) ||
+    first >= 224
+}
+
+function isPrivateIp(address) {
+  const value = address.toLowerCase().replace(/^\[|\]$/g, '')
+  if (isIP(value) === 4) return isPrivateIpv4(value)
+  if (isIP(value) !== 6) return false
+  if (value.startsWith('::ffff:')) return isPrivateIpv4(value.slice(7))
+  return value === '::' || value === '::1' || value.startsWith('fc') || value.startsWith('fd') ||
+    value.startsWith('fe8') || value.startsWith('fe9') || value.startsWith('fea') || value.startsWith('feb')
+}
+
+async function assertSafeRemoteImageHost(url, config) {
+  if (config.allowPrivateImageUrls) return
+
+  const hostname = url.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  if (hostname === 'localhost' || hostname.endsWith('.localhost') || isPrivateIp(hostname)) {
+    throw new AppError(400, 40000, 'image url host is not allowed')
+  }
+
+  let records
+  try {
+    records = (await lookup(hostname, { all: true })).map((item) => item.address)
+  } catch (_error) {
+    throw new AppError(400, 40000, 'image url host could not be resolved')
+  }
+
+  if (records.some(isPrivateIp)) {
+    throw new AppError(400, 40000, 'image url host is not allowed')
+  }
+}
+
 async function saveImageBuffer(buffer, fileInfo, config) {
   if (buffer.byteLength > MAX_IMAGE_SIZE) {
     throw new AppError(400, 40000, 'image file is too large')
@@ -115,6 +159,7 @@ export function getUploadedImage(file, config) {
 
 export async function downloadUploadedImageFromUrl(sourceUrl, config, fetchImpl = globalThis.fetch) {
   const url = normalizeRemoteImageUrl(sourceUrl)
+  await assertSafeRemoteImageHost(url, config)
 
   if (typeof fetchImpl !== 'function') {
     throw new AppError(500, 50000, 'server fetch is unavailable')

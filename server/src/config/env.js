@@ -76,6 +76,9 @@ export function loadEnv(overrides = {}) {
     dbPath: resolve(serverRoot, overrides.dbPath ?? env.DB_PATH ?? './data/petlife.sqlite'),
     adminKey: overrides.adminKey ?? env.ADMIN_KEY ?? 'petlife-admin-demo',
     uploadDir: resolve(serverRoot, overrides.uploadDir ?? env.UPLOAD_DIR ?? './uploads'),
+    // Keep server-side image imports off private networks by default. Local
+    // integration tests may opt in with the explicit override.
+    allowPrivateImageUrls: overrides.allowPrivateImageUrls ?? env.ALLOW_PRIVATE_IMAGE_URLS === '1',
     baseUrl: overrides.baseUrl ?? env.BASE_URL ?? `http://127.0.0.1:${Number(env.PORT ?? 8787)}`,
     mobileAppUrl: overrides.mobileAppUrl ?? env.MOBILE_APP_URL ?? 'http://127.0.0.1:5173/',
     wechatOfficialAccountAppId:

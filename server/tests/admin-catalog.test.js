@@ -14,7 +14,7 @@ const PNG_1X1 = Buffer.from(
   'base64'
 )
 
-function createSeededApp(cleanups) {
+function createSeededApp(cleanups, { allowPrivateImageUrls = true } = {}) {
   const ctx = createTestContext()
   cleanups.push(() => ctx.cleanup())
 
@@ -28,6 +28,7 @@ function createSeededApp(cleanups) {
     adminKey: ctx.adminKey,
     dbPath: ctx.dbPath,
     uploadDir: ctx.uploadDir,
+    allowPrivateImageUrls,
     database: db
   })
 
@@ -127,6 +128,20 @@ describe('admin upload and catalog apis', () => {
 
     const relativePath = response.body.data.file.url.replace('/uploads/', '')
     expect(existsSync(join(ctx.uploadDir, relativePath))).toBe(true)
+  })
+
+  it('blocks private-network image imports unless explicitly enabled', async () => {
+    const { app, ctx } = createSeededApp(cleanups, { allowPrivateImageUrls: false })
+
+    const response = await withAdminKey(
+      ctx,
+      request(app)
+        .post('/api/admin/uploads/images/from-url')
+        .send({ url: 'http://127.0.0.1:8787/internal.png' })
+    )
+
+    expect(response.status).toBe(400)
+    expect(response.body.message).toBe('image url host is not allowed')
   })
 
   it('supports category, store, and time-slot crud for unreferenced records', async () => {

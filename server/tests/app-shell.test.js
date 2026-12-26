@@ -30,6 +30,25 @@ describe('backend app shell', () => {
     expect(Array.isArray(response.body.data.list)).toBe(true)
   })
 
+  it('sets baseline browser security headers without exposing the framework', async () => {
+    const ctx = createTestContext()
+    cleanups.push(() => ctx.cleanup())
+
+    const app = createApp({
+      adminKey: ctx.adminKey,
+      dbPath: ctx.dbPath,
+      uploadDir: ctx.uploadDir
+    })
+
+    const response = await request(app).get('/api/health')
+
+    expect(response.headers['x-powered-by']).toBeUndefined()
+    expect(response.headers['x-content-type-options']).toBe('nosniff')
+    expect(response.headers['x-frame-options']).toBe('DENY')
+    expect(response.headers['referrer-policy']).toBe('strict-origin-when-cross-origin')
+    expect(response.headers['permissions-policy']).toBe('camera=(self), microphone=(), geolocation=()')
+  })
+
   it('rejects admin categories access without x-admin-key', async () => {
     const ctx = createTestContext()
     cleanups.push(() => ctx.cleanup())
