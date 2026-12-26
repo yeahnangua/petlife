@@ -2,7 +2,7 @@ import { readReviews } from '../controllers/reviewController.js'
 import { lookup } from '../controllers/favoriteController.js'
 import { Router } from 'express'
 import { createAiConsult } from '../controllers/aiConsultController.js'
-import { recognizeVisualSearch, scoreVisualSearch } from '../controllers/visualSearchController.js'
+import { getVisualSearchOptions, recognizeVisualSearch, scoreVisualSearch } from '../controllers/visualSearchController.js'
 import {
   getProduct,
   getService,
@@ -26,6 +26,7 @@ export function createPublicRouter() {
   router.get('/stores', listStores)
   router.get('/stores/:id/slots', listStoreSlots)
   router.post('/ai-consult', createAiConsult)
+  router.get('/visual-search/options', getVisualSearchOptions)
   router.post('/visual-search/recognize', recognizeVisualSearch)
   router.post('/visual-search/similarity', scoreVisualSearch)
 

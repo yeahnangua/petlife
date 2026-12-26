@@ -154,14 +154,27 @@ export function loadImageElement(src) {
   return new Promise((resolve, reject) => {
     const image = new Image()
     image.crossOrigin = 'anonymous'
-    image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('商品图片加载失败'))
+    const timer = setTimeout(() => {
+      image.removeAttribute('src')
+      reject(new Error('商品图片加载超时'))
+    }, 10000)
+    image.onload = () => {
+      clearTimeout(timer)
+      resolve(image)
+    }
+    image.onerror = () => {
+      clearTimeout(timer)
+      reject(new Error('商品图片加载失败'))
+    }
     image.src = src
   })
 }
 
 async function getProductImageEmbedding(imageUrl, { model, imageLoader }) {
   if (!productEmbeddingCache.has(imageUrl)) {
+    if (productEmbeddingCache.size >= 180) {
+      productEmbeddingCache.delete(productEmbeddingCache.keys().next().value)
+    }
     productEmbeddingCache.set(
       imageUrl,
       imageLoader(imageUrl)
@@ -179,25 +192,28 @@ async function getProductImageEmbedding(imageUrl, { model, imageLoader }) {
 export async function buildProductImageSimilarities(
   products = [],
   queryEmbedding = [],
-  { modelLoader = loadMobileNetModel, imageLoader = loadImageElement } = {}
+  { modelLoader = loadMobileNetModel, imageLoader = loadImageElement, cancelled = () => false } = {}
 ) {
-  if (!queryEmbedding.length) return {}
+  if (!queryEmbedding.length || cancelled()) return {}
 
   const model = await modelLoader()
-  const entries = await Promise.all(products.map(async (product) => {
-    const imageUrl = product.cover || product.image || product.imageUrl
-    if (!product.id || !imageUrl) return null
-
-    try {
-      const productEmbedding = await getProductImageEmbedding(imageUrl, { model, imageLoader })
-      const similarity = Math.max(0, cosineSimilarity(queryEmbedding, productEmbedding))
-      return [product.id, Math.round(similarity * 100)]
-    } catch {
-      return null
+  const entries = []
+  // A full page of simultaneous tensor allocations can exhaust mobile GPU memory.
+  let cursor = 0
+  async function compareNext() {
+    while (cursor < products.length && !cancelled()) {
+      const product = products[cursor++]
+      const imageUrl = product.cover || product.image || product.imageUrl
+      if (!product.id || !imageUrl || product.stockStatus === 'soldOut' || product.stock === 0) continue
+      try {
+        const vector = await getProductImageEmbedding(imageUrl, { model, imageLoader })
+        const similarity = Math.max(0, cosineSimilarity(queryEmbedding, vector))
+        entries.push([product.id, Math.round(similarity * 100)])
+      } catch { /* Keep other catalog photos searchable. */ }
     }
-  }))
-
-  return Object.fromEntries(entries.filter(Boolean))
+  }
+  await Promise.all([compareNext(), compareNext()])
+  return Object.fromEntries(entries)
 }
 
 export async function recognizeImageElement(imageElement, { modelLoader = loadMobileNetModel, topK = 10 } = {}) {

@@ -29,3 +29,9 @@ export async function recognizeVisualSearch(req, res, next) {
     next(error)
   }
 }
+
+export function getVisualSearchOptions(req, res) {
+  const config = req.app.locals.config
+  res.set('Cache-Control', 'no-store')
+  res.json(success({ vision: Boolean(config.visionApiKey), scoring: Boolean(config.imageSearchApiKey) }))
+}

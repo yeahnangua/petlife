@@ -8,6 +8,7 @@ import { useCatalogStore } from '@/stores/catalog'
 import SearchView from '@/views/SearchView.vue'
 
 vi.mock('@/api/public', () => ({
+  getVisualSearchOptions: vi.fn().mockResolvedValue({ vision: true, scoring: true }),
   getCategories: vi.fn(),
   getProductDetail: vi.fn(),
   getProducts: vi.fn(),
@@ -23,6 +24,13 @@ vi.mock('@/api/public', () => ({
     },
     labels: ['主粮包装'],
     model: 'deepseek-test-model'
+  })
+}))
+
+vi.mock('@/lib/searchPhoto', () => ({
+  prepareSearchPhoto: vi.fn().mockResolvedValue({
+    preview: 'data:image/jpeg;base64,cHJldmlldw==',
+    thumbnail: 'data:image/jpeg;base64,dGlueQ=='
   })
 }))
 
@@ -126,11 +134,12 @@ async function mountSearchView({ catalogProducts = defaultCatalogProducts } = {}
 }
 
 describe('SearchView visual search flow', () => {
-  it('preloads the MobileNet model when the search page opens', async () => {
+  it('does not load MobileNet on entry or while choosing a photo', async () => {
     vi.mocked(loadMobileNetModel).mockClear()
     const wrapper = await mountSearchView()
 
-    expect(loadMobileNetModel).toHaveBeenCalledTimes(1)
+    await wrapper.get('[aria-label="打开拍照搜商品"]').trigger('click')
+    expect(loadMobileNetModel).not.toHaveBeenCalled()
 
     wrapper.unmount()
   })
@@ -158,6 +167,7 @@ describe('SearchView visual search flow', () => {
 
     await wrapper.findAll('button').find((button) => button.text() === '使用示例图').trigger('click')
     await wrapper.vm.$nextTick()
+    await wrapper.findAll('.search__choice input')[1].setValue(true)
     await wrapper.findAll('button').find((button) => button.text() === '确认识别').trigger('click')
     await new Promise((resolve) => setTimeout(resolve, 0))
     await wrapper.vm.$nextTick()
@@ -165,7 +175,8 @@ describe('SearchView visual search flow', () => {
     expect(recognizeImageElement).toHaveBeenCalledTimes(1)
     expect(buildProductImageSimilarities).toHaveBeenCalledWith(
       expect.any(Array),
-      [1, 0, 0]
+      [1, 0, 0],
+      { cancelled: expect.any(Function) }
     )
     expect(scoreVisualSearchProducts).toHaveBeenCalledWith({
       recognition: expect.objectContaining({
@@ -223,6 +234,7 @@ describe('SearchView visual search flow', () => {
       input.element.dispatchEvent(new Event('change'))
       await flushPending()
       await wrapper.vm.$nextTick()
+      await wrapper.findAll('.search__choice input')[1].setValue(true)
       await wrapper.findAll('button').find((button) => button.text() === '确认识别').trigger('click')
       await flushPending()
       await flushPending()
@@ -344,13 +356,14 @@ describe('SearchView visual search flow', () => {
       input.element.dispatchEvent(new Event('change'))
       await flushPending()
       await wrapper.vm.$nextTick()
+      await wrapper.findAll('.search__choice input')[1].setValue(true)
       await wrapper.findAll('button').find((button) => button.text() === '确认识别').trigger('click')
       await flushPending()
       await flushPending()
       await wrapper.vm.$nextTick()
 
       expect(recognizeVisualSearchImage).toHaveBeenCalledWith({
-        imageDataUrl: expect.stringMatching(/^data:image\/png;base64,/)
+        imageDataUrl: 'data:image/jpeg;base64,cHJldmlldw=='
       })
       expect(scoreVisualSearchProducts).toHaveBeenCalledWith({
         recognition: expect.objectContaining({
@@ -391,6 +404,7 @@ describe('SearchView visual search flow', () => {
     try {
       await wrapper.findAll('button').find((button) => button.text() === '使用示例图').trigger('click')
       await wrapper.vm.$nextTick()
+      await wrapper.findAll('.search__choice input')[1].setValue(true)
       await wrapper.findAll('button').find((button) => button.text() === '确认识别').trigger('click')
       await flushPending()
       await wrapper.vm.$nextTick()
@@ -418,6 +432,7 @@ describe('SearchView visual search flow', () => {
 
     await wrapper.findAll('button').find((button) => button.text() === '使用示例图').trigger('click')
     await wrapper.vm.$nextTick()
+    await wrapper.findAll('.search__choice input')[1].setValue(true)
     await wrapper.findAll('button').find((button) => button.text() === '确认识别').trigger('click')
     await new Promise((resolve) => setTimeout(resolve, 0))
     await wrapper.vm.$nextTick()
@@ -439,6 +454,7 @@ describe('SearchView visual search flow', () => {
 
     await wrapper.findAll('button').find((button) => button.text() === '使用示例图').trigger('click')
     await wrapper.vm.$nextTick()
+    await wrapper.findAll('.search__choice input')[1].setValue(true)
     await wrapper.findAll('button').find((button) => button.text() === '确认识别').trigger('click')
     await flushPending()
     await wrapper.vm.$nextTick()
@@ -509,6 +525,47 @@ describe('SearchView visual search flow', () => {
     localStorage.removeItem('petlifeVisualSearchHistory')
   })
 
+  it('keeps photo search local by default and supports opting out of history', async () => {
+    localStorage.removeItem('petlifeVisualSearchHistory')
+    vi.mocked(recognizeVisualSearchImage).mockClear()
+    vi.mocked(scoreVisualSearchProducts).mockClear()
+    const wrapper = await mountSearchView()
+    const input = wrapper.get('.search__file')
+    Object.defineProperty(input.element, 'files', { value: [new File(['photo'], 'photo.png', { type: 'image/png' })] })
+    await input.trigger('change')
+    await flushPending()
+    const [keep, enhance] = wrapper.findAll('.search__choice input')
+    expect(enhance.element.checked).toBe(false)
+    await keep.setValue(false)
+    await wrapper.get('.search__preview-actions .button-primary').trigger('click')
+    await flushPending()
+    expect(wrapper.text()).toContain('本机识别')
+    expect(recognizeVisualSearchImage).not.toHaveBeenCalled()
+    expect(scoreVisualSearchProducts).not.toHaveBeenCalled()
+    expect(localStorage.getItem('petlifeVisualSearchHistory')).toBeNull()
+    await wrapper.get('[type=search]').setValue(' 冻干 ')
+    await wrapper.get('[type=search]').trigger('keyup.enter')
+    await flushPending()
+    expect(wrapper.vm.$router.currentRoute.value.query).toEqual({ q: '冻干' })
+    wrapper.unmount()
+  })
+
+  it('discards late failures when a search is cancelled', async () => {
+    const pending = createDeferred()
+    vi.mocked(recognizeImageElement).mockReturnValueOnce(pending.promise)
+    const wrapper = await mountSearchView()
+    await wrapper.get('.search__actions .search__ghost').trigger('click')
+    await flushPending()
+    await wrapper.get('.search__preview-actions .button-primary').trigger('click')
+    await flushPending()
+    await wrapper.get('.search__loading button').trigger('click')
+    pending.reject(new Error('timed out'))
+    await flushPending()
+    expect(wrapper.get('.search__guide').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('timed out')
+    wrapper.unmount()
+  })
+
   it('stores uploaded visual search history with a durable image data url', async () => {
     const originalCreateObjectURL = URL.createObjectURL
     const originalRevokeObjectURL = URL.revokeObjectURL
@@ -534,13 +591,14 @@ describe('SearchView visual search flow', () => {
       input.element.dispatchEvent(new Event('change'))
       await flushPending()
       await wrapper.vm.$nextTick()
+      await wrapper.findAll('.search__choice input')[1].setValue(true)
       await wrapper.findAll('button').find((button) => button.text() === '确认识别').trigger('click')
       await flushPending()
       await flushPending()
       await wrapper.vm.$nextTick()
 
       const history = JSON.parse(localStorage.getItem('petlifeVisualSearchHistory') || '[]')
-      expect(history[0].thumbUrl).toMatch(/^data:image\/png;base64,/)
+      expect(history[0].thumbUrl).toBe('data:image/jpeg;base64,dGlueQ==')
       expect(history[0].thumbUrl).not.toBe('blob:preview-cat')
 
       wrapper.unmount()
@@ -578,6 +636,7 @@ describe('SearchView visual search flow', () => {
 
     await wrapper.findAll('button').find((button) => button.text() === '使用示例图').trigger('click')
     await wrapper.vm.$nextTick()
+    await wrapper.findAll('.search__choice input')[1].setValue(true)
     await wrapper.findAll('button').find((button) => button.text() === '确认识别').trigger('click')
     await new Promise((resolve) => setTimeout(resolve, 0))
     await wrapper.vm.$nextTick()
@@ -589,7 +648,8 @@ describe('SearchView visual search flow', () => {
           cover: '/uploads/2026/04/product-updated.png'
         })
       ]),
-      [1, 0, 0]
+      [1, 0, 0],
+      { cancelled: expect.any(Function) }
     )
     expect(wrapper.find('.search__card-media img').attributes('src')).toBe('/uploads/2026/04/product-updated.png')
 

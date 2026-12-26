@@ -176,7 +176,7 @@ export function rankVisualSearchMatches({
   const resolvedWeights = resolveWeights(weights)
   const categoryHints = Array.isArray(recognition.categoryHints) ? recognition.categoryHints : []
   const petMatches = products
-    .filter((product) => product.stockStatus !== 'soldOut')
+    .filter((product) => product.stockStatus !== 'soldOut' && product.stock !== 0)
     .filter((product) => isPetTypeCompatible(product.petType, activePetType))
   const hasAiSimilarities = Object.keys(aiSimilarities).length > 0
   const categoryMatches = categoryHints.length && !hasAiSimilarities
@@ -210,6 +210,9 @@ export function rankVisualSearchMatches({
       }
     })
     .sort((left, right) => {
+      // An identical cover is stronger evidence than a broad packaging hint.
+      const exact = Number(right.imageSimilarity === 100) - Number(left.imageSimilarity === 100)
+      if (exact) return exact
       if (!hasAiSimilarities && left.isCategoryMatch !== right.isCategoryMatch) {
         return left.isCategoryMatch ? -1 : 1
       }
@@ -247,6 +250,8 @@ export function createVisualSearchRecord({
 
 export function upsertVisualSearchHistory(history = [], payload = {}, limit = HISTORY_LIMIT) {
   const record = createVisualSearchRecord(payload)
+  const existing = history.find(item => item.id === record.id)
+  if (existing && payload.favorite == null) record.favorite = existing.favorite
   const withoutDuplicate = history.filter((item) => item.id !== record.id)
 
   return [record, ...withoutDuplicate].slice(0, limit)
@@ -264,21 +269,28 @@ export function removeVisualSearchRecord(history = [], id) {
   return history.filter((item) => item.id !== id)
 }
 
-export function loadVisualSearchHistory(storage = globalThis.localStorage, key = 'petlifeVisualSearchHistory') {
-  if (!storage) return []
-
+export function loadVisualSearchHistory(storage, key = 'petlifeVisualSearchHistory') {
   try {
-    const parsed = JSON.parse(storage.getItem(key) || '[]')
-    return Array.isArray(parsed) ? parsed : []
+    const parsed = JSON.parse((storage ?? localStorage).getItem(key) || '[]')
+    return Array.isArray(parsed) ? parsed.filter(item =>
+      typeof item?.id === 'string' && Array.isArray(item.labels) &&
+      item.labels.every(label => typeof label === 'string') && typeof item.thumbUrl === 'string' &&
+      /^(?:data:image\/(?:png|jpe?g|webp);base64,|\/(?:images|uploads)\/)/i.test(item.thumbUrl)
+    ).slice(0, HISTORY_LIMIT) : []
   } catch {
     return []
   }
 }
 
-export function saveVisualSearchHistory(history = [], storage = globalThis.localStorage, key = 'petlifeVisualSearchHistory') {
-  if (!storage) return history
-  storage.setItem(key, JSON.stringify(history.slice(0, HISTORY_LIMIT)))
-  return history
+export function saveVisualSearchHistory(history = [], storage, key = 'petlifeVisualSearchHistory') {
+  try {
+    const store = storage ?? localStorage
+    if (history.length) store.setItem(key, JSON.stringify(history.slice(0, HISTORY_LIMIT)))
+    else store.removeItem(key)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**

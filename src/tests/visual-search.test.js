@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { products } from '@/mocks'
 import {
   createVisualSearchRecord,
+  loadVisualSearchHistory,
+  saveVisualSearchHistory,
   rankVisualSearchMatches,
   toggleVisualSearchFavorite,
   upsertVisualSearchHistory
@@ -201,4 +203,29 @@ describe('visual search helpers', () => {
     expect(next[0].favorite).toBe(false)
     expect(next[1].favorite).toBe(true)
   })
+  it('uses identical covers even with noisy hints and filters zero stock', () => {
+    const result = rankVisualSearchMatches({
+      products: [
+        { id: 'food', category: 'food', stock: 3, petType: 'dog' },
+        { id: 'toy', category: 'toy', stock: 2, petType: 'dog' },
+        { id: 'gone', category: 'food', stock: 0, petType: 'dog' }
+      ],
+      recognition: { petType: 'dog', categoryHints: ['food'] },
+      imageSimilarities: { toy: 100, food: 50, gone: 100 }
+    })
+    expect(result.map(item => item.product.id)).toEqual(['toy', 'food'])
+  })
+
+  it('ignores malformed history, preserves stars on reranking and handles full storage', () => {
+    const saved = { id: 'photo', thumbUrl: '/images/a.jpg', favorite: true, labels: ['猫'] }
+    const broken = { ...saved, labels: [null] }
+    const storage = {
+      getItem: () => JSON.stringify([null, saved, broken]),
+      setItem: () => { throw new Error('quota') }
+    }
+    expect(loadVisualSearchHistory(storage)).toEqual([saved])
+    expect(upsertVisualSearchHistory([saved], { id: 'photo' })[0].favorite).toBe(true)
+    expect(saveVisualSearchHistory([saved], storage)).toBe(false)
+  })
+
 })
