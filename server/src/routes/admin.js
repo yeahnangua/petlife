@@ -51,7 +51,7 @@ import {
   listAdminTimeSlots,
   updateTimeSlot
 } from '../controllers/adminTimeSlotController.js'
-import { uploadImageFile, uploadImageFromUrl } from '../controllers/adminUploadController.js'
+import { uploadImageFile, uploadImageFromUrl } from '../controllers/uploadController.js'
 import { uploadImage } from '../middleware/uploadImage.js'
 
 export function createAdminRouter() {

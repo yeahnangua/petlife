@@ -26,7 +26,7 @@ import {
 } from '../controllers/userOrderController.js'
 import { createPet, deletePet, listUserPets, updatePet } from '../controllers/userPetController.js'
 import { getUserProfile, updateUserProfile } from '../controllers/userProfileController.js'
-import { uploadUserImageFile } from '../controllers/userUploadController.js'
+import { uploadImageFile } from '../controllers/uploadController.js'
 
 export function createUserRouter() {
   const router = Router()
@@ -35,7 +35,7 @@ export function createUserRouter() {
   router.get('/favorites', listFavorites)
   router.post('/favorites', saveFavorites)
   router.delete('/favorites/:id', deleteFavorite)
-  router.post('/uploads/images', uploadImage, uploadUserImageFile)
+  router.post('/uploads/images', uploadImage, uploadImageFile)
   router.get('/profile', getUserProfile)
   router.put('/profile', updateUserProfile)
   router.get('/addresses', listUserAddresses)

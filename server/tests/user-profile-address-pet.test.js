@@ -36,6 +36,18 @@ describe('user profile, address, and pet apis', () => {
     }
   })
 
+  it('returns a readable avatar URL only after the image is stored', async () => {
+    const { app, authHeader } = createSeededApp(cleanups)
+    const image = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
+    const upload = bytes => request(app).post('/api/user/uploads/images').set(authHeader)
+      .attach('file', bytes, { filename: 'avatar.gif', contentType: 'image/gif' })
+    expect((await upload(Buffer.from('wrong format'))).status).toBe(400)
+    const result = await upload(image)
+    expect(result.status).toBe(200)
+    expect(result.body.data.file.url).toMatch(/\.gif$/)
+    expect((await request(app).get(result.body.data.file.url)).body).toEqual(image)
+  })
+
   it('returns the fixed demo user profile', async () => {
     const { app, authHeader } = createSeededApp(cleanups)
 
