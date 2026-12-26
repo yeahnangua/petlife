@@ -4,20 +4,15 @@ import { useRouter } from 'vue-router'
 import IconSvg from '@/components/IconSvg.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
-import { memberBenefits, newbiePack } from '@/content/member'
-import { useAccountStore } from '@/stores/account'
+import { memberBenefits } from '@/content/member'
+import AccountQueue from '@/components/AccountQueue.vue'
+import { formatStoreTime } from '@/lib/storeTime'
 import { useProfileStore } from '@/stores/profile'
 
 const router = useRouter()
-const accountStore = useAccountStore()
 const profileStore = useProfileStore()
 
-onMounted(async () => {
-  await Promise.all([
-    profileStore.fetchProfile(),
-    accountStore.fetchOrdersAndBookings()
-  ])
-})
+onMounted(() => profileStore.fetchProfile())
 
 const profile = computed(() => profileStore.profile)
 </script>
@@ -56,30 +51,36 @@ const profile = computed(() => profileStore.profile)
           </div>
         </section>
 
-        <!-- 近期活跃 -->
+        <AccountQueue :stats="profile.stats" />
+
         <section class="member__panel surface-card">
-          <h2 class="member__panel-title">近期活跃</h2>
+          <div class="member__heading">
+            <h2 class="member__panel-title">用券节省</h2>
+            <RouterLink to="/coupons">查看优惠券 →</RouterLink>
+          </div>
           <div class="member__stats">
-            <article>
-              <strong class="font-display">{{ profile.stats.serviceCount }}</strong>
-              <span>累计预约</span>
-            </article>
-            <article>
-              <strong class="font-display">{{ accountStore.pendingShipmentCount }}</strong>
-              <span>待发货订单</span>
-            </article>
-            <article>
-              <strong class="font-display">{{ accountStore.pendingServiceCount }}</strong>
-              <span>待服务预约</span>
+            <article v-for="[key, label] in [['savedAmount','合计'],['productSavings','商品'],['serviceSavings','服务']]" :key="key">
+              <strong class="font-display">¥{{ profile.stats[key] }}</strong>
+              <span>{{ label }}</span>
             </article>
           </div>
+          <p class="member__note">仅统计已完成的商品订单和到店服务，按实际抵扣金额计算。</p>
+          <template v-if="profile.recentSavings.length">
+            <h3>最近抵扣</h3>
+            <RouterLink v-for="entry in profile.recentSavings" :key="entry.kind + entry.id" class="member__saving"
+              :to="(entry.kind === 'product' ? '/orders/' : '/bookings/') + encodeURIComponent(entry.id)">
+              <span>{{ entry.name || '优惠抵扣' }}<small>{{ formatStoreTime(entry.time).slice(0, 10) }} · {{ entry.number }}</small></span>
+              <strong>−¥{{ entry.amount }}</strong>
+              <IconSvg name="arrow-right" :size="15" />
+            </RouterLink>
+          </template>
         </section>
 
         <!-- 核心权益 -->
         <section class="member__panel surface-card">
           <h2 class="member__panel-title">核心权益</h2>
           <div class="member__benefits">
-            <article v-for="benefit in memberBenefits" :key="benefit.id" class="member__benefit">
+            <RouterLink :to="benefit.to" v-for="benefit in memberBenefits" :key="benefit.id" class="member__benefit">
               <span class="member__benefit-icon" :data-tone="benefit.tone">
                 <IconSvg :name="benefit.icon" :size="17" :stroke="1.7" />
               </span>
@@ -87,27 +88,8 @@ const profile = computed(() => profileStore.profile)
                 <strong>{{ benefit.title }}</strong>
                 <p>{{ benefit.desc }}</p>
               </div>
-            </article>
+            </RouterLink>
           </div>
-        </section>
-
-        <!-- 新人礼包 -->
-        <section class="member__panel member__panel--gift surface-card">
-          <div class="member__gift-head">
-            <span class="member__gift-icon">
-              <IconSvg name="gift" :size="18" :stroke="1.7" />
-            </span>
-            <div>
-              <h2 class="member__panel-title">{{ newbiePack.title }}</h2>
-              <p class="member__gift-sub">{{ newbiePack.subtitle }}</p>
-            </div>
-          </div>
-          <ul class="member__gift-list">
-            <li v-for="item in newbiePack.items" :key="item.label">
-              <strong>{{ item.label }}</strong>
-              <span>{{ item.desc }}</span>
-            </li>
-          </ul>
         </section>
       </div>
     </template>
@@ -320,51 +302,16 @@ const profile = computed(() => profileStore.profile)
   line-height: var(--leading-snug);
 }
 
-/* ---------- 新人礼包 ---------- */
-.member__gift-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.member__gift-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-full);
-  background: var(--color-coral-soft);
-  color: var(--color-coral);
-}
-
-.member__gift-sub {
-  color: var(--color-text-mute);
-  font-size: var(--text-xs);
-}
-
-.member__gift-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-}
-
-.member__gift-list li {
-  display: grid;
-  gap: 2px;
-  padding: var(--space-3) var(--space-4);
-  border: 1px dashed var(--color-coral-soft);
-  border-radius: var(--radius-md);
-  background: #FDF7F3;
-}
-
-.member__gift-list strong {
-  color: var(--color-coral);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-.member__gift-list span {
-  color: var(--color-text-mute);
-  font-size: var(--text-2xs);
-}
+.member__heading, .member__saving { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.member__heading a { font-size: 14px; color: var(--color-primary-deep); }
+.member__saving { border-top: 1px solid var(--color-border); padding-top: 14px; }
+.member__saving span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.member__saving strong { color: #97502a; }
+.member__saving small, .member__note { display: block; color: var(--color-text-soft); font-size: 12px; }
+.member__saving small { margin-top: 3px; }
+.member__level, .member__since, .member__points { overflow-wrap: anywhere; min-width: 0; }
+.member__card-foot { flex-wrap: wrap; gap: 16px; }
+.member__stats strong { max-width: 100%; overflow-wrap: anywhere; }
+.member__benefit { padding: 10px 0; }
+@media (max-width: 420px) { .member__benefits { grid-template-columns: 1fr; } }
 </style>

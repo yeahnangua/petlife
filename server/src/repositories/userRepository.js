@@ -55,12 +55,33 @@ export function updateUser(db, user) {
     .run(user)
 }
 
-export function countOrdersByUserId(db, userId) {
-  return db.prepare('SELECT COUNT(*) AS count FROM orders WHERE user_id = ?').get(userId).count
-}
-
-export function countBookingsByUserId(db, userId) {
-  return db
-    .prepare('SELECT COUNT(*) AS count FROM bookings WHERE user_id = ?')
-    .get(userId).count
+// Only completed sales contribute to savings. Never recalculate an old
+// member discount from current catalog prices or count a cancelled purchase.
+export function memberActivity(db, userId) {
+  const orders = db.prepare(`
+    SELECT COUNT(*) AS order_count,
+      COUNT(*) FILTER (WHERE status='pendingShipment') AS pending_shipment,
+      COUNT(*) FILTER (WHERE status='pendingReceipt') AS pending_receipt,
+      COALESCE(SUM(discount_amount) FILTER (WHERE status='completed'), 0) AS product_savings
+    FROM orders WHERE user_id=? AND status!='cancelled'
+  `).get(userId)
+  const visits = db.prepare(`
+    SELECT COUNT(*) AS service_count,
+      COUNT(*) FILTER (WHERE status='pendingService') AS pending_service,
+      COALESCE(SUM(discount_amount) FILTER (WHERE status='completed'), 0) AS service_savings
+    FROM bookings WHERE user_id=? AND status!='cancelled'
+  `).get(userId)
+  const savings = db.prepare(`
+    SELECT 'product' AS kind, id, order_no AS number, coupon_name_snapshot AS name,
+      discount_amount AS amount, updated_at AS time
+    FROM orders WHERE user_id=@userId AND status='completed' AND discount_amount>0
+    UNION ALL
+    SELECT 'service', id, booking_no, coupon_name_snapshot, discount_amount, updated_at
+    FROM bookings WHERE user_id=@userId AND status='completed' AND discount_amount>0
+    ORDER BY time DESC, id DESC LIMIT 5
+  `).all({ userId })
+  return {
+    stats: { ...orders, ...visits, saved_amount: orders.product_savings + visits.service_savings },
+    recent_savings: savings
+  }
 }

@@ -43,10 +43,16 @@ export function adaptProfile(profile = {}) {
     joinDate: profile.join_date,
     points: profile.points ?? 0,
     couponCount: profile.coupon_count ?? 0,
+    recentSavings: profile.recent_savings || [],
     stats: {
       orderCount: profile.stats?.order_count ?? 0,
       serviceCount: profile.stats?.service_count ?? 0,
-      savedAmount: profile.stats?.saved_amount ?? 0
+      savedAmount: profile.stats?.saved_amount ?? 0,
+      productSavings: profile.stats?.product_savings ?? 0,
+      serviceSavings: profile.stats?.service_savings ?? 0,
+      pendingShipment: profile.stats?.pending_shipment ?? 0,
+      pendingReceipt: profile.stats?.pending_receipt ?? 0,
+      pendingService: profile.stats?.pending_service ?? 0
     }
   }
 }

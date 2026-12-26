@@ -1,4 +1,5 @@
 <script setup>
+import AccountQueue from '@/components/AccountQueue.vue'
 import AvatarImage from '@/components/AvatarImage.vue'
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -80,20 +81,22 @@ async function handleLogout() {
           <div class="me__stats">
             <article>
               <strong class="font-display">{{ profile.stats.orderCount }}</strong>
-              <span>累计订单</span>
+              <span>有效订单</span>
             </article>
             <i />
             <article>
               <strong class="font-display">{{ profile.stats.serviceCount }}</strong>
-              <span>预约服务</span>
+              <span>有效预约</span>
             </article>
             <i />
             <article>
               <strong class="font-display">¥{{ profile.stats.savedAmount }}</strong>
-              <span>累计节省</span>
+              <span>完成单用券节省</span>
             </article>
           </div>
         </section>
+
+        <AccountQueue :stats="profile.stats" />
 
         <!-- 快捷入口 -->
         <section class="me__shortcuts surface-card">

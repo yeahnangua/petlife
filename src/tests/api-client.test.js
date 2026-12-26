@@ -589,7 +589,9 @@ describe('frontend api client', () => {
       joinDate: '2024-02',
       points: 1260,
       couponCount: 5,
+      recentSavings: [],
       stats: {
+        productSavings: 0, serviceSavings: 0, pendingService: 0, pendingReceipt: 0, pendingShipment: 0,
         orderCount: 18,
         serviceCount: 7,
         savedAmount: 386

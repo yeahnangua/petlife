@@ -22,8 +22,7 @@ import {
   updatePet
 } from '../repositories/petRepository.js'
 import {
-  countBookingsByUserId,
-  countOrdersByUserId,
+  memberActivity,
   findUserById,
   updateUser
 } from '../repositories/userRepository.js'
@@ -131,11 +130,7 @@ function mapProfile(db, userId, user) {
     join_date: user.created_at.slice(0, 7),
     coupon_count: getAvailableCouponCount(db, userId),
     pet_count: listPetsByUserId(db, userId).length,
-    stats: {
-      order_count: countOrdersByUserId(db, userId),
-      service_count: countBookingsByUserId(db, userId),
-      saved_amount: 0
-    }
+    ...memberActivity(db, userId)
   }
 }
 

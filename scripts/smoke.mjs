@@ -373,6 +373,14 @@ try {
   const used = db.prepare('SELECT * FROM user_coupons WHERE used_order_id = ?').get(
     phone.url().split('/orders/')[1].split('?')[0])
   assert.equal(used.status, 'used')
+  await phone.goto(shop + '/member')
+  await phone.locator('.member__card').waitFor()
+  const queue = phone.getByRole('navigation', { name: '订单进度' })
+  await queue.getByText('待发货').click()
+  await phone.waitForURL('**/orders?status=pendingShipment')
+  await phone.locator('.order-card').first().waitFor()
+  console.log('Passed membership status shortcut')
+
   await desktop.reload()
   await desktop.locator('article.issued-row', { hasText: campaign }).getByText('已使用').waitFor()
   console.log('Passed campaign creation, issuance limit and storefront redemption')

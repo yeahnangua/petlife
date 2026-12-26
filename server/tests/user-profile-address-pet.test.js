@@ -36,6 +36,23 @@ describe('user profile, address, and pet apis', () => {
     }
   })
 
+  it('reports open tasks and only credits completed coupon discounts, including free services', async () => {
+    const { app, authHeader, db } = createSeededApp(cleanups)
+    const load = async () => (await request(app).get('/api/user/profile').set(authHeader).expect(200)).body.data.profile
+    db.exec(`
+      UPDATE orders SET status='pendingReceipt', discount_amount=18, coupon_name_snapshot='旧券';
+      UPDATE bookings SET status='pendingService', discount_amount=30, payable_amount=0;
+    `)
+    expect((await load()).stats).toMatchObject({ pending_receipt: 1, pending_service: 1, saved_amount: 0 })
+    db.exec("UPDATE orders SET status='completed'; UPDATE bookings SET status='completed'")
+    const summary = await load()
+    expect(summary.stats).toMatchObject({ product_savings: 18, service_savings: 30, saved_amount: 48 })
+    expect(summary.recent_savings).toHaveLength(2)
+    expect(summary.recent_savings).toContainEqual(expect.objectContaining({ kind: 'product', name: '旧券', amount: 18 }))
+    db.exec("UPDATE orders SET status='cancelled'; UPDATE bookings SET status='cancelled'")
+    expect((await load()).stats).toMatchObject({ order_count: 0, service_count: 0, saved_amount: 0 })
+  })
+
   it('returns a readable avatar URL only after the image is stored', async () => {
     const { app, authHeader } = createSeededApp(cleanups)
     const image = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
