@@ -55,7 +55,7 @@ watch(pet, value => catalog.fetchHomeData(value), { immediate: true })
 </script>
 
 <template>
-  <div class="home page-pad">
+  <div class="home page-pad" data-restore-list="home" :aria-busy="catalog.loading.home">
     <section
       class="campaign" :data-image="banner.image" aria-label="本期精选"
       @touchstart.passive="touchStart = $event.touches[0]" @touchend.passive="swipe"

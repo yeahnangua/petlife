@@ -174,7 +174,7 @@ async function animateCategoryResults() {
 <template>
   <div
     ref="motionRoot"
-    class="category"
+    class="category" data-restore-list="category" :aria-busy="catalogStore.loading.products"
     :class="{ 'category--intro-pending': categoryIntroPending }"
   >
     <header class="category__head page-pad">
@@ -245,7 +245,7 @@ async function animateCategoryResults() {
           action-label="查看全部"
           @action="router.push('/products')"
         />
-        <div v-else class="category__results">
+        <div v-else class="category__results" :inert="catalogStore.loading.products">
           <div class="category__grid">
             <ProductCard
               v-for="product in catalogStore.productList"

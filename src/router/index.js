@@ -1,3 +1,4 @@
+import { createScrollBehavior } from './scroll'
 import RecoveryView from '@/shared/network/RecoveryView.vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { registerUnauthorizedHandler } from '@/api/mobileSession'
@@ -201,10 +202,7 @@ export function createMobileRouter(pinia, routeDefinitions = routes) {
   const router = createRouter({
     history: createWebHashHistory(),
     routes: routeDefinitions,
-    scrollBehavior(to, from, saved) {
-      if (!saved && to.path === from.path && to.query.page === from.query.page) return false
-      return saved || { top: 0 }
-    }
+    scrollBehavior: createScrollBehavior()
   })
 
   registerUnauthorizedHandler(() => {

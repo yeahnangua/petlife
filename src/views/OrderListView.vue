@@ -176,7 +176,7 @@ async function animateOrderResults() {
 <template>
   <div
     ref="motionRoot"
-    class="orders page-pad"
+    class="orders page-pad" data-restore-list="orders" :aria-busy="accountStore.loading"
     :class="{ 'orders--intro-pending': orderIntroPending }"
   >
     <header class="orders__head">

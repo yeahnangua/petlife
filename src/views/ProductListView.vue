@@ -111,7 +111,7 @@ function goToPage(page) {
 </script>
 
 <template>
-  <div class="plist page-pad">
+  <div class="plist page-pad" data-restore-list="product-list" :aria-busy="catalogStore.loading.products">
     <section class="plist__head">
       <div>
         <p class="plist__eyebrow">精选目录</p>

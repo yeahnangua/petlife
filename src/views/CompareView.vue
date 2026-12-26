@@ -61,7 +61,7 @@ const rows = computed(() => {
 </script>
 
 <template>
-  <section class="comparison page-pad">
+  <section class="comparison page-pad" data-restore-list="compare" :aria-busy="loading">
     <EmptyState v-if="!comparison.ids.length" icon="compare" title="还没挑选商品"
       description="在商品上点「对比」，可并排查看最多 3 件商品。" action-label="去选商品" @action="router.push('/products')" />
     <template v-else>

@@ -16,7 +16,10 @@ const store = useCollectionStore()
 const history = computed(() => route.query.show === 'recent')
 const ids = computed(() => history.value ? store.recent : store.favorites)
 const items = ref([])
-const page = ref(1)
+const page = computed({
+  get: () => history.value ? 1 : Math.max(1, Math.floor(Number(route.query.page)) || 1),
+  set: value => router.replace({ path: '/collection', query: { page: value > 1 ? value : undefined } })
+})
 const failed = ref(false)
 const loading = ref(false)
 const confirm = ref(false)
@@ -39,15 +42,16 @@ async function load() {
     if (version === token) loading.value = false
   }
 }
-watch([history, () => store.user], () => { page.value = 1 })
-watch([ids, page], () => {
-  if (page.value > 1 && ids.value.length <= (page.value - 1) * pageSize) page.value--
+watch([ids, page, () => store.busy], () => {
+  if (route.path !== '/collection' || (!history.value && store.busy)) return
+  const lastPage = Math.max(1, Math.ceil(ids.value.length / pageSize))
+  if (page.value > lastPage) page.value = lastPage
   else load()
 }, { immediate: true })
 </script>
 
 <template>
-  <section class="library page-pad">
+  <section class="library page-pad" data-restore-list="collection" :aria-busy="loading || (!history && store.busy)">
     <div class="library__tabs">
       <router-link to="/collection" :class="{ active: !history }">我的收藏</router-link>
       <router-link to="/collection?show=recent" :class="{ active: history }">最近浏览</router-link>

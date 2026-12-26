@@ -207,7 +207,7 @@ async function animateServiceResults() {
 <template>
   <div
     ref="motionRoot"
-    class="service"
+    class="service" data-restore-list="service" :aria-busy="catalogStore.loading.services"
     :class="{ 'service--intro-pending': serviceIntroPending }"
   >
     <!-- 头部 -->

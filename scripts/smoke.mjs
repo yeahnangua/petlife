@@ -100,6 +100,27 @@ try {
   await phone.goto(shop + '/')
   await phone.waitForLoadState('networkidle')
   await checkPage(phone, 'mobile')
+  await phone.goto(shop + '/products')
+  const lastLink = phone.locator('.plist .product-card__title a').last()
+  await lastLink.waitFor()
+  const bottom = await phone.evaluate(async () => {
+    await document.fonts.ready
+    window.scrollTo(0, document.documentElement.scrollHeight)
+    return window.scrollY
+  })
+  assert.ok(bottom > 400)
+  await lastLink.click()
+  await phone.locator('.detail__buy-btn').waitFor()
+  const delayList = async route => {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    await route.continue()
+  }
+  await phone.route('**/api/public/products?*', delayList)
+  await phone.locator('.top-bar__back').click()
+  await lastLink.waitFor()
+  await phone.waitForFunction(y => Math.abs(scrollY - y) <= 2 && document.activeElement.matches('.product-card__title a'), bottom)
+  await phone.unroute('**/api/public/products?*', delayList)
+  console.log('Passed slow back navigation with restored list position and link focus')
   await phone.goto(shop + '/products?pet=cat&page=9')
   await phone.waitForURL('**/#/products?pet=cat')
   await phone.getByRole('button', { name: '价格', exact: true }).click()
