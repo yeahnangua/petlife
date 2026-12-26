@@ -1,19 +1,19 @@
-export function listSlotUsageByStoreAndDate(db, storeId, bookingDate) {
-  return db
-    .prepare(
-      `
-        SELECT time_slot_id, COUNT(*) AS used
-        FROM bookings
-        WHERE store_id = @storeId
-          AND booking_date = @bookingDate
-          AND status != 'cancelled'
-        GROUP BY time_slot_id
-      `
-    )
-    .all({
-      storeId,
-      bookingDate
-    })
+export function loadSlotRange(db, storeId, first, last) {
+  const bookings = db.prepare(`
+    SELECT booking_date, time_slot_id, COUNT(*) AS used
+    FROM bookings
+    WHERE store_id=? AND booking_date BETWEEN ? AND ? AND status!='cancelled'
+    GROUP BY booking_date, time_slot_id
+  `).all(storeId, first, last)
+  const overrides = db.prepare(`
+    SELECT booking_date, time_slot_id, capacity FROM store_slot_limits
+    WHERE store_id=? AND booking_date BETWEEN ? AND ?
+  `).all(storeId, first, last)
+  const key = row => row.booking_date + '/' + row.time_slot_id
+  return {
+    usedBySlot: new Map(bookings.map(row => [key(row), row.used])),
+    limits: new Map(overrides.map(row => [key(row), row.capacity]))
+  }
 }
 
 function buildBookingFilters(filters = {}) {

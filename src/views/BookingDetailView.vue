@@ -108,9 +108,17 @@ async function cancelCurrentBooking() {
               <IconSvg name="calendar" :size="15" :stroke="1.8" />
               {{ booking.scheduledAt }}
             </p>
+            <p v-if="bookingDetail?.store_contact?.address" class="bdetail__row">
+              <IconSvg name="location" :size="15" :stroke="1.8" />
+              {{ bookingDetail.store_contact.address }}
+            </p>
+            <p v-if="bookingDetail?.store_contact?.phone" class="bdetail__row">
+              <IconSvg name="phone" :size="15" :stroke="1.8" />
+              {{ bookingDetail.store_contact.phone }}
+            </p>
             <p v-if="bookingDetail?.contact_phone" class="bdetail__row">
               <IconSvg name="phone" :size="15" :stroke="1.8" />
-              {{ bookingDetail.contact_phone }}
+              预约联系电话 · {{ bookingDetail.contact_phone }}
             </p>
             <p v-if="bookingDetail?.note" class="bdetail__row bdetail__row--note">
               <IconSvg name="chat" :size="15" :stroke="1.8" />
@@ -131,7 +139,7 @@ async function cancelCurrentBooking() {
         <button v-if="bookingDetail?.service_id && ['completed', 'cancelled'].includes(booking.status)"
           class="button-primary" type="button" @click="rebook">再次预约</button>
         <button
-          v-if="booking.status === 'pendingService'"
+          v-if="bookingDetail?.can_cancel"
           type="button"
           class="button-secondary bdetail__cancel"
           :disabled="bookingStore.submitting"

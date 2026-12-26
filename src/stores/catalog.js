@@ -115,6 +115,7 @@ export const useCatalogStore = defineStore('catalog', {
     currentService: null,
     serviceStores: [],
     serviceDates: buildStoreDates(),
+    serviceWeek: [],
     serviceSlots: [],
     selectedStoreId: '',
     selectedSlotDate: '',
@@ -333,7 +334,8 @@ export const useCatalogStore = defineStore('catalog', {
           await this.fetchServiceSlots({
             serviceId: id,
             storeId: selectedStoreId,
-            date: selectedSlotDate
+            date: selectedSlotDate,
+            week: 1
           })
         }
       } catch (error) {
@@ -349,7 +351,7 @@ export const useCatalogStore = defineStore('catalog', {
       }
     },
 
-    async fetchServiceSlots({ serviceId, storeId, date } = {}) {
+    async fetchServiceSlots({ serviceId, storeId, date, week = false } = {}) {
       const targetServiceId = serviceId || this.currentService?.id
       const targetStoreId = storeId || this.selectedStoreId
       const targetDate = date || this.selectedSlotDate
@@ -369,11 +371,19 @@ export const useCatalogStore = defineStore('catalog', {
       try {
         const data = await getStoreSlots(targetStoreId, {
           date: targetDate,
-          serviceId: targetServiceId
+          serviceId: targetServiceId,
+          ...(week ? { week: 1 } : {})
         })
         if (request !== this.requests.slots) return []
         const slots = (data.list || []).map(adaptStoreSlot)
-
+        if (Array.isArray(data.week) && data.week.length) {
+          const base = buildStoreDates(data.week.length)
+          this.serviceWeek = data.week.map((day, index) => ({
+            ...base[index], ...day,
+            label: index === 0 ? '今天' : index === 1 ? '明天' : base[index].label
+          }))
+          this.serviceDates = this.serviceWeek
+        }
         this.serviceSlots = slots
 
         if (this.currentService) {

@@ -144,7 +144,10 @@ function bookService() {
 
       <!-- 日期与时段 -->
       <section class="sdetail__panel surface-card anim-fade-up">
-        <h2 class="sdetail__panel-title">预约日期</h2>
+        <div class="sdetail__date-head">
+          <h2 class="sdetail__panel-title">预约日期</h2>
+          <span class="sdetail__date-hint">实时余量 · 北京时间</span>
+        </div>
         <div class="sdetail__dates hide-scroll">
           <button
             v-for="date in dateOptions"
@@ -156,6 +159,9 @@ function bookService() {
           >
             <span class="sdetail__date-label">{{ date.label }}</span>
             <span class="sdetail__date-week">{{ date.weekday }}</span>
+            <small v-if="date.remaining != null" class="sdetail__date-remaining">
+              {{ date.remaining ? '余 ' + date.remaining : '已满' }}
+            </small>
           </button>
         </div>
 
@@ -429,6 +435,8 @@ function bookService() {
   font-weight: var(--weight-semibold);
 }
 
+.sdetail__date-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sdetail__date-hint { color: var(--color-text-mute); font-size: var(--text-xs); }
 .sdetail__dates {
   display: flex;
   gap: var(--space-2);
@@ -459,16 +467,19 @@ function bookService() {
   font-weight: var(--weight-semibold);
 }
 
+.sdetail__date-remaining { color: var(--color-primary-deep); font-size: 10px; font-weight: 700; }
 .sdetail__date-week {
   color: var(--color-text-mute);
   font-size: var(--text-2xs);
 }
 
+.sdetail__date--active .sdetail__date-remaining { color: rgba(247, 244, 236, 0.86); }
 .sdetail__date--active .sdetail__date-label {
   color: var(--color-text-invert);
 }
 
-.sdetail__date--active .sdetail__date-week {
+.sdetail__date--active .sdetail__date-remaining { color: var(--color-primary-deep); font-size: 10px; font-weight: 700; }
+.sdetail__date-week {
   color: rgba(247, 244, 236, 0.7);
 }
 

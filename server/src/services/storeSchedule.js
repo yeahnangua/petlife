@@ -1,20 +1,21 @@
-import { listSlotUsageByStoreAndDate } from '../repositories/bookingRepository.js'
+import { loadSlotRange } from '../repositories/bookingRepository.js'
 import { listStores } from '../repositories/storeRepository.js'
 import { listTimeSlots } from '../repositories/timeSlotRepository.js'
 import { AppError } from '../utils/appError.js'
 import { requireDateString, requireString } from '../utils/validators.js'
-import { isStoreSlotStarted } from '../utils/storeTime.js'
+import { getStoreDateTime, isStoreSlotStarted } from '../utils/storeTime.js'
 
 // The calendar, the public listing and both write paths use the same limits.
 // Zero pauses new admissions without removing the existing appointments.
 export function slotAvailability(db, storeId, date, slots, now = new Date()) {
-  const usedBySlot = new Map(listSlotUsageByStoreAndDate(db, storeId, date).map(row => [row.time_slot_id, row.used]))
-  const overrides = db.prepare('SELECT time_slot_id, capacity FROM store_slot_limits WHERE store_id=? AND booking_date=?')
-    .all(storeId, date)
-  const limits = new Map(overrides.map(row => [row.time_slot_id, row.capacity]))
+  return daySlots(date, slots, loadSlotRange(db, storeId, date, date), now)
+}
+
+function daySlots(date, slots, { usedBySlot, limits }, now) {
   return slots.map(slot => {
-    const used = usedBySlot.get(slot.id) ?? 0
-    const capacity = limits.get(slot.id) ?? slot.capacity
+    const key = date + '/' + slot.id
+    const used = usedBySlot.get(key) ?? 0
+    const capacity = limits.get(key) ?? slot.capacity
     const remaining = Math.max(capacity - used, 0)
     const started = isStoreSlotStarted(date, slot, now)
     return {
@@ -23,6 +24,28 @@ export function slotAvailability(db, storeId, date, slots, now = new Date()) {
       isAvailable: remaining > 0 && !started
     }
   })
+}
+
+// The dates start at the store's midnight. Share both reads and the clock
+// across all seven days, even when the selected day is later in the week.
+export function weekAvailability(db, storeId, selected, slots, now = new Date()) {
+  const first = getStoreDateTime(now).date
+  const start = Date.parse(first + 'T00:00:00Z')
+  const dates = Array.from({ length: 7 }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10))
+  const range = loadSlotRange(db, storeId, first, dates.at(-1))
+  let list
+  const week = dates.map(date => {
+    const daily = daySlots(date, slots, range, now)
+    if (date === selected) list = daily
+    const open = daily.filter(item => item.isAvailable)
+    const earliest = open.reduce((best, slot) => !best || slot.start_time < best.start_time ? slot : best, null)
+    return {
+      date,
+      remaining: open.reduce((sum, slot) => sum + slot.remaining, 0),
+      earliest: earliest ? { id: earliest.id, start: earliest.start_time } : null
+    }
+  })
+  return { week, list: list ?? slotAvailability(db, storeId, selected, slots, now) }
 }
 
 export function schedule(db, params) {

@@ -1,4 +1,4 @@
-import { slotAvailability } from './storeSchedule.js'
+import { slotAvailability, weekAvailability } from './storeSchedule.js'
 import { AppError } from '../utils/appError.js'
 import { listEnabledCategories } from '../repositories/categoryRepository.js'
 import {
@@ -189,7 +189,7 @@ export function getStores(db) {
 
 export function getStoreSlots(db, storeId, query = {}) {
   const bookingDate = typeof query.date === 'string' ? query.date.trim() : ''
-  const serviceId = query.serviceId?.trim()
+  const serviceId = typeof query.serviceId === 'string' ? query.serviceId.trim() : ''
 
   if (!bookingDate) {
     throw new AppError(400, 40000, 'date is required')
@@ -211,7 +211,11 @@ export function getStoreSlots(db, storeId, query = {}) {
     throw new AppError(404, 40400, 'service not found')
   }
 
-  const list = slotAvailability(db, storeId, bookingDate, listEnabledTimeSlots(db))
+  const slots = listEnabledTimeSlots(db)
+  if (query.week === '1') {
+    return { store, service, ...weekAvailability(db, storeId, bookingDate, slots) }
+  }
+  const list = slotAvailability(db, storeId, bookingDate, slots)
 
   return {
     store,

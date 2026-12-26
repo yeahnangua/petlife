@@ -16,7 +16,7 @@ import {
 } from '../repositories/bookingRepository.js'
 import { findPetById } from '../repositories/petRepository.js'
 import { findActiveServiceById } from '../repositories/serviceRepository.js'
-import { findActiveStoreById } from '../repositories/storeRepository.js'
+import { findActiveStoreById, findStoreById } from '../repositories/storeRepository.js'
 import { findEnabledTimeSlotById } from '../repositories/timeSlotRepository.js'
 import { getRedeemableCoupon, markCouponUsed } from './couponService.js'
 import { bookingStart, isStoreSlotStarted, scheduledAt } from '../utils/storeTime.js'
@@ -80,6 +80,7 @@ function mapBooking(row) {
     start_time: bookingStart(row),
     duration_minutes: row.duration_snapshot,
     can_reschedule: canReschedule(row),
+    can_cancel: canReschedule(row),
     scheduled_at: scheduledAt(row),
     status: row.status,
     status_label: row.status_label,
@@ -221,13 +222,18 @@ export function getUserBookings(db, userId) {
 }
 
 export function getUserBookingDetail(db, userId, bookingId) {
-  return withBookingReview(db, mapBooking(loadOwnedBooking(db, userId, bookingId)))
+  const booking = mapBooking(loadOwnedBooking(db, userId, bookingId))
+  const store = findStoreById(db, booking.store_id)
+  if (store) {
+    booking.store_contact = { name: store.name, address: store.address, phone: store.phone, hours: store.business_hours }
+  }
+  return withBookingReview(db, booking)
 }
 
 export function cancelUserBooking(db, userId, bookingId, payload = {}) {
   return db.transaction(() => {
     const current = loadOwnedBooking(db, userId, bookingId)
-    if (current.status !== 'pendingService') {
+    if (!canReschedule(current)) {
       throw new AppError(409, 40900, 'booking cannot be cancelled')
     }
     checkConfirmation(payload?.confirmation, {

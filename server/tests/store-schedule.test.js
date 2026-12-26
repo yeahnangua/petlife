@@ -96,3 +96,36 @@ it('prevents both staff and customers acting on the old date after a reschedule'
   expect((await read(storeDay(5))).body.data.appointments[0].status).toBe('pendingService')
   expect((await cancel({ date: storeDay(5), slot: 't-2', start: '11:30' })).status).toBe(200)
 })
+
+it('summarizes seven days by actual start and keeps the daily capacity consistent across stores', async () => {
+  await book()
+  db.exec("UPDATE time_slots SET sort_order=9 WHERE id='t-1'")
+  const load = async (id = 'store-1') => {
+    const res = await request(app).get('/api/public/stores/' + id + '/slots')
+      .query({ date, serviceId: 's-001', week: 1 }).expect(200)
+    expect(res.headers['cache-control']).toBe('no-store')
+    expect(res.body.data.week.map(row => row.date)).toEqual(Array.from({ length: 7 }, (_, i) => storeDay(i)))
+    return res.body.data
+  }
+  const first = await load()
+  expect(first.week[3]).toMatchObject({ remaining: 5, earliest: { id: 't-1', start: '10:00' } })
+  expect(first.week[4].remaining).toBe(6)
+  await set(0, (await read()).body.data.slots[0])
+  const next = await load()
+  expect(next.week[3]).toMatchObject({ remaining: 3, earliest: { id: 't-2', start: '11:30' } })
+  expect(next.list.find(slot => slot.id === 't-1').paused).toBe(true)
+  expect((await load('store-2')).week[3].remaining).toBe(6)
+  db.exec('UPDATE time_slots SET is_enabled=0')
+  expect((await load()).week[3]).toMatchObject({ remaining: 0, earliest: null })
+})
+
+it('shows store contact details and requires the store to handle an appointment after its start', async () => {
+  const id = (await book()).body.data.booking.id
+  const path = '/api/user/bookings/' + id
+  const detail = async () => (await request(app).get(path).set(auth).expect(200)).body.data.booking
+  expect(await detail()).toMatchObject({ can_cancel: true, store_contact: { address: expect.any(String) } })
+  db.prepare('UPDATE bookings SET booking_date=? WHERE id=?').run(storeDay(-1), id)
+  expect(await detail()).toMatchObject({ can_cancel: false, can_reschedule: false })
+  await request(app).post(path + '/cancel').set(auth).expect(409)
+  await admin(request(app).post('/api/admin/bookings/' + id + '/status')).send({ status: 'cancelled' }).expect(200)
+})

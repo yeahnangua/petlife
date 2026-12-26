@@ -70,7 +70,7 @@ export function listStores(req, res, next) {
 export function listStoreSlots(req, res, next) {
   try {
     const data = getStoreSlots(getDb(req), req.params.id, req.query)
-    res.json(success({ list: data.list }))
+    res.json(success({ list: data.list, week: data.week }))
   } catch (error) {
     next(error)
   }
