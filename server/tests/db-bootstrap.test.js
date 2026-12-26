@@ -24,6 +24,7 @@ const expectedTables = [
   'reviews',
   'service_images',
   'services',
+  'store_slot_limits',
   'stores',
   'time_slots',
   'user_coupons',

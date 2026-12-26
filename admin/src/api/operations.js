@@ -54,3 +54,11 @@ export function getReviews(status, page) {
 export function decideReview(id, body) {
   return request('/api/admin/reviews/' + encodeURIComponent(id), { method: 'PUT', body })
 }
+
+export function getSchedule(params) {
+  return request(withQuery('/api/admin/schedule', params))
+}
+
+export function updateSchedule(body) {
+  return request('/api/admin/schedule', { method: 'PUT', body })
+}

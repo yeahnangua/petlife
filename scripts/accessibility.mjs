@@ -13,7 +13,7 @@ const storefront = [
 ]
 const operations = [
   '/login', '/', '/orders', '/bookings', '/products', '/stores', '/services',
-  '/categories', '/time-slots', '/coupons', '/reviews'
+  '/categories', '/time-slots', '/coupons', '/reviews', '/schedule'
 ]
 const widths = [320, 390, 768, 1024, 1360]
 const failures = []

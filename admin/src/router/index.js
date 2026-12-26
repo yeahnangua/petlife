@@ -82,6 +82,12 @@ export function createAdminRouter(pinia) {
             meta: { title: '预约' }
           },
           {
+            path: 'schedule',
+            name: 'schedule',
+            component: () => import('@/views/ScheduleView.vue'),
+            meta: { title: '门店日程' }
+          },
+          {
             path: 'reviews',
             name: 'reviews',
             component: () => import('@/views/ReviewsView.vue'),

@@ -5,6 +5,8 @@ import { adminAuth } from '../middleware/adminAuth.js'
 import {
   getAdminBooking,
   listAdminBookings,
+  getSchedule,
+  setScheduleLimit,
   updateAdminBooking
 } from '../controllers/adminBookingController.js'
 import {
@@ -103,6 +105,8 @@ export function createAdminRouter() {
   router.get('/orders/:id', getAdminOrder)
   router.post('/orders/:id/status', updateAdminOrder)
 
+  router.get('/schedule', getSchedule)
+  router.put('/schedule', setScheduleLimit)
   router.get('/bookings', listAdminBookings)
   router.get('/bookings/:id', getAdminBooking)
   router.post('/bookings/:id/status', updateAdminBooking)

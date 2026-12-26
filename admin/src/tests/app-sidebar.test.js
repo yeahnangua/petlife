@@ -19,6 +19,8 @@ async function mountSidebar(path) {
           { path: 'stores', component: page },
           { path: 'time-slots', component: page },
           { path: 'orders', component: page },
+          { path: 'schedule', component: page },
+          { path: 'reviews', component: page },
           { path: 'bookings', component: page },
           { path: 'coupons', component: page }
         ]

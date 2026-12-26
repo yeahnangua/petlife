@@ -176,7 +176,7 @@ function bookService() {
           >
             {{ slotText(slot) }}
             <small v-if="slot.available">余 {{ slot.remaining }}</small>
-            <small v-else>{{ slot.started ? '已开始' : '已约满' }}</small>
+            <small v-else>{{ slot.started ? '已开始' : slot.paused ? '暂停预约' : '已约满' }}</small>
           </button>
         </div>
       </section>

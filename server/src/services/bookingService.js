@@ -1,3 +1,4 @@
+import { slotAvailability } from './storeSchedule.js'
 import { checkConfirmation } from '../utils/confirmation.js'
 import { withBookingReview } from './reviews.js'
 import { pricingSnapshot } from '../utils/pricingSnapshot.js'
@@ -8,7 +9,6 @@ import {
   createBooking,
   findBookingById,
   listBookingsByUserId,
-  listSlotUsageByStoreAndDate,
   moveBooking,
   findBookingRequest,
   saveBookingRequest,
@@ -144,17 +144,9 @@ function validateBookingPayload(db, userId, payload) {
 }
 
 function ensureSlotCapacity(db, storeId, bookingDate, timeSlot) {
-  if (isStoreSlotStarted(bookingDate, timeSlot)) {
-    throw new AppError(409, 40900, 'time slot has started')
-  }
-  const usageBySlotId = new Map(
-    listSlotUsageByStoreAndDate(db, storeId, bookingDate).map((row) => [row.time_slot_id, row.used])
-  )
-
-  const used = usageBySlotId.get(timeSlot.id) ?? 0
-  if (used >= timeSlot.capacity) {
-    throw new AppError(409, 40900, 'time slot is full')
-  }
+  const [slot] = slotAvailability(db, storeId, bookingDate, [timeSlot])
+  if (slot.started) throw new AppError(409, 40900, 'time slot has started')
+  if (!slot.isAvailable) throw new AppError(409, 40900, 'time slot is full')
 }
 
 export function createUserBooking(db, userId, payload = {}) {

@@ -76,7 +76,7 @@ async function save() {
         <button v-for="s in slots" :key="s.id" :disabled="saving || !s.isAvailable || isCurrent(s)"
           :aria-pressed="s.id === slotId" @click="slotId = s.id">
           {{ slotText(s) }}
-          <small>{{ isCurrent(s) ? '当前预约' : s.started ? '已开始' : s.isAvailable ? '余 ' + s.remaining : '已约满' }}</small>
+          <small>{{ isCurrent(s) ? '当前预约' : s.started ? '已开始' : s.paused ? '暂停预约' : s.isAvailable ? '余 ' + s.remaining : '已约满' }}</small>
         </button>
       </div>
       <button v-else class="button-secondary" :disabled="saving" @click="load">重新查询</button>

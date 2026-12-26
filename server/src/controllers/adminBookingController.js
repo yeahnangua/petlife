@@ -1,3 +1,4 @@
+import { schedule, changeLimit } from '../services/storeSchedule.js'
 import { success } from '../utils/apiResponse.js'
 import {
   getAdminBookingDetail,
@@ -30,4 +31,12 @@ export function updateAdminBooking(req, res, next) {
   } catch (error) {
     next(error)
   }
+}
+
+export function getSchedule(req, res) {
+  res.json(success(schedule(req.app.locals.db, req.query)))
+}
+
+export function setScheduleLimit(req, res) {
+  res.json(success(changeLimit(req.app.locals.db, req.body ?? {})))
 }

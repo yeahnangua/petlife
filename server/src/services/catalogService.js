@@ -1,5 +1,5 @@
+import { slotAvailability } from './storeSchedule.js'
 import { AppError } from '../utils/appError.js'
-import { listSlotUsageByStoreAndDate } from '../repositories/bookingRepository.js'
 import { listEnabledCategories } from '../repositories/categoryRepository.js'
 import {
   countProducts,
@@ -17,7 +17,6 @@ import {
 import { findActiveStoreById, listActiveStores } from '../repositories/storeRepository.js'
 import { listEnabledTimeSlots } from '../repositories/timeSlotRepository.js'
 import { requireDateString } from '../utils/validators.js'
-import { isStoreSlotStarted } from '../utils/storeTime.js'
 
 function parseJsonArray(value) {
   if (!value) return []
@@ -212,27 +211,7 @@ export function getStoreSlots(db, storeId, query = {}) {
     throw new AppError(404, 40400, 'service not found')
   }
 
-  const usageBySlotId = new Map(
-    listSlotUsageByStoreAndDate(db, storeId, bookingDate).map((row) => [row.time_slot_id, row.used])
-  )
-
-  const clock = new Date()
-  const list = listEnabledTimeSlots(db).map((slot) => {
-    const used = usageBySlotId.get(slot.id) ?? 0
-    const remaining = Math.max(slot.capacity - used, 0)
-    const started = isStoreSlotStarted(bookingDate, slot, clock)
-
-    return {
-      id: slot.id,
-      label: slot.label,
-      start_time: slot.start_time,
-      capacity: slot.capacity,
-      used,
-      remaining,
-      started,
-      isAvailable: remaining > 0 && !started
-    }
-  })
+  const list = slotAvailability(db, storeId, bookingDate, listEnabledTimeSlots(db))
 
   return {
     store,
