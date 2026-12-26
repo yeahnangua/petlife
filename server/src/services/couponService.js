@@ -26,7 +26,7 @@ function now() {
 
 function parseAmount(value, fieldName) {
   const amount = Number(value)
-  if (!Number.isInteger(amount) || amount < 0) {
+  if (!Number.isSafeInteger(amount) || amount < 0) {
     throw new AppError(400, 40000, `${fieldName} must be a non-negative integer`)
   }
   return amount
@@ -37,7 +37,20 @@ function normalizeDateTime(value, fieldName) {
   if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text)) {
     throw new AppError(400, 40000, `${fieldName} must use YYYY-MM-DD HH:mm:ss`)
   }
+  const instant = new Date(text.replace(' ', 'T') + 'Z')
+  if (!Number.isFinite(instant.getTime()) || instant.toISOString().slice(0, 19).replace('T', ' ') !== text) {
+    throw new AppError(400, 40000, '请输入真实有效的日期和时间')
+  }
   return text
+}
+
+function campaignPeriod(payload) {
+  const start = normalizeDateTime(payload.valid_from, 'valid_from')
+  const end = normalizeDateTime(payload.valid_to, 'valid_to')
+  if (end <= start) {
+    throw new AppError(400, 40000, '失效时间必须晚于生效时间')
+  }
+  return { valid_from: start, valid_to: end }
 }
 
 function normalizeCouponTarget(value = 'product') {
@@ -123,7 +136,11 @@ function getAvailability(row, subtotal = 0, timestamp = now(), targetType = '') 
     return { available: false, reason: 'campaign is disabled' }
   }
 
-  if (row.valid_from > timestamp || row.valid_to < timestamp) {
+  if (row.valid_from > timestamp) {
+    return { available: false, reason: 'coupon is not yet valid' }
+  }
+
+  if (row.valid_to < timestamp) {
     return { available: false, reason: 'coupon is expired' }
   }
 
@@ -205,8 +222,7 @@ export function createAdminCouponCampaign(db, payload) {
     target_type: normalizeCouponTarget(payload.target_type),
     issued_count: 0,
     status: 'active',
-    valid_from: normalizeDateTime(payload.valid_from, 'valid_from'),
-    valid_to: normalizeDateTime(payload.valid_to, 'valid_to'),
+    ...campaignPeriod(payload),
     created_at: timestamp,
     updated_at: timestamp
   }
@@ -230,8 +246,7 @@ export function updateAdminCouponCampaign(db, campaignId, payload) {
     total_limit: parseAmount(payload.total_limit ?? 0, 'total_limit'),
     target_type: normalizeCouponTarget(payload.target_type ?? current.target_type ?? 'product'),
     status: requireEnum(payload.status, ['active', 'disabled'], 'status'),
-    valid_from: normalizeDateTime(payload.valid_from, 'valid_from'),
-    valid_to: normalizeDateTime(payload.valid_to, 'valid_to'),
+    ...campaignPeriod(payload),
     updated_at: now()
   }
 
@@ -240,41 +255,41 @@ export function updateAdminCouponCampaign(db, campaignId, payload) {
 }
 
 export function issueCouponToUser(db, campaignId, payload) {
-  const campaign = findCouponCampaignById(db, campaignId)
-  if (!campaign || campaign.status !== 'active') {
-    throw new AppError(409, 40912, 'coupon campaign is unavailable')
-  }
+  return db.transaction(() => {
+    const campaign = findCouponCampaignById(db, campaignId)
+    if (!campaign || campaign.status !== 'active') {
+      throw new AppError(409, 40912, '优惠活动不可用')
+    }
 
-  if (campaign.total_limit > 0 && campaign.issued_count >= campaign.total_limit) {
-    throw new AppError(409, 40912, 'coupon campaign quota is exhausted')
-  }
+    if (campaign.total_limit > 0 && campaign.issued_count >= campaign.total_limit) {
+      throw new AppError(409, 40912, '发放数量已达上限')
+    }
 
-  const userId = requireString(payload.user_id, 'user_id')
-  if (!findUserById(db, userId)) {
-    throw new AppError(404, 40400, 'user not found')
-  }
+    const userId = requireString(payload.user_id, 'user_id')
+    if (!findUserById(db, userId)) {
+      throw new AppError(404, 40400, '找不到该用户，请核对用户 ID')
+    }
 
-  const timestamp = now()
-  const coupon = {
-    id: `uc_${randomUUID().slice(0, 10)}`,
-    campaign_id: campaignId,
-    user_id: userId,
-    status: 'available',
-    issued_at: timestamp,
-    used_at: '',
-    used_order_id: '',
-    created_at: timestamp,
-    updated_at: timestamp
-  }
+    const timestamp = now()
+    if (campaign.valid_to < timestamp) {
+      throw new AppError(409, 40912, '优惠活动已过期')
+    }
+    const coupon = {
+      id: `uc_${randomUUID().slice(0, 10)}`,
+      campaign_id: campaignId,
+      user_id: userId,
+      status: 'available',
+      issued_at: timestamp,
+      used_at: '',
+      used_order_id: '',
+      created_at: timestamp,
+      updated_at: timestamp
+    }
 
-  const transaction = db.transaction(() => {
     createUserCoupon(db, coupon)
     incrementCampaignIssuedCount(db, campaignId, timestamp)
-  })
-
-  transaction()
-
-  return mapIssuedCoupon(findIssuedCouponById(db, coupon.id))
+    return mapIssuedCoupon(findIssuedCouponById(db, coupon.id))
+  }).immediate()
 }
 
 export function getAdminIssuedCoupons(db, query = {}) {
@@ -282,19 +297,16 @@ export function getAdminIssuedCoupons(db, query = {}) {
 }
 
 export function updateIssuedCoupon(db, couponId, payload) {
-  const current = findIssuedCouponById(db, couponId)
-  if (!current) {
-    throw new AppError(404, 40400, 'coupon not found')
-  }
-
   const status = requireEnum(payload.status, ['available', 'disabled'], 'status')
-  updateUserCouponStatus(db, {
-    id: couponId,
-    status,
-    used_at: '',
-    used_order_id: '',
-    updated_at: now()
-  })
-
-  return mapIssuedCoupon(findIssuedCouponById(db, couponId))
+  return db.transaction(() => {
+    const current = findIssuedCouponById(db, couponId)
+    if (!current) {
+      throw new AppError(404, 40400, 'coupon not found')
+    }
+    if (current.status === 'used' || current.used_order_id || current.used_at) {
+      throw new AppError(409, 40910, '已核销的优惠券无法修改')
+    }
+    updateUserCouponStatus(db, { id: couponId, status, used_at: '', used_order_id: '', updated_at: now() })
+    return mapIssuedCoupon(findIssuedCouponById(db, couponId))
+  }).immediate()
 }

@@ -14,7 +14,9 @@ const saving = ref(false)
 const error = ref('')
 const campaigns = ref([])
 const issuedCoupons = ref([])
-const issueUserId = ref('u_demo_001')
+const issueUserId = ref('')
+const notice = ref('')
+const appliedUserId = ref('u_demo_001')
 const issuedFilterUserId = ref('u_demo_001')
 
 const campaignStatusText = {
@@ -41,16 +43,39 @@ const couponTargetOptions = [
   { value: 'universal', label: '通用券' }
 ]
 
-const campaignForm = reactive({
-  name: '',
-  description: '',
-  discount_amount: 0,
-  min_order_amount: 0,
-  target_type: 'product',
-  total_limit: 0,
-  valid_from: '2026-06-01 00:00:00',
-  valid_to: '2026-12-31 23:59:59'
-})
+// The API stores UTC, while the datetime-local fields use the store's UTC+8 clock.
+function storeTime(timestamp) {
+  return new Date(timestamp + 8 * 3600000).toISOString().slice(0, 19)
+}
+
+function apiTime(input) {
+  return new Date(input + '+08:00').toISOString().slice(0, 19).replace('T', ' ')
+}
+
+function defaultCampaign() {
+  const start = Date.now()
+  return {
+    name: '', description: '', discount_amount: 0, min_order_amount: 0,
+    target_type: 'product', total_limit: 0,
+    valid_from: storeTime(start), valid_to: storeTime(start + 30 * 86400000)
+  }
+}
+
+const campaignForm = reactive(defaultCampaign())
+
+function utcTimestamp(value) {
+  return Date.parse(value?.replace(' ', 'T') + 'Z')
+}
+
+function expired(campaign) {
+  return utcTimestamp(campaign.valid_to) < Date.now()
+}
+
+function issueLabel(campaign) {
+  if (expired(campaign)) return '已过期'
+  if (campaign.total_limit && campaign.issued_count >= campaign.total_limit) return '已发完'
+  return '发放'
+}
 
 async function loadPage() {
   loading.value = true
@@ -75,11 +100,14 @@ function fetchIssuedCoupons() {
 }
 
 async function filterIssuedCoupons() {
+  if (loading.value || saving.value) return
+  const userId = issuedFilterUserId.value.trim()
   loading.value = true
   error.value = ''
 
   try {
     const data = await fetchIssuedCoupons()
+    appliedUserId.value = userId
     issuedCoupons.value = data.list || []
   } catch (requestError) {
     error.value = requestError instanceof Error ? requestError.message : '用户券加载失败'
@@ -92,7 +120,13 @@ function formatCampaignStatus(status) {
   return campaignStatusText[status] || status
 }
 
-function formatUserCouponStatus(status) {
+function formatUserCouponStatus(item) {
+  const { status } = item
+  if (status === 'available') {
+    if (item.campaign_status === 'disabled') return '活动已停用'
+    if (expired(item)) return '已过期'
+    if (utcTimestamp(item.valid_from) > Date.now()) return '尚未生效'
+  }
   return userCouponStatusText[status] || status
 }
 
@@ -108,30 +142,35 @@ function serializeCampaignForm() {
     min_order_amount: Number(campaignForm.min_order_amount),
     target_type: campaignForm.target_type,
     total_limit: Number(campaignForm.total_limit),
-    valid_from: campaignForm.valid_from.trim(),
-    valid_to: campaignForm.valid_to.trim()
+    valid_from: apiTime(campaignForm.valid_from),
+    valid_to: apiTime(campaignForm.valid_to)
   }
 }
 
-function resetCampaignForm() {
-  campaignForm.name = ''
-  campaignForm.description = ''
-  campaignForm.discount_amount = 0
-  campaignForm.min_order_amount = 0
-  campaignForm.target_type = 'product'
-  campaignForm.total_limit = 0
-  campaignForm.valid_from = '2026-06-01 00:00:00'
-  campaignForm.valid_to = '2026-12-31 23:59:59'
-}
-
 async function submitCampaign() {
+  if (saving.value || loading.value) return
+  notice.value = ''
+  if (!campaignForm.name.trim() || !campaignForm.description.trim()) {
+    error.value = '请填写活动名称和说明'
+    return
+  }
+  if (!campaignForm.valid_from || !campaignForm.valid_to ||
+    apiTime(campaignForm.valid_to) <= apiTime(campaignForm.valid_from)) {
+    error.value = '失效时间必须晚于生效时间'
+    return
+  }
+  if (expired(serializeCampaignForm())) {
+    error.value = '失效时间必须晚于当前时间'
+    return
+  }
   saving.value = true
   error.value = ''
 
   try {
     const data = await createCouponCampaign(serializeCampaignForm())
     campaigns.value = [data.item, ...campaigns.value]
-    resetCampaignForm()
+    notice.value = '已创建活动「' + data.item.name + '」'
+    Object.assign(campaignForm, defaultCampaign())
   } catch (requestError) {
     error.value = requestError instanceof Error ? requestError.message : '优惠券活动保存失败'
   } finally {
@@ -141,6 +180,7 @@ async function submitCampaign() {
 
 async function updateCampaignStatus(campaign, status) {
   saving.value = true
+  notice.value = ''
   error.value = ''
 
   try {
@@ -163,13 +203,17 @@ async function updateCampaignStatus(campaign, status) {
   }
 }
 
-async function submitIssue(campaignId) {
+async function submitIssue(campaign) {
+  if (saving.value || loading.value || !issueUserId.value.trim()) return
   saving.value = true
+  notice.value = ''
   error.value = ''
 
   try {
-    const data = await issueCoupon(campaignId, { user_id: issueUserId.value.trim() })
-    if (data.item.user_id === issuedFilterUserId.value.trim()) {
+    const data = await issueCoupon(campaign.id, { user_id: issueUserId.value.trim() })
+    campaign.issued_count++
+    notice.value = '已向 ' + data.item.user_id + ' 发放「' + campaign.name + '」'
+    if (!appliedUserId.value || data.item.user_id === appliedUserId.value) {
       issuedCoupons.value = [data.item, ...issuedCoupons.value]
     }
   } catch (requestError) {
@@ -181,6 +225,7 @@ async function submitIssue(campaignId) {
 
 async function updateIssuedCouponStatus(couponId, status) {
   saving.value = true
+  notice.value = ''
   error.value = ''
 
   try {
@@ -207,20 +252,18 @@ onMounted(() => {
       </div>
     </div>
 
-    <p v-if="error" class="admin-list-page__error">{{ error }}</p>
-
-    <section class="coupon-form">
+    <form class="coupon-form" @submit.prevent="submitCampaign">
       <label>
         <span>活动名称</span>
-        <input v-model="campaignForm.name" data-test="campaign-name" />
+        <input v-model="campaignForm.name" required data-test="campaign-name" />
       </label>
       <label>
         <span>说明</span>
-        <input v-model="campaignForm.description" data-test="campaign-description" />
+        <input v-model="campaignForm.description" required data-test="campaign-description" />
       </label>
       <label>
         <span>优惠金额</span>
-        <input v-model="campaignForm.discount_amount" type="number" min="0" data-test="campaign-discount" />
+        <input v-model="campaignForm.discount_amount" type="number" min="1" required data-test="campaign-discount" />
       </label>
       <label>
         <span>使用门槛</span>
@@ -233,26 +276,29 @@ onMounted(() => {
         </select>
       </label>
       <label>
-        <span>发行上限</span>
+        <span>发行上限（0 为不限）</span>
         <input v-model="campaignForm.total_limit" type="number" min="0" data-test="campaign-limit" />
       </label>
       <label>
-        <span>生效时间</span>
-        <input v-model="campaignForm.valid_from" data-test="campaign-valid-from" />
+        <span>生效时间（北京时间）</span>
+        <input v-model="campaignForm.valid_from" required type="datetime-local" step="1" data-test="campaign-valid-from" />
       </label>
       <label>
-        <span>失效时间</span>
-        <input v-model="campaignForm.valid_to" data-test="campaign-valid-to" />
+        <span>失效时间（北京时间）</span>
+        <input v-model="campaignForm.valid_to" required type="datetime-local" step="1" data-test="campaign-valid-to" />
       </label>
-      <button type="button" class="button-primary" :disabled="saving" data-test="create-campaign" @click="submitCampaign">
+      <button type="submit" class="button-primary" :disabled="saving || loading" data-test="create-campaign">
         创建优惠券
       </button>
-    </section>
+    </form>
+
+    <p v-if="error" role="alert" class="admin-list-page__error">{{ error }}</p>
+    <p v-if="notice" role="status">{{ notice }}</p>
 
     <div class="coupon-issue">
       <label>
         <span>发放用户 ID</span>
-        <input v-model="issueUserId" data-test="issue-user-id" />
+        <input v-model="issueUserId" placeholder="请输入接收优惠券的用户 ID" :disabled="saving" data-test="issue-user-id" />
       </label>
     </div>
 
@@ -266,15 +312,18 @@ onMounted(() => {
         <span>操作</span>
       </header>
       <article v-for="item in campaigns" :key="item.id" class="admin-table__row coupon-row">
-        <span data-label="名称">{{ item.name }}</span>
+        <span data-label="名称">{{ item.name }}
+          <small>至 {{ storeTime(utcTimestamp(item.valid_to)).replace('T', ' ') }}</small>
+        </span>
         <span data-label="优惠内容">{{ formatCouponTarget(item.target_type) }} · 满 {{ item.min_order_amount }} 减 {{ item.discount_amount }} · {{ item.description }}</span>
         <span data-label="状态">{{ formatCampaignStatus(item.status) }}</span>
         <span data-label="发行">{{ item.issued_count }} / {{ item.total_limit || '不限' }}</span>
         <div class="admin-table__actions">
-          <button type="button" :disabled="item.status === 'disabled'" :data-test="`issue-${item.id}`" @click="submitIssue(item.id)">发放</button>
+          <button type="button" :disabled="saving || !issueUserId.trim() || item.status === 'disabled' || issueLabel(item) !== '发放'" :data-test="`issue-${item.id}`" @click="submitIssue(item)">{{ issueLabel(item) }}</button>
           <button
             v-if="item.status === 'disabled'"
             type="button"
+            :disabled="saving || loading"
             :data-test="`enable-${item.id}`"
             @click="updateCampaignStatus(item, 'active')"
           >
@@ -283,6 +332,7 @@ onMounted(() => {
           <button
             v-else
             type="button"
+            :disabled="saving || loading"
             :data-test="`disable-${item.id}`"
             @click="updateCampaignStatus(item, 'disabled')"
           >
@@ -290,6 +340,7 @@ onMounted(() => {
           </button>
         </div>
       </article>
+      <p v-if="!campaigns.length" class="admin-list-page__state">暂无活动，请先创建优惠券。</p>
     </div>
 
     <section class="issued-section">
@@ -299,7 +350,7 @@ onMounted(() => {
           <label>
             <span>筛选用户 ID</span>
             <input
-              v-model="issuedFilterUserId"
+              v-model="issuedFilterUserId" :disabled="loading || saving" placeholder="留空查询全部用户"
               data-test="coupon-filter-user-id"
               @keyup.enter="filterIssuedCoupons"
             />
@@ -307,7 +358,7 @@ onMounted(() => {
           <button
             type="button"
             class="button-primary"
-            :disabled="loading"
+            :disabled="loading || saving"
             data-test="filter-user-coupons"
             @click="filterIssuedCoupons"
           >
@@ -325,11 +376,12 @@ onMounted(() => {
         <article v-for="item in issuedCoupons" :key="item.id" class="admin-table__row issued-row">
           <span data-label="券">{{ item.name }} · {{ formatCouponTarget(item.target_type) }}</span>
           <span data-label="用户">{{ item.user_id }}</span>
-          <span data-label="状态">{{ formatUserCouponStatus(item.status) }}</span>
+          <span data-label="状态">{{ formatUserCouponStatus(item) }}</span>
           <div class="admin-table__actions">
             <button
               v-if="item.status === 'disabled'"
               type="button"
+              :disabled="saving || loading"
               :data-test="`enable-${item.id}`"
               @click="updateIssuedCouponStatus(item.id, 'available')"
             >
@@ -338,6 +390,7 @@ onMounted(() => {
             <button
               v-else-if="item.status === 'available'"
               type="button"
+              :disabled="saving || loading"
               :data-test="`disable-${item.id}`"
               @click="updateIssuedCouponStatus(item.id, 'disabled')"
             >
@@ -345,6 +398,7 @@ onMounted(() => {
             </button>
           </div>
         </article>
+        <p v-if="!loading && !issuedCoupons.length" class="admin-list-page__state">没有查到用户券。</p>
       </div>
     </section>
   </section>
@@ -372,7 +426,7 @@ onMounted(() => {
 }
 
 .admin-list-page__meta {
-  color: #8f6d50;
+  color: #476255;
   font-size: 12px;
 }
 
@@ -391,6 +445,7 @@ onMounted(() => {
 .coupon-issue,
 .coupon-filter {
   flex-wrap: wrap;
+  align-items: end;
   gap: 12px;
 }
 
@@ -398,7 +453,7 @@ onMounted(() => {
 .coupon-issue {
   padding: 16px;
   border-radius: 18px;
-  background: #fffaf4;
+  background: #f4f7f1;
 }
 
 .coupon-form label,
@@ -406,18 +461,19 @@ onMounted(() => {
 .coupon-filter label {
   display: grid;
   gap: 6px;
-  min-width: 150px;
+  flex: 1 1 195px;
+  min-width: 0;
   font-size: 12px;
-  color: #8f6d50;
+  color: #476255;
 }
 
 .coupon-form input,
 .coupon-form select,
 .coupon-issue input,
 .coupon-filter input {
-  min-height: 36px;
+  min-height: 42px;
   padding: 0 10px;
-  border: 1px solid #ead8c8;
+  border: 1px solid #d9e2d7;
   border-radius: 10px;
   background: #fff;
   color: #33261f;
@@ -425,9 +481,9 @@ onMounted(() => {
 
 .admin-table {
   overflow: hidden;
-  border: 1px solid #ead8c8;
+  border: 1px solid #d9e2d7;
   border-radius: 18px;
-  background: #fffaf4;
+  background: #f4f7f1;
 }
 
 .admin-table__row {
@@ -495,4 +551,7 @@ onMounted(() => {
   gap: 16px;
   flex-wrap: wrap;
 }
+small { display: block; color: #536e60; }
+[role=status] { background: #eaf4e8; color: #284835; padding: 12px; border-radius: 12px; }
+.coupon-form input, .coupon-issue input, .coupon-filter input { min-width: 0; width: 100%; font-size: 14px; }
 </style>

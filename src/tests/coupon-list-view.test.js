@@ -9,6 +9,7 @@ const userApi = vi.hoisted(() => ({
 
 vi.mock('@/api/user', () => userApi)
 
+import { useCouponStore } from '@/stores/coupons'
 import CouponListView from '@/views/CouponListView.vue'
 
 function createTestRouter() {
@@ -94,5 +95,38 @@ describe('coupon list view', () => {
     expect(wrapper.text()).not.toContain('停用券')
     expect(wrapper.text()).not.toContain('coupon threshold is not met')
     expect(wrapper.text()).not.toContain('coupon is unavailable')
+  })
+
+  it('separates upcoming and expired coupons and uses store time across midnight', async () => {
+    const coupon = { status: 'available', discount_amount: 20, available: false }
+    userApi.getCoupons.mockResolvedValue({ list: [
+      { ...coupon, id: 'soon', name: '明日券', valid_from: '2026-12-31 16:00:00', unavailable_reason: 'coupon is not yet valid' },
+      { ...coupon, id: 'old', name: '旧活动', unavailable_reason: 'coupon is expired' }
+    ] })
+    const wrapper = mount(CouponListView)
+    await flushPromises()
+    expect(wrapper.text()).toContain('尚未生效 · 2027-01-01 00:00:00')
+    expect(wrapper.text()).toContain('优惠券已过期')
+    expect(wrapper.text()).not.toContain('待使用')
+  })
+
+  it('keeps the best applicable discount, ignoring late responses and clearing stale coupons on failure', async () => {
+    const store = useCouponStore()
+    let finish
+    userApi.getCoupons.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const first = store.fetchCoupons({ target: 'product' })
+    userApi.getCoupons.mockResolvedValueOnce({ list: [
+      { id: 'a', available: true, discount_amount: 5 },
+      { id: 'b', available: true, discount_amount: 30 },
+      { id: 'c', available: false, discount_amount: 50 }
+    ] })
+    await store.fetchCoupons({ target: 'service' })
+    finish({ list: [] })
+    await first
+    expect(store.bestCoupon.id).toBe('b')
+    userApi.getCoupons.mockRejectedValueOnce(new Error('请求失败'))
+    await store.fetchCoupons()
+    expect(store.error).toBe('请求失败')
+    expect(store.bestCoupon).toBeNull()
   })
 })

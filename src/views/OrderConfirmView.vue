@@ -73,13 +73,11 @@ async function loadPage() {
     const subtotal = getOrderPriceBreakdown(selectedItems.value).subtotal
     const [addressData] = await Promise.all([
       getAddresses(),
-      couponStore.fetchCoupons({ subtotal, target: 'product' }).catch(() => { couponStore.items = [] })
+      couponStore.fetchCoupons({ subtotal, target: 'product' })
     ])
 
     addresses.value = (addressData.list || []).map(adaptAddress)
-    const best = couponStore.availableCoupons.reduce((max, coupon) =>
-      !max || coupon.amount > max.amount ? coupon : max, null)
-    selectedCouponId.value = best?.id ?? ''
+    selectedCouponId.value = couponStore.bestCoupon?.id ?? ''
   } catch (requestError) {
     loadError.value = checkoutError(requestError)
   } finally {

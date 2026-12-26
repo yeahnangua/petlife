@@ -3,18 +3,23 @@ import { computed, onMounted } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
-import { formatCurrency } from '@/lib/pricing'
+import { formatStoreTime } from '@/lib/storeTime'
 import { useCouponStore } from '@/stores/coupons'
 
 const couponStore = useCouponStore()
 
-const visibleCoupons = computed(() => [
-  ...couponStore.accountAvailableCoupons,
-  ...couponStore.usedCoupons
-])
+const sections = computed(() => [
+  { title: '待使用', coupons: couponStore.accountAvailableCoupons, active: true },
+  { title: '暂不可用', coupons: couponStore.inactiveCoupons },
+  { title: '已使用', coupons: couponStore.usedCoupons }
+].filter((section) => section.coupons.length))
 
-function formatDate(value) {
-  return String(value || '').slice(0, 10)
+function couponTerms(coupon) {
+  if (coupon.pending) return '尚未生效 · ' + formatStoreTime(coupon.validFrom) + ' 起可用'
+  if (coupon.status === 'used') return '已使用'
+  if (!coupon.walletActive) return coupon.unavailableReason
+  const threshold = coupon.minOrderAmount ? '满 ' + coupon.minOrderAmount + ' 可用' : '无门槛'
+  return threshold + ' · 有效期至 ' + formatStoreTime(coupon.validTo)
 }
 
 onMounted(() => {
@@ -43,42 +48,24 @@ onMounted(() => {
       @action="couponStore.fetchCoupons()"
     />
 
-    <template v-else-if="visibleCoupons.length">
-      <section v-if="couponStore.accountAvailableCoupons.length" class="coupons__stack">
-        <article v-for="coupon in couponStore.accountAvailableCoupons" :key="coupon.id" class="coupons__item surface-card">
+    <template v-else-if="sections.length">
+      <section v-for="section in sections" :key="section.title" class="coupons__stack">
+        <h2 class="coupons__section-title">{{ section.title }} · {{ section.coupons.length }}</h2>
+        <article v-for="coupon in section.coupons" :key="coupon.id" class="coupons__item surface-card"
+          :class="{ 'coupons__item--muted': !section.active }">
           <div class="coupons__amount">
             <small>¥</small>
             <strong>{{ coupon.amount }}</strong>
           </div>
           <div class="coupons__body">
-            <h2>
-              {{ coupon.name }}
-              <span class="coupons__target">{{ coupon.targetLabel }}</span>
-            </h2>
+            <h3>{{ coupon.name }}<span class="coupons__target">{{ coupon.targetLabel }}</span></h3>
             <p>{{ coupon.description }}</p>
-            <span>满 {{ coupon.minOrderAmount }} 可用 · 有效期至 {{ formatDate(coupon.validTo) }}</span>
+            <span>{{ couponTerms(coupon) }}</span>
           </div>
-          <IconSvg name="coupon" :size="20" :stroke="1.8" />
+          <IconSvg v-if="section.active" name="coupon" :size="20" :stroke="1.8" />
         </article>
       </section>
-
-      <section v-if="couponStore.usedCoupons.length" class="coupons__stack coupons__stack--muted">
-        <h2 class="coupons__section-title">已使用</h2>
-        <article v-for="coupon in couponStore.usedCoupons" :key="coupon.id" class="coupons__item coupons__item--muted surface-card">
-          <div class="coupons__amount">
-            <small>¥</small>
-            <strong>{{ coupon.amount }}</strong>
-          </div>
-          <div class="coupons__body">
-            <h2>
-              {{ coupon.name }}
-              <span class="coupons__target">{{ coupon.targetLabel }}</span>
-            </h2>
-            <p>{{ coupon.description }}</p>
-            <span>已使用 · 有效期至 {{ formatDate(coupon.validTo) }}</span>
-          </div>
-        </article>
-      </section>
+      <p class="coupons__timezone">以上时间均为北京时间</p>
     </template>
 
     <EmptyState
@@ -132,7 +119,7 @@ onMounted(() => {
 
 .coupons__item {
   display: grid;
-  grid-template-columns: 76px 1fr auto;
+  grid-template-columns: minmax(62px, auto) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-4);
@@ -142,6 +129,8 @@ onMounted(() => {
 .coupons__amount {
   color: var(--color-coral);
   line-height: 1;
+  max-width: 5.8rem;
+  overflow-wrap: anywhere;
 }
 
 .coupons__amount small {
@@ -160,7 +149,8 @@ onMounted(() => {
   min-width: 0;
 }
 
-.coupons__body h2 {
+.coupons__body h3 {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -180,11 +170,11 @@ onMounted(() => {
 
 .coupons__body p,
 .coupons__body span {
-  color: var(--color-text-mute);
+  color: var(--color-text-soft);
   font-size: var(--text-sm);
 }
 
-.coupons__item--muted {
-  opacity: 0.62;
-}
+.coupons__item--muted { background: var(--color-surface-warm); }
+.coupons__item--muted .coupons__amount { color: var(--color-text-soft); }
+.coupons__timezone { margin-top: var(--space-4); color: var(--color-text-soft); font-size: var(--text-xs); }
 </style>

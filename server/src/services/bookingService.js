@@ -13,6 +13,7 @@ import { findActiveServiceById } from '../repositories/serviceRepository.js'
 import { findActiveStoreById } from '../repositories/storeRepository.js'
 import { findEnabledTimeSlotById } from '../repositories/timeSlotRepository.js'
 import { getRedeemableCoupon, markCouponUsed } from './couponService.js'
+import { isStoreSlotStarted } from '../utils/storeTime.js'
 
 const BOOKING_STATUS_LABELS = {
   pendingService: '待服务',
@@ -144,6 +145,10 @@ export function createUserBooking(db, userId, payload) {
   const validated = validateBookingPayload(db, userId, payload)
 
   const transaction = db.transaction(() => {
+    if (isStoreSlotStarted(validated.bookingDate, validated.timeSlot)) {
+      throw new AppError(409, 40900, 'time slot has started')
+    }
+
     ensureSlotCapacity(db, validated.store.id, validated.bookingDate, validated.timeSlot)
 
     const timestamp = now()

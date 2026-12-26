@@ -369,4 +369,25 @@ describe('profile and booking flow', () => {
     expect(store.loading).toBe(false)
     expect(store.phone).toBe('')
   })
+
+  it('refreshes slots and clears the selection when a slot starts during submission', async () => {
+    const store = useBookingStore()
+    store.prepareFromService({
+      id: 's-001',
+      storeOptions: [{ id: 'store-1' }],
+      timeSlots: [{ id: 't-1', label: '10:00', available: true }]
+    })
+    store.setPet('pet_001')
+    store.phone = '13527882788'
+    userApi.createBooking.mockRejectedValue(new Error('time slot has started'))
+    publicApi.getStoreSlots.mockResolvedValue({
+      list: [{ id: 't-1', label: '10:00', isAvailable: false, remaining: 2 }]
+    })
+
+    await expect(store.submitBooking()).rejects.toThrow('time slot has started')
+
+    expect(publicApi.getStoreSlots).toHaveBeenCalled()
+    expect(store.slotId).toBeNull()
+    expect(store.error).toBe('该时段已经开始，请重新选择时段')
+  })
 })

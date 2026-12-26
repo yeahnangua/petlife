@@ -23,7 +23,7 @@ function createSeededApp(cleanups) {
     database: db
   })
 
-  return { app, ctx }
+  return { app, ctx, db }
 }
 
 function withAdminKey(ctx, builder) {
@@ -119,5 +119,34 @@ describe('admin coupon apis', () => {
 
     expect(listResponse.status).toBe(200)
     expect(listResponse.body.data.list.map((item) => item.id)).toContain(issueResponse.body.data.item.id)
+  })
+
+  it('rejects invalid dates, reversed periods, expired issuance and quota overflow', async () => {
+    const { app, ctx, db } = createSeededApp(cleanups)
+    const campaign = db.prepare('SELECT * FROM coupon_campaigns').get()
+    const create = (overrides) => withAdminKey(ctx, request(app).post('/api/admin/coupon-campaigns')
+      .send({ ...campaign, ...overrides }))
+    await create({ valid_from: '2027-02-29 12:00:00' }).expect(400)
+    await create({ valid_to: campaign.valid_from }).expect(400)
+    await withAdminKey(ctx, request(app).put('/api/admin/coupon-campaigns/' + campaign.id)
+      .send({ ...campaign, valid_to: '2001-01-01 12:00:00' })).expect(400)
+    const issue = () => withAdminKey(ctx, request(app)
+      .post('/api/admin/coupon-campaigns/' + campaign.id + '/issue').send({ user_id: 'u_demo_001' }))
+    db.prepare('UPDATE coupon_campaigns SET total_limit = issued_count').run()
+    await issue().expect(409)
+    db.prepare("UPDATE coupon_campaigns SET total_limit = 0, valid_to = '2001-01-01 12:00:00'").run()
+    await issue().expect(409)
+    expect(db.prepare('SELECT issued_count FROM coupon_campaigns').get().issued_count).toBe(1)
+  })
+
+  it('keeps the redemption record even if an admin attempts to toggle a used coupon', async () => {
+    const { app, ctx, db } = createSeededApp(cleanups)
+    db.prepare("UPDATE user_coupons SET status = 'used', used_order_id = 'order_001', used_at = CURRENT_TIMESTAMP").run()
+    const read = () => db.prepare('SELECT * FROM user_coupons').get()
+    const before = read()
+    for (const status of ['available', 'disabled']) {
+      await withAdminKey(ctx, request(app).put('/api/admin/user-coupons/' + before.id).send({ status })).expect(409)
+      expect(read()).toEqual(before)
+    }
   })
 })

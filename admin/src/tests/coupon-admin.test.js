@@ -162,9 +162,9 @@ describe('admin coupon management', () => {
     await wrapper.get('[data-test="campaign-threshold"]').setValue('129')
     await wrapper.get('[data-test="campaign-target"]').setValue('service')
     await wrapper.get('[data-test="campaign-limit"]').setValue('100')
-    await wrapper.get('[data-test="campaign-valid-from"]').setValue('2026-06-01 00:00:00')
-    await wrapper.get('[data-test="campaign-valid-to"]').setValue('2026-08-31 23:59:59')
-    await wrapper.get('[data-test="create-campaign"]').trigger('click')
+    await wrapper.get('[data-test="campaign-valid-from"]').setValue('2099-06-01T08:00')
+    await wrapper.get('[data-test="campaign-valid-to"]').setValue('2099-09-01T07:59:59')
+    await wrapper.get('form.coupon-form').trigger('submit')
     await flushPromises()
 
     expect(couponApi.createCouponCampaign).toHaveBeenCalledWith({
@@ -174,17 +174,35 @@ describe('admin coupon management', () => {
       min_order_amount: 129,
       target_type: 'service',
       total_limit: 100,
-      valid_from: '2026-06-01 00:00:00',
-      valid_to: '2026-08-31 23:59:59'
+      valid_from: '2099-06-01 00:00:00',
+      valid_to: '2099-08-31 23:59:59'
     })
 
     await wrapper.get('[data-test="issue-user-id"]').setValue('u_demo_001')
     await wrapper.get('[data-test="issue-coupon_cart_199_35"]').trigger('click')
     await flushPromises()
+    expect(wrapper.get('[role=status]').text()).toContain('已向 u_demo_001 发放')
+    expect(wrapper.text()).toContain('2 / 1000')
     expect(couponApi.issueCoupon).toHaveBeenCalledWith('coupon_cart_199_35', { user_id: 'u_demo_001' })
 
     await wrapper.get('[data-test="disable-uc_demo_001"]').trigger('click')
     await flushPromises()
     expect(couponApi.updateUserCoupon).toHaveBeenCalledWith('uc_demo_001', { status: 'disabled' })
+  })
+
+  it('requires an explicit recipient, disables exhausted campaigns and rejects reversed dates', async () => {
+    couponApi.listCouponCampaigns.mockResolvedValue({ list: [createCampaign({ total_limit: 1 })] })
+    const { wrapper } = await mountAdmin()
+    expect(wrapper.get('[data-test=issue-user-id]').element.value).toBe('')
+    await wrapper.get('[data-test=issue-user-id]').setValue('u_demo_001')
+    expect(wrapper.get('[data-test=issue-coupon_cart_199_35]').element.disabled).toBe(true)
+    expect(wrapper.text()).toContain('已发完')
+    await wrapper.get('[data-test=campaign-name]').setValue('护理券')
+    await wrapper.get('[data-test=campaign-description]').setValue('满百可用')
+    await wrapper.get('[data-test=campaign-valid-from]').setValue('2099-10-01T12:00')
+    await wrapper.get('[data-test=campaign-valid-to]').setValue('2099-10-01T11:00')
+    await wrapper.get('form.coupon-form').trigger('submit')
+    expect(wrapper.get('[role=alert]').text()).toContain('失效时间必须晚于生效时间')
+    expect(couponApi.createCouponCampaign).not.toHaveBeenCalled()
   })
 })

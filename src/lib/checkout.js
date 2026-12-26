@@ -54,6 +54,8 @@ const errors = {
   'product not found': '暂时找不到这件商品',
   'no selected valid cart items': '请先在购物车勾选可购买的商品',
   'coupon is unavailable': '优惠券已不可用，请重新选择',
+  'coupon is not yet valid': '优惠券尚未生效，请重新选择',
+  'campaign is disabled': '优惠活动已停用，请重新选择',
   'coupon is expired': '优惠券已过期，请重新选择',
   'coupon threshold is not met': '订单金额未满足优惠券使用门槛',
   'address not found': '收货地址已更改，请重新选择'

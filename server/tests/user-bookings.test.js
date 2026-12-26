@@ -6,6 +6,7 @@ import { migrate } from '../src/db/migrate.js'
 import { seed } from '../src/db/seed.js'
 import { createDemoUserAuthHeader } from './helpers/auth.js'
 import { createTestContext } from './helpers/createTestContext.js'
+import { getStoreDateTime } from '../src/utils/storeTime.js'
 
 function createSeededApp(cleanups) {
   const ctx = createTestContext()
@@ -91,8 +92,8 @@ describe('user booking apis', () => {
         min_order_amount: 99,
         total_limit: 100,
         target_type: 'service',
-        valid_from: '2026-06-01 00:00:00',
-        valid_to: '2026-12-31 23:59:59'
+        valid_from: '2020-06-01 00:00:00',
+        valid_to: '2099-12-31 23:59:59'
       })
     )
     const campaignId = createCampaignResponse.body.data.item.id
@@ -168,6 +169,27 @@ describe('user booking apis', () => {
 
     expect(createResponse.status).toBe(409)
     expect(createResponse.body.message).toBe('time slot is full')
+    expect(db.prepare('SELECT COUNT(*) AS count FROM bookings').get().count).toBe(1)
+  })
+
+  it('rejects a booking after the selected slot has started today', async () => {
+    const { app, db, authHeader } = createSeededApp(cleanups)
+    const today = getStoreDateTime().date
+
+    db.prepare("UPDATE time_slots SET start_time = '00:00' WHERE id = 't-1'").run()
+
+    const createResponse = await request(app).post('/api/user/bookings').set(authHeader).send({
+      pet_id: 'pet_001',
+      service_id: 's-001',
+      store_id: 'store-1',
+      time_slot_id: 't-1',
+      booking_date: today,
+      contact_phone: '13527882788',
+      note: '已开始时段测试'
+    })
+
+    expect(createResponse.status).toBe(409)
+    expect(createResponse.body.message).toBe('time slot has started')
     expect(db.prepare('SELECT COUNT(*) AS count FROM bookings').get().count).toBe(1)
   })
 

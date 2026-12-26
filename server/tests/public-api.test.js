@@ -5,6 +5,7 @@ import { createDatabase } from '../src/db/index.js'
 import { migrate } from '../src/db/migrate.js'
 import { seed } from '../src/db/seed.js'
 import { createTestContext } from './helpers/createTestContext.js'
+import { getStoreDateTime } from '../src/utils/storeTime.js'
 
 function createSeededApp(cleanups) {
   const ctx = createTestContext()
@@ -130,6 +131,23 @@ describe('public catalog apis', () => {
         isAvailable: true
       }
     ])
+  })
+
+  it('hides a slot that has already started today', async () => {
+    const { app, db } = createSeededApp(cleanups)
+    const today = getStoreDateTime().date
+
+    db.prepare("UPDATE time_slots SET start_time = '00:00' WHERE id = 't-1'").run()
+
+    const response = await request(app).get(
+      `/api/public/stores/store-1/slots?date=${today}&serviceId=s-001`
+    )
+
+    expect(response.status).toBe(200)
+    expect(response.body.data.list.find((slot) => slot.id === 't-1')).toMatchObject({
+      remaining: 3,
+      isAvailable: false
+    })
   })
 })
 

@@ -98,6 +98,10 @@ try {
   assert.equal(cart().length, before.length - 1)
   const orderId = phone.url().split('/orders/')[1].split('?')[0]
   await phone.goto(shop + '/service/s-001')
+  // Today can contain only already-started slots. Select tomorrow so the
+  // browser check exercises the normal booking path after the live-time rule.
+  await phone.locator('.sdetail__date').nth(1).click()
+  await phone.locator('.sdetail__book-btn:not([disabled])').waitFor()
   await phone.locator('.sdetail__book-btn').click()
   await phone.locator('.booking__slot').first().waitFor()
   await phone.reload()
@@ -177,6 +181,37 @@ try {
     await desktop.locator('.admin-table').first().waitFor()
     await checkPage(desktop, path + '-mobile')
   }
+  const campaign = '新客体验券'
+  await desktop.locator('[data-test=campaign-name]').fill(campaign)
+  await desktop.locator('[data-test=campaign-description]').fill('首单立减 15 元')
+  await desktop.locator('[data-test=campaign-discount]').fill('15')
+  await desktop.locator('[data-test=campaign-limit]').fill('1')
+  await desktop.locator('[data-test=create-campaign]').click()
+  const created = desktop.locator('article.coupon-row', { hasText: campaign })
+  await created.waitFor()
+  const issue = created.getByRole('button', { name: '发放' })
+  assert.ok(await issue.isDisabled())
+  await desktop.locator('[data-test=issue-user-id]').fill('u_demo_001')
+  await issue.click()
+  await created.getByText('已发完').waitFor()
+  await phone.goto(shop + '/coupons')
+  await phone.getByText(campaign, { exact: false }).first().waitFor()
+  await checkPage(phone, 'wallet')
+  await phone.goto(shop + '/product/p-002')
+  await phone.locator('.detail__buy-btn').click()
+  await phone.getByRole('button', { name: '120g' }).click()
+  await phone.locator('.sheet-confirm').click()
+  await phone.locator('.oconfirm__item').waitFor()
+  await phone.locator('.oconfirm__submit').click()
+  await phone.locator('.odetail__status-label').waitFor()
+  assert.ok((await phone.locator('body').innerText()).includes(campaign))
+  const used = db.prepare('SELECT * FROM user_coupons WHERE used_order_id = ?').get(
+    phone.url().split('/orders/')[1].split('?')[0])
+  assert.equal(used.status, 'used')
+  await desktop.reload()
+  await desktop.locator('article.issued-row', { hasText: campaign }).getByText('已使用').waitFor()
+  console.log('Passed campaign creation, issuance limit and storefront redemption')
+
   await desktop.setViewportSize({ width: 1360, height: 885 })
   await desktop.locator('[data-path="/products"]').click()
   await desktop.locator('article.admin-table__row').first().waitFor()

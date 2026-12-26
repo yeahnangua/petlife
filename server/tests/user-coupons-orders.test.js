@@ -74,8 +74,8 @@ describe('user coupons and order redemption', () => {
         min_order_amount: 99,
         total_limit: 100,
         target_type: 'service',
-        valid_from: '2026-06-01 00:00:00',
-        valid_to: '2026-12-31 23:59:59'
+        valid_from: '2020-06-01 00:00:00',
+        valid_to: '2099-12-31 23:59:59'
       })
     )
     const universalCampaign = await withAdminKey(
@@ -87,8 +87,8 @@ describe('user coupons and order redemption', () => {
         min_order_amount: 99,
         total_limit: 100,
         target_type: 'universal',
-        valid_from: '2026-06-01 00:00:00',
-        valid_to: '2026-12-31 23:59:59'
+        valid_from: '2020-06-01 00:00:00',
+        valid_to: '2099-12-31 23:59:59'
       })
     )
     await withAdminKey(
@@ -183,8 +183,8 @@ describe('user coupons and order redemption', () => {
         min_order_amount: 99,
         total_limit: 100,
         target_type: 'service',
-        valid_from: '2026-06-01 00:00:00',
-        valid_to: '2026-12-31 23:59:59'
+        valid_from: '2020-06-01 00:00:00',
+        valid_to: '2099-12-31 23:59:59'
       })
     )
     const issueResponse = await withAdminKey(

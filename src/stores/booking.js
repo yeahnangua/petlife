@@ -197,6 +197,10 @@ export const useBookingStore = defineStore('booking', {
           await this.fetchSlots()
           this.slotId = null
           this.error = '该时段刚刚约满，请重新选择时段'
+        } else if (requestError?.message === 'time slot has started') {
+          await this.fetchSlots()
+          this.slotId = null
+          this.error = '该时段已经开始，请重新选择时段'
         } else {
           this.error = requestError instanceof Error ? requestError.message : '提交预约失败'
         }

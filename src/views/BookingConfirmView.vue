@@ -41,10 +41,9 @@ onMounted(async () => {
     await Promise.all([
       profileStore.fetchPets(), bookingStore.fetchSlots(),
       couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service' })
-        .catch(() => { couponStore.items = [] })
     ])
     if (!selectedPet.value) bookingStore.setPet(null)
-    if (!selectedCoupon.value) bookingStore.selectedCouponId = couponStore.availableCoupons[0]?.id ?? ''
+    if (!selectedCoupon.value) bookingStore.selectedCouponId = couponStore.bestCoupon?.id ?? ''
   }
   preparing.value = false
 })
@@ -63,7 +62,7 @@ const serviceSubtotal = computed(() => currentService.value?.memberPrice ?? curr
 const selectedCoupon = computed(
   () => couponStore.items.find((item) => item.id === bookingStore.selectedCouponId && item.available) ?? null
 )
-const discountAmount = computed(() => selectedCoupon.value?.amount ?? 0)
+const discountAmount = computed(() => Math.min(serviceSubtotal.value, selectedCoupon.value?.amount ?? 0))
 const payableAmount = computed(() => Math.max(serviceSubtotal.value - discountAmount.value, 0))
 
 async function submitBooking() {
@@ -188,7 +187,7 @@ async function submitBooking() {
             >
               {{ slot.label }}
               <small v-if="slot.available">余 {{ slot.remaining }}</small>
-              <small v-else>已满</small>
+              <small v-else>暂不可约</small>
             </button>
           </div>
         </section>

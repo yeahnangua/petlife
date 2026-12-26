@@ -102,7 +102,7 @@ async function cancelCurrentBooking() {
       <ConfirmDialog
         :open="confirmOpen"
         title="取消这次预约？"
-        :desc="`${booking.service.title} · ${booking.scheduledAt}`"
+        :desc="`${booking.service.title} · ${booking.scheduledAt}${booking.couponId ? '，已使用的优惠券不会退回。' : ''}`"
         confirm-label="取消预约"
         danger
         @confirm="cancelCurrentBooking"

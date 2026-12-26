@@ -25,7 +25,7 @@ const canBook = computed(() =>
 )
 const bookLabel = computed(() => {
   if (canBook.value) return '立即预约'
-  if (timeSlots.value.length && !catalogStore.serviceHasBookableSlot) return '该日时段已满'
+  if (timeSlots.value.length && !catalogStore.serviceHasBookableSlot) return '当前时段不可约'
   return '立即预约'
 })
 
@@ -169,7 +169,7 @@ function bookService() {
           >
             {{ slot.label }}
             <small v-if="slot.available">余 {{ slot.remaining }}</small>
-            <small v-else>已满</small>
+            <small v-else>暂不可约</small>
           </span>
         </div>
       </section>

@@ -15,6 +15,7 @@ import {
 } from '../repositories/serviceRepository.js'
 import { findActiveStoreById, listActiveStores } from '../repositories/storeRepository.js'
 import { listEnabledTimeSlots } from '../repositories/timeSlotRepository.js'
+import { isStoreSlotStarted } from '../utils/storeTime.js'
 
 function parseJsonArray(value) {
   if (!value) return []
@@ -202,6 +203,7 @@ export function getStoreSlots(db, storeId, query = {}) {
   const list = listEnabledTimeSlots(db).map((slot) => {
     const used = usageBySlotId.get(slot.id) ?? 0
     const remaining = Math.max(slot.capacity - used, 0)
+    const started = isStoreSlotStarted(bookingDate, slot)
 
     return {
       id: slot.id,
@@ -209,7 +211,7 @@ export function getStoreSlots(db, storeId, query = {}) {
       capacity: slot.capacity,
       used,
       remaining,
-      isAvailable: remaining > 0
+      isAvailable: remaining > 0 && !started
     }
   })
 
