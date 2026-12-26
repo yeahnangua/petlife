@@ -18,6 +18,17 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue'])
+const formats = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']
+const imageHint = '支持 JPG、PNG、WebP、GIF 和 AVIF，每张最多 5 MB'
+const importErrors = {
+  'image url host is not allowed': '请使用可公开访问的图片链接',
+  'image url host could not be resolved': '无法解析图片域名，请检查链接',
+  'image url download failed': '下载失败，请检查链接或改用本地上传',
+  'image url has too many redirects': '链接跳转次数过多，请使用图片直链',
+  'image url must point to an image': '请使用直接指向图片的链接',
+  'unsupported image content': '图片内容与格式不符，请重新导出后上传',
+  'image file is too large': '图片超过 5 MB，请压缩后上传'
+}
 const fileInput = ref(null)
 const showDialog = ref(false)
 const dialogMode = ref('choices')
@@ -93,6 +104,10 @@ async function uploadFiles(files) {
   error.value = ''
 
   try {
+    if (files.some(file => !formats.includes(file.type) || file.size > 5 * 1024 * 1024)) {
+      error.value = imageHint
+      return
+    }
     const uploadedUrls = []
 
     for (const file of files) {
@@ -102,7 +117,7 @@ async function uploadFiles(files) {
 
     applyUploadedUrls(uploadedUrls)
   } catch (requestError) {
-    error.value = requestError instanceof Error ? requestError.message : '图片上传失败'
+    error.value = importErrors[requestError?.message] || requestError?.message || '图片上传失败'
   } finally {
     uploading.value = false
   }
@@ -139,7 +154,7 @@ async function importFromUrl() {
     const data = await uploadImageFromUrl(trimmedUrl)
     applyUploadedUrls([data.file.url])
   } catch (requestError) {
-    error.value = requestError instanceof Error ? requestError.message : '图片链接导入失败'
+    error.value = importErrors[requestError?.message] || requestError?.message || '图片链接导入失败'
   } finally {
     uploading.value = false
   }
@@ -179,7 +194,7 @@ async function importFromClipboard() {
 
     error.value = '剪切板里没有图片'
   } catch (requestError) {
-    error.value = requestError instanceof Error ? requestError.message : '剪切板图片导入失败'
+    error.value = importErrors[requestError?.message] || requestError?.message || '剪切板图片导入失败'
   } finally {
     uploading.value = false
   }
@@ -199,7 +214,7 @@ async function importFromClipboard() {
       ref="fileInput"
       class="upload-image-field__file"
       type="file"
-      accept="image/*"
+      :accept="formats.join(',')"
       :multiple="multiple"
       @change="handleChange"
     />
@@ -224,8 +239,8 @@ async function importFromClipboard() {
         </button>
       </figure>
     </div>
-    <p v-else class="upload-image-field__hint">图片会保存到本地 uploads 目录</p>
-    <p v-if="error && !showDialog" class="upload-image-field__hint is-error">{{ error }}</p>
+    <p v-else class="upload-image-field__hint">{{ imageHint }}</p>
+    <p v-if="error && !showDialog" class="upload-image-field__hint is-error" role="alert">{{ error }}</p>
 
     <div v-if="showDialog" class="upload-image-field__backdrop" @click.self="closeDialog">
       <section class="upload-image-field__dialog" role="dialog" aria-modal="true" :aria-label="label">
@@ -236,10 +251,10 @@ async function importFromClipboard() {
           </button>
         </header>
 
-        <div v-if="dialogMode === 'choices'" class="upload-image-field__source-grid">
+        <div v-if="dialogMode === 'choices'" class="upload-image-field__source-grid" :inert="uploading">
           <button type="button" data-test="local-image-import" @click="triggerLocalImport">
             <strong>本地导入</strong>
-            <span>从电脑选择图片文件</span>
+            <span>{{ imageHint }}</span>
           </button>
           <button type="button" data-test="open-url-import" @click="showUrlImport">
             <strong>从链接导入</strong>
@@ -277,7 +292,7 @@ async function importFromClipboard() {
         </form>
 
         <p v-if="uploading" class="upload-image-field__hint">上传中...</p>
-        <p v-else-if="error" class="upload-image-field__hint is-error">{{ error }}</p>
+        <p v-else-if="error" class="upload-image-field__hint is-error" role="alert">{{ error }}</p>
       </section>
     </div>
   </div>

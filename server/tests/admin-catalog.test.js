@@ -14,7 +14,7 @@ const PNG_1X1 = Buffer.from(
   'base64'
 )
 
-function createSeededApp(cleanups, { allowPrivateImageUrls = true } = {}) {
+function createSeededApp(cleanups, { allowPrivateImageUrls = false } = {}) {
   const ctx = createTestContext()
   cleanups.push(() => ctx.cleanup())
 
@@ -104,8 +104,20 @@ describe('admin upload and catalog apis', () => {
     expect(existsSync(join(ctx.uploadDir, relativePath))).toBe(true)
   })
 
-  it('downloads remote image uploads into the local uploads directory', async () => {
+  it('checks image content and chooses the saved extension from the format', async () => {
     const { app, ctx } = createSeededApp(cleanups)
+    const upload = bytes => withAdminKey(ctx, request(app).post('/api/admin/uploads/images')
+      .attach('file', bytes, { filename: 'cover.txt', contentType: 'image/png' }))
+    expect((await upload(Buffer.from('not an image'))).status).toBe(400)
+    const result = await upload(PNG_1X1)
+    expect(result.body.data.file.url).toMatch(/\.png$/)
+    const image = await request(app).get(result.body.data.file.url)
+    expect(image.type).toBe('image/png')
+    expect(image.body).toEqual(PNG_1X1)
+  })
+
+  it('downloads remote image uploads into the local uploads directory', async () => {
+    const { app, ctx } = createSeededApp(cleanups, { allowPrivateImageUrls: true })
     const imageServer = await createImageServer((_req, res) => {
       res.writeHead(200, {
         'Content-Type': 'image/png',

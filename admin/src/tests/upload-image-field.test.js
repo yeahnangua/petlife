@@ -35,6 +35,19 @@ describe('UploadImageField', () => {
     expect(wrapper.text()).toContain('从剪切板导入')
   })
 
+  it('explains format limits before submitting a multi-file selection', async () => {
+    const wrapper = mount(UploadImageField, { props: { multiple: true } })
+    await wrapper.get('button').trigger('click')
+    const input = wrapper.get('input')
+    Object.defineProperty(input.element, 'files', { value: [
+      new File(['image'], 'cover.jpg', { type: 'image/jpeg' }),
+      new File(['image'], 'icon.svg', { type: 'image/svg+xml' })
+    ] })
+    await input.trigger('change')
+    expect(uploadApi.uploadImage).not.toHaveBeenCalled()
+    expect(wrapper.get('[role="alert"]').text()).toContain('5 MB')
+  })
+
   it('downloads a linked image through the server and emits the local upload url', async () => {
     uploadApi.uploadImageFromUrl.mockResolvedValue({
       file: {
