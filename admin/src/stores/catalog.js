@@ -158,12 +158,12 @@ export const useCatalogStore = defineStore('admin-catalog', {
         this.saving.product = false
       }
     },
-    async removeProduct(id) {
+    async removeProduct(id, revision) {
       this.saving.product = true
       this.error = ''
 
       try {
-        const data = await deleteProduct(id)
+        const data = await deleteProduct(id, revision)
         this.products = data.item.status ? upsertById(this.products, data.item) : removeById(this.products, data.item.id)
         return data.item
       } catch (error) {
@@ -202,12 +202,12 @@ export const useCatalogStore = defineStore('admin-catalog', {
         this.saving.service = false
       }
     },
-    async removeService(id) {
+    async removeService(id, revision) {
       this.saving.service = true
       this.error = ''
 
       try {
-        const data = await deleteService(id)
+        const data = await deleteService(id, revision)
         this.services = data.item.status ? upsertById(this.services, data.item) : removeById(this.services, data.item.id)
         return data.item
       } catch (error) {

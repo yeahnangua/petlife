@@ -15,7 +15,7 @@ import {
 } from '@/utils/enumLabels'
 
 const catalogStore = useCatalogStore()
-const { pages, rows, busy, error, query, search, statusFilter, latest, reloading, remove, refresh, goPage, stock } = useCatalogPage('product')
+const { pages, rows, busy, error, notice, query, search, statusFilter, latest, reloading, remove, refresh, goPage, stock } = useCatalogPage('product')
 const inventoryId = ref('')
 const reloadOpen = ref(false)
 const conflict = ref(false)
@@ -83,6 +83,7 @@ onMounted(() => {
         <button type="button" class="button-primary" @click="edit()">新增商品</button>
       </div>
     </div>
+    <p v-if="notice" role="status" class="catalog-notice">{{ notice }}</p>
     <p v-if="catalogStore.error && !catalogStore.dialogs.product.open" class="admin-list-page__error" role="alert">{{ catalogStore.error }}</p>
     <p v-if="error" role="alert" class="admin-list-page__error">
       {{ error }} <button type="button" @click="refresh">重新加载</button>
@@ -111,7 +112,7 @@ onMounted(() => {
         <div class="admin-table__actions">
           <button type="button" @click="edit(item)">编辑</button>
           <RemoveCatalogItem :item="item" label="删除/下架" :disabled="catalogStore.saving.product"
-            :action="remove" />
+            description="有关联订单、购物车、收藏、到货提醒或库存调整时只下架。否则会永久删除。" :action="remove" />
         </div>
       </article>
     </div>

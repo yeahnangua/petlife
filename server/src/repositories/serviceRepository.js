@@ -256,6 +256,5 @@ export function replaceServiceImages(db, serviceId, imageUrls) {
 }
 
 export function deleteService(db, serviceId) {
-  db.prepare('DELETE FROM service_images WHERE service_id = ?').run(serviceId)
   db.prepare('DELETE FROM services WHERE id = ?').run(serviceId)
 }

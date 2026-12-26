@@ -384,8 +384,20 @@ export function replaceProductImages(db, productId, imageUrls) {
   })
 }
 
+// Retain customer selections and operational history. An initial stock entry
+// by itself should not prevent staff from deleting an unused catalog entry.
+export function hasProductHistory(db, productId) {
+  return Boolean(db.prepare(`
+    SELECT EXISTS(SELECT 1 FROM order_items WHERE product_id=@productId)
+        OR EXISTS(SELECT 1 FROM cart_items WHERE product_id=@productId)
+        OR EXISTS(SELECT 1 FROM favorites WHERE product_id=@productId)
+        OR EXISTS(SELECT 1 FROM restock_watches WHERE product_id=@productId)
+        OR EXISTS(SELECT 1 FROM stock_movements WHERE product_id=@productId AND kind <> 'initial')
+        AS referenced
+  `).get({ productId }).referenced)
+}
+
 export function deleteProduct(db, productId) {
-  db.prepare('DELETE FROM product_images WHERE product_id = ?').run(productId)
   db.prepare('DELETE FROM products WHERE id = ?').run(productId)
 }
 

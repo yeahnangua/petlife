@@ -49,7 +49,7 @@ export function updateProduct(req, res, next) {
 
 export function deleteProduct(req, res, next) {
   try {
-    const item = deleteAdminProduct(req.app.locals.db, req.params.id)
+    const item = deleteAdminProduct(req.app.locals.db, req.params.id, req.query.revision)
     res.json(success({ item }))
   } catch (error) {
     next(error)

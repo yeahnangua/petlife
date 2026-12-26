@@ -55,8 +55,8 @@ export function updateProduct(id, payload) {
   })
 }
 
-export function deleteProduct(id) {
-  return request(`/api/admin/products/${id}`, {
+export function deleteProduct(id, revision) {
+  return request(withQuery(`/api/admin/products/${encodeURIComponent(id)}`, { revision }), {
     method: 'DELETE'
   })
 }
@@ -93,8 +93,8 @@ export function updateService(id, payload) {
   })
 }
 
-export function deleteService(id) {
-  return request(`/api/admin/services/${id}`, {
+export function deleteService(id, revision) {
+  return request(withQuery(`/api/admin/services/${encodeURIComponent(id)}`, { revision }), {
     method: 'DELETE'
   })
 }

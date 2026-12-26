@@ -463,6 +463,44 @@ describe('admin upload and catalog apis', () => {
     expect(deleteTimeSlot.body.data.item.is_enabled).toBe(false)
     expect(db.prepare('SELECT is_enabled FROM time_slots WHERE id = ?').get('t-2').is_enabled).toBe(0)
   })
+  it('preserves customer selections, stock history and galleries when retiring items without orders', async () => {
+    const { app, ctx, db } = createSeededApp(cleanups)
+    const path = '/api/admin/products'
+    const template = (await withAdminKey(ctx, request(app).get(path))).body.data.list[0]
+    const create = async () => (await withAdminKey(ctx, request(app).post(path).send({
+      ...template, stock: 12, image_urls: ['/uploads/first.png', '/uploads/second.png']
+    })).expect(201)).body.data.item
+    const retire = (id, revision) => withAdminKey(ctx, request(app).delete(path + '/' + id).query({ revision }))
+    for (const sql of [
+      "INSERT INTO cart_items VALUES ('line', 'u_demo_001', ?, 'x', 'x', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+      "INSERT INTO favorites(user_id,product_id) VALUES ('u_demo_001',?)",
+      "INSERT INTO restock_watches(user_id,product_id) VALUES ('u_demo_001',?)",
+      "INSERT INTO stock_movements(product_id,kind,previous,balance) VALUES (?, 'receive', 11, 12)"
+    ]) {
+      const item = await create()
+      db.prepare(sql).run(item.id)
+      const response = await retire(item.id, 0).expect(200)
+      expect(response.body.data.item).toMatchObject({ status: 'inactive', revision: 1, image_urls: item.image_urls })
+      await retire(item.id, 0).expect(409)
+      expect((await retire(item.id, 1)).body.data.item.revision).toBe(1)
+    }
+    const item = await create()
+    await retire(item.id, -1).expect(400)
+    await retire(item.id, 1).expect(409)
+    await retire(item.id, 0).expect(200)
+    for (const table of ['product_images', 'stock_movements']) {
+      expect(db.prepare('SELECT 1 FROM ' + table + ' WHERE product_id=?').get(item.id)).toBeUndefined()
+    }
+    expect(db.pragma('foreign_key_check')).toEqual([])
+  })
+
+  it('keeps the updated service active if a stale list attempts deletion', async () => {
+    const { app, ctx, db } = createSeededApp(cleanups)
+    db.exec("UPDATE services SET revision=1 WHERE id='s-001'")
+    await withAdminKey(ctx, request(app).delete('/api/admin/services/s-001?revision=0')).expect(409)
+    expect(db.prepare("SELECT status FROM services WHERE id='s-001'").get().status).toBe('active')
+  })
+
   it('rejects stale inventory and stale edits in the same second, without replacing photos', async () => {
     const { app, ctx, db } = createSeededApp(cleanups)
     const load = async () => (await withAdminKey(ctx, request(app).get('/api/admin/products')).expect(200))

@@ -171,12 +171,12 @@ describe('admin catalog store', () => {
     await store.fetchProducts()
     await store.saveProduct(makeProduct({ id: undefined, title: '肠胃舒缓罐头' }))
     await store.saveProduct(makeProduct({ title: '肠胃舒缓主食罐', badge: '新品' }), 'p_001')
-    await store.removeProduct('p_002')
+    await store.removeProduct('p_002', 2)
 
     expect(store.products).toHaveLength(2)
     expect(store.products.find((item) => item.id === 'p_001')?.title).toBe('肠胃舒缓主食罐')
     expect(store.products.find((item) => item.id === 'p_002')?.status).toBe('inactive')
-    expect(catalogApi.deleteProduct).toHaveBeenCalledWith('p_002')
+    expect(catalogApi.deleteProduct).toHaveBeenCalledWith('p_002', 2)
   })
 
   it('creates updates and deactivates services according to backend responses', async () => {
@@ -195,12 +195,12 @@ describe('admin catalog store', () => {
     await store.fetchServices()
     await store.saveService(makeService({ id: undefined, title: '深层净护' }))
     await store.saveService(makeService({ title: '深层净护 Plus', badge: '升级' }), 's_001')
-    await store.removeService('s_002')
+    await store.removeService('s_002', 2)
 
     expect(store.services).toHaveLength(2)
     expect(store.services.find((item) => item.id === 's_001')?.title).toBe('深层净护 Plus')
     expect(store.services.find((item) => item.id === 's_002')?.status).toBe('inactive')
-    expect(catalogApi.deleteService).toHaveBeenCalledWith('s_002')
+    expect(catalogApi.deleteService).toHaveBeenCalledWith('s_002', 2)
   })
 
   it('fills url fields after an image upload completes', async () => {

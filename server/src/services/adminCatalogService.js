@@ -16,13 +16,13 @@ import {
   countBookingsByStoreId,
   countBookingsByTimeSlotId
 } from '../repositories/bookingRepository.js'
-import { countOrderItemsByProductId } from '../repositories/orderRepository.js'
 import {
   countActiveProductsByCategoryId,
   countProductsByCategoryId,
   createProduct,
   deleteProduct,
   findAnyProductById,
+  hasProductHistory,
   countAdminProducts,
   listAllProducts,
   listProductImages,
@@ -484,20 +484,26 @@ export function updateAdminProduct(db, productId, payload) {
   return mapProduct(db, ensureProductExists(db, productId))
 }
 
-export function deleteAdminProduct(db, productId) {
-  const product = ensureProductExists(db, productId)
-
-  if (countOrderItemsByProductId(db, productId) > 0) {
-    updateProductStatus(db, {
-      id: productId,
-      status: 'inactive',
-      updated_at: now()
-    })
-    return mapProduct(db, ensureProductExists(db, productId))
+function verifyRemoval(row, revision) {
+  // Legacy callers do not send a revision. The console always sends the revision it showed.
+  if (revision !== undefined && requireInteger(revision, 'revision') !== row.revision) {
+    throw new AppError(409, 40901, '资料已变动，本次未删除或下架。请核对最新内容后再操作。')
   }
+}
 
-  deleteProduct(db, productId)
-  return { id: productId }
+export function deleteAdminProduct(db, productId, revision) {
+  return db.transaction(() => {
+    const product = ensureProductExists(db, productId)
+    verifyRemoval(product, revision)
+    if (hasProductHistory(db, productId)) {
+      if (product.status !== 'inactive') {
+        updateProductStatus(db, { id: productId, status: 'inactive', updated_at: now() })
+      }
+      return mapProduct(db, ensureProductExists(db, productId))
+    }
+    deleteProduct(db, productId)
+    return { id: productId }
+  }).immediate()
 }
 
 export function getAdminServices(db, query = {}) {
@@ -555,20 +561,19 @@ export function updateAdminService(db, serviceId, payload) {
   return mapService(db, ensureServiceExists(db, serviceId))
 }
 
-export function deleteAdminService(db, serviceId) {
-  ensureServiceExists(db, serviceId)
-
-  if (countBookingsByServiceId(db, serviceId) > 0) {
-    updateServiceStatus(db, {
-      id: serviceId,
-      status: 'inactive',
-      updated_at: now()
-    })
-    return mapService(db, ensureServiceExists(db, serviceId))
-  }
-
-  deleteService(db, serviceId)
-  return { id: serviceId }
+export function deleteAdminService(db, serviceId, revision) {
+  return db.transaction(() => {
+    const service = ensureServiceExists(db, serviceId)
+    verifyRemoval(service, revision)
+    if (countBookingsByServiceId(db, serviceId) > 0) {
+      if (service.status !== 'inactive') {
+        updateServiceStatus(db, { id: serviceId, status: 'inactive', updated_at: now() })
+      }
+      return mapService(db, ensureServiceExists(db, serviceId))
+    }
+    deleteService(db, serviceId)
+    return { id: serviceId }
+  }).immediate()
 }
 
 export function getAdminStores(db) {

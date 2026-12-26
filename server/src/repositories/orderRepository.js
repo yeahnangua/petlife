@@ -166,12 +166,6 @@ export function updateOrderStatus(db, order) {
   ).run(order)
 }
 
-export function countOrderItemsByProductId(db, productId) {
-  return db
-    .prepare('SELECT COUNT(*) AS count FROM order_items WHERE product_id = ?')
-    .get(productId).count
-}
-
 export function findSubmittedOrderId(db, userId, requestId) {
   return db.prepare('SELECT order_id FROM order_requests WHERE user_id = ? AND request_id = ?')
     .get(userId, requestId)?.order_id

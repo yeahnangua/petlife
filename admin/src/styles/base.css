@@ -68,3 +68,5 @@ h3 { font-size: 16px; }
     grid-template-columns: minmax(225px, 2fr) .84fr 1.1fr 84px 180px;
   }
 }
+
+.catalog-notice { padding: 12px 16px; background: #e1f1e8; color: #205038; border-radius: 12px; overflow-wrap: anywhere; }

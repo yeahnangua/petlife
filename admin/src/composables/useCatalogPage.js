@@ -15,6 +15,7 @@ export function useCatalogPage(kind) {
   const pending = ref(false)
   const reloading = ref(false)
   const error = ref('')
+  const notice = ref('')
   const keyword = computed(() => typeof route.query.q === 'string' ? route.query.q.slice(0, 100).trim() : '')
   const query = ref(keyword.value)
   let timer
@@ -57,6 +58,7 @@ export function useCatalogPage(kind) {
 
   async function refresh() {
     if (route.path !== '/' + key) return
+    notice.value = ''
     controller?.abort()
     controller = new AbortController()
     const { signal } = controller
@@ -92,10 +94,22 @@ export function useCatalogPage(kind) {
     }
   }
 
-  async function remove(id) {
-    if (products) await store.removeProduct(id)
-    else await store.removeService(id)
+  async function remove(id, revision) {
+    const item = rows.value.find(row => row.id === id)
+    if (!item) return
+    let result
+    try {
+      result = products ? await store.removeProduct(id, revision) : await store.removeService(id, revision)
+    } catch (reason) {
+      if (![404, 409].includes(reason.status)) throw reason
+      await refresh()
+      store.error = reason.message
+      return
+    }
     await refresh()
+    notice.value = result.status
+      ? `「${item.title}」已下架，关联记录已保留。`
+      : `已删除「${item.title}」。`
   }
 
   async function goPage(value) {
@@ -112,5 +126,5 @@ export function useCatalogPage(kind) {
     store.loading[key] = false
     store.closeDialog(kind)
   })
-  return { pages, rows, busy, error, query, search, stock, statusFilter, category, latest, reloading, remove, refresh, goPage }
+  return { pages, rows, busy, error, notice, query, search, stock, statusFilter, category, latest, reloading, remove, refresh, goPage }
 }

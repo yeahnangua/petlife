@@ -12,7 +12,7 @@ import { useCatalogStore } from '@/stores/catalog'
 import { publishStatusFilterOptions } from '@/utils/enumLabels'
 
 const catalogStore = useCatalogStore()
-const { pages, rows, busy, error, query, search, statusFilter, latest, reloading, remove, refresh, goPage, category } = useCatalogPage('service')
+const { pages, rows, busy, error, notice, query, search, statusFilter, latest, reloading, remove, refresh, goPage, category } = useCatalogPage('service')
 const reloadOpen = ref(false)
 const conflict = ref(false)
 const saveError = ref('')
@@ -71,6 +71,7 @@ async function submitService(payload) {
         <button type="button" class="button-primary" @click="edit()">新增服务</button>
       </div>
     </div>
+    <p v-if="notice" role="status" class="catalog-notice">{{ notice }}</p>
     <p v-if="catalogStore.error && !catalogStore.dialogs.service.open" class="admin-list-page__error" role="alert">{{ catalogStore.error }}</p>
     <p v-if="error" role="alert" class="admin-list-page__error">
       {{ error }} <button type="button" @click="refresh">重新加载</button>
@@ -93,7 +94,7 @@ async function submitService(payload) {
         <div class="admin-table__actions">
           <button type="button" @click="edit(item)">编辑</button>
           <RemoveCatalogItem :item="item" label="删除/下架" :disabled="catalogStore.saving.service"
-            :action="remove" />
+            description="有预约记录时只下架，否则会永久删除。" :action="remove" />
         </div>
       </article>
     </div>
