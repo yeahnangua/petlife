@@ -1,4 +1,5 @@
 <script setup>
+import VerifiedReviews from '@/components/VerifiedReviews.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
@@ -86,13 +87,13 @@ function bookService() {
             <IconSvg name="clock" :size="14" :stroke="2" />
             {{ service.duration }} 分钟
           </span>
-          <i class="sdetail__meta-sep" />
-          <span class="sdetail__meta-item sdetail__meta-item--amber">
+          <i v-if="service.rating" class="sdetail__meta-sep" />
+          <span v-if="service.rating" class="sdetail__meta-item sdetail__meta-item--amber">
             <IconSvg name="star" :size="14" :stroke="2" />
             {{ service.rating }} 分
           </span>
           <i v-if="service.reviewCount" class="sdetail__meta-sep" />
-          <span v-if="service.reviewCount" class="sdetail__meta-item">{{ service.reviewCount }} 条评价</span>
+          <span v-if="service.reviewCount" class="sdetail__meta-item">{{ service.reviewCount }} 条{{ service.verifiedCount ? '已核实评价' : '历史评价' }}</span>
         </div>
         <div class="sdetail__price-row">
           <PriceText :value="service.memberPrice ?? service.price" size="lg" :original="service.originalPrice" />
@@ -186,6 +187,7 @@ function bookService() {
           <li v-for="tip in service.tips" :key="tip">{{ tip }}</li>
         </ul>
       </section>
+      <VerifiedReviews kind="service" :item="service" />
     </div>
 
     <!-- 底部操作栏 -->

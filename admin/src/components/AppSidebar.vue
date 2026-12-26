@@ -5,7 +5,7 @@ import IconSvg from './IconSvg.vue'
 
 const menu = [
   ['概览', '/', 'home'], ['订单', '/orders', 'order'], ['预约', '/bookings', 'calendar'],
-  ['分类', '/categories', 'category'], ['商品', '/products', 'box'], ['服务', '/services', 'service'],
+  ['评价', '/reviews', 'chat'], ['分类', '/categories', 'category'], ['商品', '/products', 'box'], ['服务', '/services', 'service'],
   ['门店', '/stores', 'location'], ['时段', '/time-slots', 'clock'], ['优惠券', '/coupons', 'coupon']
 ]
 const nav = ref(null)
@@ -46,11 +46,11 @@ nav { position: relative; display: grid; gap: 5px; }
 }
 .app-sidebar__link:hover { background: #285242; }
 .app-sidebar__link.is-active { color: #153f33; background: #f7f8e9; font-weight: 650; }
-.app-sidebar__link:nth-child(4) { margin-top: 18px; }
+.app-sidebar__link:nth-child(5) { margin-top: 18px; }
 @media (max-width: 900px) {
   .app-sidebar { top: 0; z-index: 10; padding: 10px; border-radius: 18px; }
   .brand { margin: 0 6px 8px; font-size: 20px; }
   nav { display: flex; overflow-x: auto; scrollbar-width: thin; }
-  .app-sidebar__link, .app-sidebar__link:nth-child(4) { margin: 0; gap: 6px; min-height: 42px; padding: 0 12px; font-size: 14px; }
+  .app-sidebar__link, .app-sidebar__link:nth-child(5) { margin: 0; gap: 6px; min-height: 42px; padding: 0 12px; font-size: 14px; }
 }
 </style>

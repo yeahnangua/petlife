@@ -1,4 +1,5 @@
 <script setup>
+import VerifiedReviews from '@/components/VerifiedReviews.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import FavoriteButton from '@/components/FavoriteButton.vue'
@@ -220,7 +221,7 @@ async function confirmSheet() {
             {{ product.rating }} 分
           </span>
           <i v-if="product.rating && product.reviewCount" class="detail__stat-sep" />
-          <span v-if="product.reviewCount" class="detail__stat">{{ product.reviewCount }} 条评价</span>
+          <span v-if="product.reviewCount" class="detail__stat">{{ product.reviewCount }} 条{{ product.verifiedCount ? '已核实评价' : '历史评价' }}</span>
           <i v-if="product.sold" class="detail__stat-sep" />
           <span v-if="product.sold" class="detail__stat">已售 {{ product.sold }}</span>
         </div>
@@ -249,14 +250,7 @@ async function confirmSheet() {
         </ul>
       </section>
 
-      <!-- 评分卡 -->
-      <section v-if="product.reviewCount" class="detail__reviews surface-card anim-fade-up">
-        <div class="detail__reviews-score">
-          <strong class="font-display">{{ product.rating }}</strong>
-          <span>综合评分</span>
-        </div>
-        <p class="detail__reviews-copy">{{ product.reviewCount }} 条评价 · 已售 {{ product.sold }} 件</p>
-      </section>
+      <VerifiedReviews kind="product" :item="product" />
 
     </div>
 
@@ -557,36 +551,6 @@ async function confirmSheet() {
   flex-shrink: 0;
   transform: translateY(1px);
   color: var(--color-primary);
-}
-
-/* ---------- 评分 ---------- */
-.detail__reviews {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-lg);
-}
-
-.detail__reviews-score {
-  display: grid;
-  justify-items: center;
-}
-
-.detail__reviews-score strong {
-  color: var(--color-amber-text);
-  font-size: var(--text-3xl);
-  font-weight: var(--weight-semibold);
-}
-
-.detail__reviews-score span {
-  color: var(--color-text-tint);
-  font-size: var(--text-2xs);
-}
-
-.detail__reviews-copy {
-  color: var(--color-text-soft);
-  font-size: var(--text-sm);
 }
 
 /* ---------- 相关推荐 ---------- */

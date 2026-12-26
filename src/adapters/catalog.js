@@ -99,6 +99,7 @@ export function adaptProduct(item = {}) {
     cover: catalogImage(item.cover_url),
     rating: item.rating ?? 0,
     reviewCount: item.review_count ?? 0,
+    verifiedCount: item.verified_count ?? 0,
     sold: item.sold_count ?? 0,
     gradient: getGradient(categoryKey)
   }
@@ -132,6 +133,7 @@ export function adaptService(item = {}) {
     cover: catalogImage(item.cover_url),
     rating: item.rating ?? 0,
     reviewCount: item.review_count ?? 0,
+    verifiedCount: item.verified_count ?? 0,
     gradient: getGradient(categoryKey)
   }
 }

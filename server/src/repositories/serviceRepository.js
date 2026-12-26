@@ -1,3 +1,5 @@
+import { ratingColumns } from './reviewStats.js'
+
 function buildServiceFilters(filters = {}) {
   const clauses = [`status = 'active'`]
   const params = {}
@@ -28,7 +30,7 @@ export function listServices(db, filters = {}, pagination = {}) {
   return db
     .prepare(
       `
-        SELECT *
+        SELECT *, ${ratingColumns('service', 'services')}
         FROM services
         WHERE ${clauses.join(' AND ')}
         ORDER BY id ASC
@@ -77,7 +79,7 @@ export function findActiveServiceById(db, serviceId) {
   return db
     .prepare(
       `
-        SELECT *
+        SELECT *, ${ratingColumns('service', 'services')}
         FROM services
         WHERE id = ? AND status = 'active'
         LIMIT 1

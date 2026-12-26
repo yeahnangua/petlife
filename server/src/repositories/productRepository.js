@@ -1,3 +1,5 @@
+import { ratingColumns } from './reviewStats.js'
+
 function buildProductFilters(filters = {}) {
   const clauses = [`p.status = 'active'`]
   const params = {}
@@ -47,7 +49,7 @@ const productSorts = new Map([
   ['popular', 'p.sold_count DESC, '],
   ['priceAsc', 'COALESCE(p.member_price, p.price) ASC, '],
   ['priceDesc', 'COALESCE(p.member_price, p.price) DESC, '],
-  ['rating', 'p.rating DESC, p.review_count DESC, ']
+  ['rating', 'display_rating DESC, verified_count DESC, p.review_count DESC, ']
 ])
 
 export function listProducts(db, filters = {}, pagination = {}) {
@@ -57,7 +59,7 @@ export function listProducts(db, filters = {}, pagination = {}) {
     .prepare(
       `
         SELECT
-          p.*,
+          p.*, ${ratingColumns('product', 'p')},
           c.slug AS category_slug
         FROM products p
         JOIN categories c ON c.id = p.category_id
@@ -120,7 +122,7 @@ export function listActiveProductsByIds(db, productIds = []) {
     .prepare(
       `
         SELECT
-          p.*,
+          p.*, ${ratingColumns('product', 'p')},
           c.slug AS category_slug
         FROM products p
         JOIN categories c ON c.id = p.category_id
@@ -166,7 +168,7 @@ export function findProductById(db, productId) {
     .prepare(
       `
         SELECT
-          p.*,
+          p.*, ${ratingColumns('product', 'p')},
           c.slug AS category_slug
         FROM products p
         JOIN categories c ON c.id = p.category_id

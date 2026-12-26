@@ -46,3 +46,11 @@ export function updateBookingStatus(id, status) {
     body: { status }
   })
 }
+
+export function getReviews(status, page) {
+  return request(withQuery('/api/admin/reviews', { status, page }))
+}
+
+export function decideReview(id, body) {
+  return request('/api/admin/reviews/' + encodeURIComponent(id), { method: 'PUT', body })
+}

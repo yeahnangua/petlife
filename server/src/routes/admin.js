@@ -1,3 +1,4 @@
+import { listReviews, updateReview } from '../controllers/reviewController.js'
 import { Router } from 'express'
 import { getAdminDashboard } from '../controllers/adminDashboardController.js'
 import { adminAuth } from '../middleware/adminAuth.js'
@@ -58,6 +59,8 @@ export function createAdminRouter() {
   const router = Router()
 
   router.use(adminAuth)
+  router.get('/reviews', listReviews)
+  router.put('/reviews/:id', updateReview)
   router.get('/dashboard', getAdminDashboard)
   router.post('/uploads/images', uploadImage, uploadImageFile)
   router.post('/uploads/images/from-url', uploadImageFromUrl)

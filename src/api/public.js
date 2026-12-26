@@ -48,3 +48,7 @@ export function scoreVisualSearchProducts(payload) {
     body: payload
   })
 }
+
+export function getReviews(kind, id, page) {
+  return request(withQuery(`/api/public/reviews/${kind}/${encodeURIComponent(id)}`, { page }))
+}

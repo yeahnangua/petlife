@@ -1,3 +1,4 @@
+import { withBookingReview } from './reviews.js'
 import { pricingSnapshot } from '../utils/pricingSnapshot.js'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../utils/appError.js'
@@ -222,7 +223,7 @@ export function getUserBookings(db, userId) {
 }
 
 export function getUserBookingDetail(db, userId, bookingId) {
-  return mapBooking(loadOwnedBooking(db, userId, bookingId))
+  return withBookingReview(db, mapBooking(loadOwnedBooking(db, userId, bookingId)))
 }
 
 export function cancelUserBooking(db, userId, bookingId) {

@@ -1,3 +1,4 @@
+import { withOrderReviews } from './reviews.js'
 import { ORDER_STATUS_LABELS, orderSummaries, orderSummary } from './orderSummary.js'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../utils/appError.js'
@@ -225,7 +226,7 @@ export function getUserOrders(db, userId) {
 }
 
 export function getUserOrderDetail(db, userId, orderId) {
-  return orderSummary(db, loadOwnedOrder(db, userId, orderId))
+  return withOrderReviews(db, orderSummary(db, loadOwnedOrder(db, userId, orderId)))
 }
 
 export function cancelUserOrder(db, userId, orderId) {
@@ -263,7 +264,7 @@ export function cancelUserOrder(db, userId, orderId) {
 export function confirmUserReceipt(db, userId, orderId) {
   return db.transaction(() => {
     const order = loadOwnedOrder(db, userId, orderId)
-    if (order.status === 'completed' && order.received_at) return orderSummary(db, order)
+    if (order.status === 'completed' && order.received_at) return withOrderReviews(db, orderSummary(db, order))
     if (order.status !== 'pendingReceipt') throw new AppError(409, 40900, 'order is not awaiting receipt')
 
     const timestamp = now()

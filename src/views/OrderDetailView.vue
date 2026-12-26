@@ -1,4 +1,5 @@
 <script setup>
+import MyReview from '@/components/MyReview.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BuyAgain from '@/components/BuyAgain.vue'
@@ -144,6 +145,8 @@ onMounted(() => {
             </div>
             <PriceText :value="item.totalAmount" size="sm" />
             <BuyAgain v-if="['completed','cancelled'].includes(order.status) && item.productId" :item="item" />
+            <MyReview v-if="order.status === 'completed' && item.lineId" kind="product"
+              :source="item.lineId" :initial="item.review" :title="item.title" />
           </article>
         </section>
 

@@ -1,3 +1,4 @@
+import { writeReview } from '../controllers/reviewController.js'
 import { listFavorites, saveFavorites, deleteFavorite } from '../controllers/favoriteController.js'
 import { Router } from 'express'
 import { requireUserAuth } from '../middleware/requireUserAuth.js'
@@ -37,6 +38,8 @@ export function createUserRouter() {
   router.post('/favorites', saveFavorites)
   router.delete('/favorites/:id', deleteFavorite)
   router.post('/uploads/images', uploadImage, uploadImageFile)
+  router.put('/reviews/:kind/:id', writeReview)
+  router.delete('/reviews/:kind/:id', writeReview)
   router.get('/profile', getUserProfile)
   router.put('/profile', updateUserProfile)
   router.get('/addresses', listUserAddresses)

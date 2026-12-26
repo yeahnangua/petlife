@@ -6,6 +6,8 @@ const PUBLIC_CACHE = {
 }
 
 const PUBLIC_CACHE_RULES = [
+  { matches: path => path.startsWith('/api/public/reviews/') ||
+    /^\/api\/public\/(products|services)\/[^/]+$/.test(path), header: NO_STORE },
   {
     matches: (path) => path === '/api/public/categories',
     header: PUBLIC_CACHE.long

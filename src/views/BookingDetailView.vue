@@ -1,4 +1,5 @@
 <script setup>
+import MyReview from '@/components/MyReview.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatStoreTime } from '@/lib/storeTime'
@@ -123,6 +124,8 @@ async function cancelCurrentBooking() {
             :href="'data:text/calendar;charset=utf-8,' + encodeURIComponent(calendar)">添加到日历</a>
           <RescheduleSheet v-if="editing" :booking="bookingDetail" @close="editing = false" @saved="saved" @refresh="refresh" />
         </div>
+        <MyReview v-if="booking.status === 'completed'" kind="service" :source="booking.id"
+          :initial="bookingDetail?.review" :title="booking.service.title" />
         <button v-if="bookingDetail?.service_id && ['completed', 'cancelled'].includes(booking.status)"
           class="button-primary" type="button" @click="rebook">再次预约</button>
         <button

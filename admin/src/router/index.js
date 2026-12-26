@@ -82,6 +82,12 @@ export function createAdminRouter(pinia) {
             meta: { title: '预约' }
           },
           {
+            path: 'reviews',
+            name: 'reviews',
+            component: () => import('@/views/ReviewsView.vue'),
+            meta: { title: '评价管理' }
+          },
+          {
             path: 'coupons',
             name: 'coupons',
             component: CouponAdminView,

@@ -78,8 +78,9 @@ function mapProduct(row) {
     suitable_text: row.suitable_text,
     cover_url: row.cover_url,
     status: row.status,
-    rating: row.rating,
-    review_count: row.review_count,
+    rating: row.display_rating ?? row.rating,
+    review_count: row.verified_count || row.review_count,
+    verified_count: row.verified_count || 0,
     sold_count: row.sold_count
   }
 }
@@ -100,8 +101,9 @@ function mapService(row) {
     notice: parseJsonArray(row.notice_json),
     cover_url: row.cover_url,
     status: row.status,
-    rating: row.rating,
-    review_count: row.review_count
+    rating: row.display_rating ?? row.rating,
+    review_count: row.verified_count || row.review_count,
+    verified_count: row.verified_count || 0
   }
 }
 

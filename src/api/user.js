@@ -142,3 +142,9 @@ export function cancelBooking(id) {
 export function rescheduleBooking(id, body) {
   return request(`/api/user/bookings/${encodeURIComponent(id)}/reschedule`, { method: 'POST', body })
 }
+
+export function saveReview(kind, source, body, remove = false) {
+  return request(`/api/user/reviews/${kind}/${encodeURIComponent(source)}`, {
+    method: remove ? 'DELETE' : 'PUT', body
+  })
+}

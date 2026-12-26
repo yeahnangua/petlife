@@ -21,6 +21,7 @@ const expectedTables = [
   'pets',
   'product_images',
   'products',
+  'reviews',
   'service_images',
   'services',
   'stores',

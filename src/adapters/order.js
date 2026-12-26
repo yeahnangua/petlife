@@ -8,6 +8,8 @@ function formatAddress(order = {}) {
 function adaptOrderItem(item = {}) {
   return {
     id: `${item.product_id}-${item.spec_label_snapshot}`,
+    lineId: item.id,
+    review: item.review,
     productId: item.product_id,
     title: item.product_title_snapshot,
     cover: catalogImage(item.product_cover_snapshot),

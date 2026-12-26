@@ -1,3 +1,4 @@
+import { readReviews } from '../controllers/reviewController.js'
 import { lookup } from '../controllers/favoriteController.js'
 import { Router } from 'express'
 import { createAiConsult } from '../controllers/aiConsultController.js'
@@ -15,6 +16,7 @@ import {
 export function createPublicRouter() {
   const router = Router()
 
+  router.get('/reviews/:kind/:id', readReviews)
   router.get('/categories', listCategories)
   router.get('/products', listProducts)
   router.post('/products/lookup', lookup)
