@@ -469,7 +469,7 @@ function bookService() {
 
 .sdetail__date-remaining { color: var(--color-primary-deep); font-size: 10px; font-weight: 700; }
 .sdetail__date-week {
-  color: var(--color-primary-deep);
+  color: #241b16;
   font-size: var(--text-2xs);
 }
 
@@ -480,7 +480,7 @@ function bookService() {
 
 .sdetail__date--active .sdetail__date-remaining { color: var(--color-primary-deep); font-size: 10px; font-weight: 700; }
 .sdetail__date-week {
-  color: rgba(247, 244, 236, 0.94);
+  color: #ffffff;
 }
 
 .sdetail__slots-head {
