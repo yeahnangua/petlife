@@ -1,31 +1,11 @@
 // Exercise production assets against disposable, locally seeded data.
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
-import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
-import { createApp } from '../server/src/app.js'
-import { createTestContext } from '../server/tests/helpers/createTestContext.js'
+import { preview } from './local-preview.mjs'
 
-const express = createRequire(new URL('../server/package.json', import.meta.url))('express')
-const ctx = createTestContext()
-const api = createApp({
-  ...ctx, aiApiKey: '', imageSearchApiKey: '', visionApiKey: '',
-  wechatOfficialAccountAppId: '', wechatOfficialAccountAppSecret: ''
-})
-const db = api.locals.db
-const servers = []
+const { shop, admin, ctx, db, close } = await preview()
 let browser
-
-async function serve(directory) {
-  const site = express()
-  site.use(express.static(resolve(directory)))
-  site.use(api)
-  const http = site.listen(0, '127.0.0.1')
-  servers.push(http)
-  await once(http, 'listening')
-  return 'http://127.0.0.1:' + http.address().port + '/#'
-}
 
 const issues = []
 async function openPage(width, height) {
@@ -47,8 +27,6 @@ async function checkPage(page, name) {
 
 try {
   browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH })
-  const shop = await serve('dist')
-  const admin = await serve('admin/dist')
   const desktop = await openPage(1360, 885)
   const phone = await openPage(390, 844)
   await desktop.goto(shop + '/')
@@ -264,7 +242,5 @@ try {
   console.log('Passed mobile catalog navigation, product search, editor and sign out')
 } finally {
   await browser?.close()
-  for (const http of servers) http.close()
-  db.close()
-  ctx.cleanup()
+  close()
 }

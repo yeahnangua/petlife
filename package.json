@@ -18,9 +18,11 @@
     "test:server": "npm --prefix server run test",
     "test:all": "npm run test:client && npm run test:admin && npm run test:server",
     "build:all": "npm run build && npm run build:admin",
-    "test:smoke": "npm run build:all && node scripts/smoke.mjs"
+    "test:smoke": "npm run build:all && node scripts/smoke.mjs",
+    "demo": "npm run build:all && node scripts/local-preview.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/nunito": "6.0.0",
     "@tensorflow-models/mobilenet": "^2.1.1",
     "@tensorflow/tfjs": "^4.22.0",
     "gsap": "3.15.1",

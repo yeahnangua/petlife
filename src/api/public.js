@@ -4,8 +4,8 @@ export function getCategories() {
   return request('/api/public/categories')
 }
 
-export function getProducts(params = {}) {
-  return request(withQuery('/api/public/products', params))
+export function getProducts(params = {}, options = {}) {
+  return request(withQuery('/api/public/products', params), options)
 }
 
 export function getProductDetail(id, options = {}) {

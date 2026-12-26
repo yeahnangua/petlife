@@ -1,5 +1,3 @@
-import { bundles as productBundles } from '@/mocks/products'
-
 export const primaryCategories = [
   { id: 'cat', label: '猫', emoji: '🐈', color: '#6A8572' },
   { id: 'dog', label: '狗', emoji: '🐕', color: '#B58463' },
@@ -23,5 +21,3 @@ export const serviceCategories = [
   { id: 'health', label: '健康护理', icon: 'leaf', tone: 'amber' },
   { id: 'boarding', label: '短期寄养', icon: 'home', tone: 'clay' }
 ]
-
-export const bundles = productBundles

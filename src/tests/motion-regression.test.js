@@ -14,12 +14,11 @@ describe('GSAP motion regressions', () => {
     expect(source).toContain('min-height: 76px;')
   })
 
-  it('pre-hides homepage scroll reveal targets before their trigger fires', () => {
+  it('renders home products without waiting for the animation library', () => {
     const source = readSource('src/views/HomeView.vue')
-
-    expect(source).toContain('const revealItems = gsap.utils.toArray')
-    expect(source).toContain('gsap.set(revealItems')
-    expect(source).toContain("start: 'top 96%'")
+    expect(source).not.toContain('useGsapMotion')
+    expect(source).toContain('prefers-reduced-motion: no-preference')
+    expect(source).toContain('fetchpriority="high"')
   })
 
   it('animates product summary before the spec and notes blocks', () => {

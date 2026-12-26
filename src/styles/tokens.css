@@ -1,49 +1,45 @@
-/* =========================================================
- * PetLife · Design Tokens v2 — 暖色品牌进化
- * 现代暖色 / 编辑杂志式排版 / 安静的精致
- * 深苔绿 #184B39 · 暖米白 #FAF9F5 · 珊瑚橙 #C34420
- * ========================================================= */
-
+/* PetLife · 杏桃橙、深咖与暖白。交互色和正文色分开维护。 */
 :root {
   /* ---------- Color · Surface ---------- */
-  --color-bg: #FAF9F5;            /* 暖米白主背景 */
-  --color-bg-deep: #F3EFE6;       /* 略深底，分区用 */
+  --color-bg: #FFFCF8;            /* 暖米白主背景 */
+  --color-bg-deep: #F8F2EB;       /* 略深底，分区用 */
   --color-surface: #FFFFFF;
-  --color-surface-soft: #FCFBF7;  /* 卡内嵌套底 */
-  --color-surface-warm: #F4F0E7;  /* 暖灰嵌套模块底 */
+  --color-surface-soft: #FFFAF4;  /* 卡内嵌套底 */
+  --color-surface-warm: #F6F1EC;  /* 暖灰嵌套模块底 */
 
   /* ---------- Color · Brand ---------- */
-  --color-primary: #27664F;       /* 中调鼠尾草绿 */
-  --color-primary-deep: #184B39;  /* 深苔绿 · 主CTA/深色块 */
-  --color-primary-soft: #E1EFE5;  /* 浅 sage · 选中底/标签 */
-  --color-primary-tint: #F0F4EE;  /* sage 极浅底 */
+  --brand-orange: #FF642F;
+  --color-primary: #B13E13;
+  --color-primary-deep: #322722;
+  --color-primary-soft: #FFE7D9;
+  --color-primary-tint: #FFF3EB;
 
   /* ---------- Color · Accent ---------- */
-  --color-coral: #C34420;         /* 珊瑚橙 · 仅价格/促销 */
-  --color-coral-soft: #F8E3D8;
+  --color-coral: #C34219;         /* 珊瑚橙 · 仅价格/促销 */
+  --color-coral-soft: #FFEBE0;
   --color-amber: #C99A45;         /* 琥珀金 · 仅会员 */
   --color-amber-soft: #F4E7CC;
   --color-clay: #B58463;          /* 暖陶土 · 宠物档案点缀 */
   --color-sky: #87A0B2;           /* 雾青 · 服务信息点缀 */
 
   /* ---------- Color · Text ---------- */
-  --color-text: #202C26;          /* 暖墨 */
-  --color-text-soft: #505D55;
-  --color-text-mute: #69736B;
-  --color-text-tint: #828A84;
-  --color-text-invert: #F7F4EC;   /* 深底反白 */
+  --color-text: #2D2520;          /* 暖墨 */
+  --color-text-soft: #635851;
+  --color-text-mute: #71675F;
+  --color-text-tint: #796F68;
+  --color-text-invert: #FFFFFF;   /* 深底反白 */
 
   /* ---------- Color · Border ---------- */
-  --color-border: #E3E4DA;
-  --color-border-soft: #EAEAE2;
-  --color-divider: #EDE8DC;
+  --color-border: #E8E0D8;
+  --color-border-soft: #EFE8E0;
+  --color-divider: #EFE7E0;
 
   /* ---------- Color · State ---------- */
-  --color-success: #4F7F60;
+  --color-success: #246246;
   --color-success-soft: #E2EEE5;
   --color-warning: #C99A45;
   --color-warning-soft: #F4E7CC;
-  --color-danger: #C25B49;
+  --color-danger: #AF392A;
   --color-danger-soft: #F6E0DB;
   --color-info: #87A0B2;
   --color-info-soft: #E5ECF1;
@@ -77,19 +73,19 @@
   --shadow-sm: 0 2px 6px rgba(35, 33, 28, 0.06);
   --shadow-md: 0 6px 16px rgba(35, 33, 28, 0.07);
   --shadow-lg: 0 14px 32px rgba(35, 33, 28, 0.10);
-  --shadow-float: 0 10px 26px rgba(40, 64, 47, 0.16);
-  --shadow-brand: 0 8px 20px rgba(40, 64, 47, 0.22);
+  --shadow-float: 0 10px 26px rgba(53, 34, 27, 0.16);
+  --shadow-brand: 0 8px 20px rgba(53, 34, 27, 0.22);
   --shadow-coral: 0 8px 20px rgba(217, 113, 78, 0.22);
   --shadow-inset: inset 0 0 0 1px rgba(35, 33, 28, 0.05);
 
   /* ---------- Typography ---------- */
-  --font-display: var(--font-body);
+  --font-display: 'Nunito', var(--font-body);
   --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI',
     'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --font-mono: 'SF Mono', Menlo, ui-monospace, monospace;
 
   --text-2xs: 10px;
-  --text-xs: 11px;
+  --text-xs: 12px;
   --text-sm: 12px;
   --text-base: 13px;
   --text-md: 14px;
@@ -118,7 +114,7 @@
 
   /* ---------- Layout ---------- */
   --mobile-max: 640px;
-  --store-max: 1280px;
+  --store-max: 1344px;
   --page-padding: clamp(16px, 4.2vw, 40px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);

@@ -5,6 +5,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import ChipSwitch from '@/components/ChipSwitch.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
+import CatalogSearch from '@/components/CatalogSearch.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
 import { useCatalogStore } from '@/stores/catalog'
@@ -133,13 +134,7 @@ async function animateProductGrid() {
       <ChipSwitch v-model="activePet" :options="petOptions" />
     </section>
 
-    <form class="plist__search" role="search" @submit.prevent="search">
-      <IconSvg name="search" :size="20" />
-      <input v-model="input" type="search" enterkeyhint="search" maxlength="80" aria-label="搜索商品" placeholder="搜索商品、品类或标签" />
-      <button type="button" aria-label="拍照搜商品" @click="router.push('/search')"><IconSvg name="camera" :size="22" /></button>
-      <button class="button-primary" type="submit">搜索</button>
-    </form>
-
+    <CatalogSearch v-model="input" expanded :filters="filters" @search="search" />
     <section class="plist__filters hide-scroll" aria-label="商品分类">
       <button
         type="button"
@@ -339,20 +334,11 @@ async function animateProductGrid() {
   font-size: var(--text-lg);
 }
 .plist__head { flex-wrap: wrap; }
-.plist__search, .plist__tools, .plist__tools label, .stock {
+.plist__tools, .plist__tools label, .stock {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.plist__search {
-  padding: 5px 5px 5px 16px;
-  background: white;
-  border-radius: 30px;
-  border: 1px solid var(--color-border);
-}
-.plist__search:focus-within { border-color: var(--color-primary); }
-.plist__search input { min-width: 0; width: 100%; font-size: 16px; }
-.plist__search button { display: grid; place-items: center; min-height: 38px; min-width: 34px; flex: none; }
 .plist__tools { font-size: 13px; color: var(--color-text-soft); flex-wrap: wrap; }
 .plist__tools span { margin-right: auto; }
 .plist__tools label { position: relative; }

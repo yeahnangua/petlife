@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
+import CatalogSearch from './CatalogSearch.vue'
 import IconSvg from './IconSvg.vue'
 
 const route = useRoute()
@@ -42,16 +43,10 @@ function submit() {
       <nav class="store-nav" aria-label="商城导航">
         <router-link v-for="[key, path, label] in links" :key="key" :to="path" :class="{ selected: active === key }">{{ label }}</router-link>
       </nav>
-      <form v-if="route.name !== 'product-list'" role="search" class="store-search" @submit.prevent="submit">
-        <button type="submit" aria-label="搜索商品"><IconSvg name="search" :size="19" :stroke="2" /></button>
-        <input v-model="query" type="search" enterkeyhint="search" aria-label="搜索商品" placeholder="搜索商品、标签或品类" maxlength="80" />
-        <button type="button" title="拍照搜商品" aria-label="拍照搜商品" @click="router.push('/search')">
-          <IconSvg name="camera" :size="20" :stroke="1.9" />
-        </button>
-      </form>
+      <CatalogSearch v-if="route.name !== 'product-list'" class="store-search" v-model="query" @search="submit" />
       <div class="store-head__actions">
         <router-link class="head-icon" to="/collection" title="收藏与足迹" aria-label="收藏与足迹"><IconSvg name="heart" :size="24" /></router-link>
-        <router-link class="head-icon" to="/ai-consult" title="AI 售前咨询" aria-label="AI 售前咨询"><IconSvg name="chat" :size="22" /></router-link>
+        <router-link class="head-icon consult" to="/ai-consult" title="AI 售前咨询" aria-label="AI 售前咨询"><IconSvg name="chat" :size="22" /></router-link>
         <router-link class="head-icon" to="/cart" aria-label="购物车" title="购物车">
           <IconSvg name="cart" :size="23" :stroke="1.9" />
           <b v-if="count">{{ count > 99 ? '99+' : count }}</b>
@@ -71,35 +66,30 @@ function submit() {
 .store-head__row {
   max-width: var(--store-max);
   margin: auto;
-  padding-block: 18px;
-  gap: clamp(16px, 2.7vw, 40px);
+  padding-block: 21px;
+  gap: clamp(14px, 2.5vw, 38px);
 }
 .store-nav { gap: clamp(18px, 2.3vw, 34px); white-space: nowrap; font-weight: 600; }
-.store-nav a { position: relative; line-height: 42px; }
+.store-nav a { font-size: 15px; position: relative; line-height: 42px; }
 .store-nav a:hover, .selected { color: var(--color-primary); }
 .selected::after {
   content: ''; position: absolute; left: 14%; right: 14%; bottom: 1px;
-  height: 4px; border-radius: 6px; background: #ffbf42; transform: rotate(-3deg);
+  height: 4px; border-radius: 6px; background: var(--brand-orange); transform: rotate(-3deg);
 }
-.store-search {
-  margin-left: auto;
-  width: clamp(220px, 24vw, 336px);
-  min-width: 160px;
-  padding-inline: 3px;
-  background: white;
-  border: 1px solid var(--color-border);
-  border-radius: 32px;
-}
-.store-search:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-tint); }
-.store-search button, .head-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; }
-.store-search input { width: 100%; min-width: 0; font-size: 14px; }
-.store-search input:focus-visible { outline: none; }
+.store-search { margin-left: auto; width: clamp(220px, 24vw, 340px); min-width: 148px; }
+.head-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 50%; }
 .store-head__actions { gap: 6px; flex: none; }
 .store-nav + .store-head__actions { margin-left: auto; }
 .head-icon { position: relative; }
-.head-icon:hover, .store-search button:hover, .account { background: var(--color-primary-soft); color: var(--color-primary-deep); }
+.head-icon:hover, .account { background: var(--color-primary-soft); color: var(--color-primary-deep); }
 .head-icon b { position: absolute; top: -1px; right: -1px; color: white; background: var(--color-coral); font-size: 10px; line-height: 17px; min-width: 17px; padding: 0 3px; text-align: center; border-radius: 20px; }
-.login-link { background: var(--color-primary-deep); border-radius: 24px; color: white; padding: 9px 18px; font-size: 14px; font-weight: 600; }
+.login-link { margin-left: 6px; background: var(--color-primary-deep); border-radius: 24px; color: white; padding: 9px 18px; font-size: 14px; font-weight: 600; }
+@media (max-width: 1090px) {
+  .store-nav { gap: 18px; }
+  .store-head__actions { gap: 2px; }
+  .store-head__row { gap: 16px; }
+  .store-search { width: 217px; }
+}
 @media (max-width: 959px) {
   .store-nav, .store-head--inner { display: none; }
   .store-head__row { gap: 14px; padding-block: calc(12px + var(--safe-top)) 14px; }
@@ -108,7 +98,13 @@ function submit() {
 @media (max-width: 640px) {
   .store-head__row { flex-wrap: wrap; justify-content: space-between; gap: 9px; }
   .store-search { order: 3; flex-basis: 100%; }
-  .store-search input { font-size: 16px; }
+  .store-head__actions { gap: 0; }
+  .head-icon { width: 37px; }
   .account { display: none; }
+}
+@media (max-width: 360px) {
+  .consult { display: none; }
+  .wordmark { font-size: 23px; }
+  .login-link { padding: 8px 13px; }
 }
 </style>
