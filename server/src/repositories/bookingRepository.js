@@ -51,6 +51,8 @@ export function createBooking(db, booking) {
         store_name_snapshot,
         time_slot_id,
         time_slot_label_snapshot,
+        start_snapshot,
+        duration_snapshot,
         booking_date,
         status,
         status_label,
@@ -78,6 +80,8 @@ export function createBooking(db, booking) {
         @store_name_snapshot,
         @time_slot_id,
         @time_slot_label_snapshot,
+        @start_snapshot,
+        @duration_snapshot,
         @booking_date,
         @status,
         @status_label,
@@ -169,4 +173,21 @@ export function countBookingsByTimeSlotId(db, timeSlotId) {
   return db
     .prepare('SELECT COUNT(*) AS count FROM bookings WHERE time_slot_id = ?')
     .get(timeSlotId).count
+}
+
+export function findBookingRequest(db, userId, requestId) {
+  return db.prepare('SELECT booking_id FROM booking_requests WHERE user_id = ? AND request_id = ?')
+    .get(userId, requestId)
+}
+
+export function saveBookingRequest(db, userId, requestId, bookingId) {
+  db.prepare('INSERT INTO booking_requests (user_id, request_id, booking_id) VALUES (?, ?, ?)')
+    .run(userId, requestId, bookingId)
+}
+
+export function moveBooking(db, booking, date, slot, timestamp) {
+  db.prepare(`UPDATE bookings SET booking_date = ?, time_slot_id = ?, time_slot_label_snapshot = ?,
+      start_snapshot = ?, updated_at = ?
+    WHERE user_id = ? AND id = ? AND status = 'pendingService'`)
+    .run(date, slot.id, slot.label, slot.start_time, timestamp, booking.user_id, booking.id)
 }

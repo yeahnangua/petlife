@@ -1,3 +1,4 @@
+import { storeDay } from './helpers/dates.js'
 import request from 'supertest'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
@@ -49,7 +50,7 @@ describe('user booking apis', () => {
       service_id: 's-001',
       store_id: 'store-1',
       time_slot_id: 't-1',
-      booking_date: '2026-04-22',
+      booking_date: storeDay(1),
       contact_phone: '13527882788',
       note: '猫咪比较敏感，请轻一点。'
     })
@@ -110,7 +111,7 @@ describe('user booking apis', () => {
       service_id: 's-001',
       store_id: 'store-1',
       time_slot_id: 't-1',
-      booking_date: '2026-04-22',
+      booking_date: storeDay(1),
       contact_phone: '13527882788',
       coupon_id: couponId,
       note: '使用预约服务券'
@@ -144,7 +145,7 @@ describe('user booking apis', () => {
       service_id: 's-001',
       store_id: 'store-1',
       time_slot_id: 't-1',
-      booking_date: '2026-04-22',
+      booking_date: storeDay(1),
       contact_phone: '13527882788',
       coupon_id: 'uc_demo_001',
       note: '错误券类型测试'
@@ -157,12 +158,13 @@ describe('user booking apis', () => {
   it('returns 409 when the target slot is already full', async () => {
     const { app, db, authHeader } = createSeededApp(cleanups)
 
+    db.prepare('UPDATE bookings SET booking_date = ?').run(storeDay())
     const createResponse = await request(app).post('/api/user/bookings').set(authHeader).send({
       pet_id: 'pet_002',
       service_id: 's-001',
       store_id: 'store-1',
       time_slot_id: 't-2',
-      booking_date: '2026-04-10',
+      booking_date: storeDay(),
       contact_phone: '13527882788',
       note: '预约满额测试'
     })
@@ -234,7 +236,7 @@ describe('user booking apis', () => {
       service_id: 's-001',
       store_id: 'store-2',
       time_slot_id: 't-3',
-      booking_date: '2026-04-23',
+      booking_date: storeDay(2),
       contact_phone: '13527882788',
       note: '取消预约测试'
     })
@@ -255,5 +257,54 @@ describe('user booking apis', () => {
 
     expect(detailResponse.status).toBe(200)
     expect(detailResponse.body.data.booking.status).toBe('cancelled')
+  })
+})
+
+describe('live availability and rescheduling', () => {
+  const cleanups = []
+  afterEach(() => { while (cleanups.length) cleanups.pop()() })
+  const payload = () => ({
+    pet_id: 'pet_001', service_id: 's-001', store_id: 'store-1',
+    time_slot_id: 't-1', booking_date: storeDay(), contact_phone: '13800000000',
+    request_id: 'confirmation-A'
+  })
+  const endpoint = '/api/user/bookings'
+
+  it('rejects impossible dates and marks all past slots as started', async () => {
+    const { app, authHeader } = createSeededApp(cleanups)
+    for (const [date, status] of [['2027-02-29', 400], ['2026-13-01', 400], [storeDay(-1), 409]]) {
+      const res = await request(app).post(endpoint).set(authHeader).send({ ...payload(), booking_date: date })
+      expect(res.status).toBe(status)
+      const slots = await request(app).get('/api/public/stores/store-1/slots').query({ date, serviceId: 's-001' })
+      if (status === 400) expect(slots.status).toBe(400)
+      else expect(slots.body.data.list.every(slot => slot.started && !slot.isAvailable)).toBe(true)
+    }
+  })
+
+  it('deduplicates retries and moves the same reservation once, protecting price and original capacity', async () => {
+    const { app, authHeader, db } = createSeededApp(cleanups)
+    const create = () => request(app).post(endpoint).set(authHeader).send(payload())
+    const first = (await create()).body.data.booking
+    expect(first).toMatchObject({ can_reschedule: true, start_time: '10:00', duration_minutes: 60 })
+    expect((await create()).body.data.booking.id).toBe(first.id)
+    const target = { booking_date: storeDay(2), time_slot_id: 't-2',
+      previous_date: first.booking_date, previous_slot_id: first.time_slot_id }
+    const move = (changes = {}) => request(app).post(endpoint + '/' + first.id + '/reschedule')
+      .set(authHeader).send({ ...target, ...changes })
+    db.prepare("UPDATE bookings SET booking_date = ? WHERE id = 'booking_001'").run(target.booking_date)
+    expect((await move()).status).toBe(409)
+    expect((await move({ booking_date: storeDay(-1) })).status).toBe(409)
+    expect((await create()).body.data.booking).toMatchObject({ booking_date: first.booking_date, time_slot_id: 't-1' })
+    db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = 'booking_001'").run()
+    db.prepare("UPDATE services SET member_price = 999 WHERE id = 's-001'").run()
+    const moved = (await move()).body.data.booking
+    expect(moved).toMatchObject({ id: first.id, booking_date: target.booking_date, time_slot_id: 't-2',
+      payable_amount: first.payable_amount, start_time: '11:30' })
+    expect((await move()).status).toBe(200)
+    expect((await move({ time_slot_id: 't-3' })).body.message).toBe('booking has changed')
+    expect(db.prepare("SELECT COUNT(*) AS n FROM bookings WHERE status = 'pendingService'").get().n).toBe(1)
+    expect(db.prepare('SELECT COUNT(*) AS n FROM bookings WHERE booking_date = ?').get(first.booking_date).n).toBe(0)
+    await request(app).post(endpoint + '/' + first.id + '/cancel').set(authHeader).expect(200)
+    expect((await move()).status).toBe(409)
   })
 })

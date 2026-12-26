@@ -17,6 +17,8 @@ export function migrate(db) {
   ensureOrderPricingColumns(db)
   ensureCouponCampaignTargetColumns(db)
   ensureBookingPricingColumns(db)
+  addColumnIfMissing(db, 'bookings', 'start_snapshot', "TEXT NOT NULL DEFAULT ''")
+  addColumnIfMissing(db, 'bookings', 'duration_snapshot', 'INTEGER NOT NULL DEFAULT 0')
 }
 
 function columnExists(db, tableName, columnName) {

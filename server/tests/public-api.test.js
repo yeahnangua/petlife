@@ -1,3 +1,4 @@
+import { storeDay } from './helpers/dates.js'
 import request from 'supertest'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
@@ -98,10 +99,11 @@ describe('public catalog apis', () => {
   })
 
   it('computes slot capacity usage and availability from bookings', async () => {
-    const { app } = createSeededApp(cleanups)
+    const { app, db } = createSeededApp(cleanups)
+    db.prepare('UPDATE bookings SET booking_date = ?').run(storeDay())
 
     const response = await request(app).get(
-      '/api/public/stores/store-1/slots?date=2026-04-10&serviceId=s-001'
+      `/api/public/stores/store-1/slots?date=${storeDay()}&serviceId=s-001`
     )
 
     expect(response.status).toBe(200)
@@ -112,6 +114,7 @@ describe('public catalog apis', () => {
         capacity: 3,
         used: 0,
         remaining: 3,
+        started: false,
         isAvailable: true
       },
       {
@@ -120,6 +123,7 @@ describe('public catalog apis', () => {
         capacity: 1,
         used: 1,
         remaining: 0,
+        started: false,
         isAvailable: false
       },
       {
@@ -128,6 +132,7 @@ describe('public catalog apis', () => {
         capacity: 2,
         used: 0,
         remaining: 2,
+        started: false,
         isAvailable: true
       }
     ])

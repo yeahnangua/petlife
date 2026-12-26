@@ -1,6 +1,10 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { bookingCalendar } from '@/lib/bookingCalendar'
+import { adaptBooking } from '@/adapters/order'
+import { useToast } from '@/composables/useToast'
+import RescheduleSheet from '@/components/RescheduleSheet.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
@@ -14,6 +18,23 @@ const router = useRouter()
 const bookingStore = useBookingStore()
 
 const confirmOpen = ref(false)
+const editing = ref(false)
+const { success, toast } = useToast()
+const calendar = computed(() => bookingDetail.value?.can_reschedule ? bookingCalendar(bookingDetail.value) : '')
+
+function saved(detail) {
+  editing.value = false
+  bookingStore.currentBooking = adaptBooking(detail)
+  bookingStore.currentBookingDetail = detail
+  bookingStore.error = ''
+  success('已改期至 ' + detail.scheduled_at)
+}
+
+function refresh() {
+  editing.value = false
+  toast('预约状态已变化，正在刷新')
+  bookingStore.fetchBookingDetail(route.params.id).catch(() => {})
+}
 
 onMounted(() => {
   bookingStore.fetchBookingDetail(route.params.id).catch(() => {})
@@ -87,7 +108,12 @@ async function cancelCurrentBooking() {
         </section>
 
         <p v-if="bookingStore.error" role="alert">{{ bookingStore.error }}</p>
-        <!-- 操作 -->
+        <div v-if="bookingDetail?.can_reschedule" class="bdetail__manage">
+          <button class="button-primary" :disabled="bookingStore.submitting" @click="editing = true">更改时间</button>
+          <a v-if="calendar" class="button-secondary" :download="'PetLife-' + bookingDetail.booking_date + '.ics'"
+            :href="'data:text/calendar;charset=utf-8,' + encodeURIComponent(calendar)">添加到日历</a>
+          <RescheduleSheet v-if="editing" :booking="bookingDetail" @close="editing = false" @saved="saved" @refresh="refresh" />
+        </div>
         <button
           v-if="booking.status === 'pendingService'"
           type="button"
@@ -122,6 +148,8 @@ async function cancelCurrentBooking() {
 </template>
 
 <style scoped>
+.bdetail__manage { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; }
+.bdetail__manage > * { padding-inline: 7px; }
 .bdetail {
   padding-top: var(--space-2);
   padding-bottom: var(--space-6);

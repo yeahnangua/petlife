@@ -15,6 +15,7 @@ import {
 } from '../repositories/serviceRepository.js'
 import { findActiveStoreById, listActiveStores } from '../repositories/storeRepository.js'
 import { listEnabledTimeSlots } from '../repositories/timeSlotRepository.js'
+import { requireDateString } from '../utils/validators.js'
 import { isStoreSlotStarted } from '../utils/storeTime.js'
 
 function parseJsonArray(value) {
@@ -171,16 +172,14 @@ export function getStores(db) {
 }
 
 export function getStoreSlots(db, storeId, query = {}) {
-  const bookingDate = query.date?.trim()
+  const bookingDate = typeof query.date === 'string' ? query.date.trim() : ''
   const serviceId = query.serviceId?.trim()
 
   if (!bookingDate) {
     throw new AppError(400, 40000, 'date is required')
   }
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)) {
-    throw new AppError(400, 40000, 'date must use YYYY-MM-DD')
-  }
+  requireDateString(bookingDate, 'date')
 
   if (!serviceId) {
     throw new AppError(400, 40000, 'serviceId is required')
@@ -200,10 +199,11 @@ export function getStoreSlots(db, storeId, query = {}) {
     listSlotUsageByStoreAndDate(db, storeId, bookingDate).map((row) => [row.time_slot_id, row.used])
   )
 
+  const clock = new Date()
   const list = listEnabledTimeSlots(db).map((slot) => {
     const used = usageBySlotId.get(slot.id) ?? 0
     const remaining = Math.max(slot.capacity - used, 0)
-    const started = isStoreSlotStarted(bookingDate, slot)
+    const started = isStoreSlotStarted(bookingDate, slot, clock)
 
     return {
       id: slot.id,
@@ -211,6 +211,7 @@ export function getStoreSlots(db, storeId, query = {}) {
       capacity: slot.capacity,
       used,
       remaining,
+      started,
       isAvailable: remaining > 0 && !started
     }
   })

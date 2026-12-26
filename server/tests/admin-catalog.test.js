@@ -205,6 +205,12 @@ describe('admin upload and catalog apis', () => {
     )
 
     expect(createTimeSlot.status).toBe(201)
+    for (const end_time of ['18:00', '17:30', '29:30', '19:99']) {
+      const invalid = await withAdminKey(ctx, request(app).post('/api/admin/time-slots').send({
+        label: '18:00', start_time: '18:00', end_time, capacity: 1, sort_order: 2, is_enabled: true
+      }))
+      expect(invalid.status).toBe(400)
+    }
     expect(createTimeSlot.body.data.item.capacity).toBe(4)
 
     const updateTimeSlot = await withAdminKey(

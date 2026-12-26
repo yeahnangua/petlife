@@ -1,46 +1,14 @@
+import { buildStoreDates } from '@/lib/storeTime'
+import { newCheckoutId } from '@/lib/checkout'
 import { defineStore } from 'pinia'
 import { createBooking as createBookingRequest, cancelBooking as cancelBookingRequest, getBookingDetail } from '@/api/user'
 import { getStoreSlots } from '@/api/public'
 import { adaptStoreSlot } from '@/adapters/catalog'
 import { adaptBooking } from '@/adapters/order'
 
-function addDays(baseDate, days) {
-  const nextDate = new Date(baseDate)
-  nextDate.setDate(baseDate.getDate() + days)
-  return nextDate
-}
-
-function formatWeekday(date) {
-  return new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date)
-}
-
-function formatMonthDay(date) {
-  return `${date.getMonth() + 1}/${date.getDate()}`
-}
-
-function formatDateValue(date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function buildDateOptions(count = 7) {
-  const today = new Date()
-
-  return Array.from({ length: count }, (_, index) => {
-    const date = addDays(today, index)
-
-    return {
-      date: formatDateValue(date),
-      label: index === 0 ? '今天' : index === 1 ? '明天' : formatMonthDay(date),
-      weekday: formatWeekday(date)
-    }
-  })
-}
-
 export const useBookingStore = defineStore('booking', {
   state: () => ({
+    requestId: '',
     serviceId: null,
     serviceTitle: '',
     serviceCover: '',
@@ -48,9 +16,9 @@ export const useBookingStore = defineStore('booking', {
     serviceDuration: 0,
     storeOptions: [],
     timeSlots: [],
-    dateOptions: buildDateOptions(),
+    dateOptions: buildStoreDates(),
     petId: null,
-    date: buildDateOptions()[0]?.date ?? null,
+    date: buildStoreDates()[0]?.date ?? null,
     slotId: null,
     storeId: null,
     note: '',
@@ -88,8 +56,9 @@ export const useBookingStore = defineStore('booking', {
   },
   actions: {
     prepareFromService(service, selection = {}) {
-      const dateOptions = selection.dateOptions || service.dateOptions || buildDateOptions()
+      const dateOptions = selection.dateOptions || service.dateOptions || buildStoreDates()
 
+      this.requestId = selection.requestId || newCheckoutId()
       this.slotsRequest++
       this.loading = false
       this.petType = service.petType || 'all'
@@ -175,11 +144,14 @@ export const useBookingStore = defineStore('booking', {
       }
     },
     async submitBooking() {
+      if (this.submitting) return
+      this.requestId ||= newCheckoutId()
       this.submitting = true
       this.error = ''
 
       try {
         const data = await createBookingRequest({
+          request_id: this.requestId,
           pet_id: this.petId,
           service_id: this.serviceId,
           store_id: this.storeId,

@@ -134,3 +134,7 @@ export function cancelBooking(id) {
     method: 'POST'
   })
 }
+
+export function rescheduleBooking(id, body) {
+  return request(`/api/user/bookings/${encodeURIComponent(id)}/reschedule`, { method: 'POST', body })
+}

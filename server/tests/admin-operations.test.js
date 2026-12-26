@@ -1,3 +1,4 @@
+import { storeDay } from './helpers/dates.js'
 import request from 'supertest'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
@@ -156,7 +157,7 @@ describe('admin order and booking operations apis', () => {
       service_id: 's-001',
       store_id: 'store-1',
       time_slot_id: 't-1',
-      booking_date: '2026-04-24',
+      booking_date: storeDay(3),
       contact_phone: '13527882788',
       note: '管理员预约改状态测试'
     })
@@ -179,7 +180,7 @@ describe('admin order and booking operations apis', () => {
       service_id: 's-001',
       store_id: 'store-2',
       time_slot_id: 't-3',
-      booking_date: '2026-04-25',
+      booking_date: storeDay(4),
       contact_phone: '13527882788',
       note: '管理员取消预约测试'
     })

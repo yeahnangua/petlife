@@ -48,14 +48,14 @@ describe('api cache headers', () => {
     )
   })
 
-  it('keeps fast-changing public slot availability on a shorter CDN cache', async () => {
+  it('never caches live availability', async () => {
     const { app } = createSeededApp(cleanups)
 
     const response = await request(app).get('/api/public/stores/store-1/slots?date=2026-04-10&serviceId=s-001')
 
     expect(response.status).toBe(200)
     expect(response.headers['cache-control']).toBe(
-      'public, max-age=10, s-maxage=30, stale-while-revalidate=10'
+      'no-store'
     )
   })
 

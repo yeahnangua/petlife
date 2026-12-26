@@ -8,3 +8,16 @@ export function formatStoreTime(utc) {
   if (!Number.isFinite(instant)) return ''
   return new Date(instant + offset).toISOString().slice(0, 19).replace('T', ' ')
 }
+
+const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short', timeZone: 'UTC' })
+
+export function buildStoreDates(count = 7, now = Date.now()) {
+  return Array.from({ length: count }, (_, index) => {
+    const day = new Date(now + offset + index * 86400000)
+    return {
+      date: day.toISOString().slice(0, 10),
+      label: ['今天', '明天'][index] ?? `${day.getUTCMonth() + 1}/${day.getUTCDate()}`,
+      weekday: weekday.format(day)
+    }
+  })
+}

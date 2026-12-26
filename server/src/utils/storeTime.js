@@ -31,11 +31,7 @@ export function getStoreDateTime(date = new Date()) {
 export function isStoreSlotStarted(bookingDate, timeSlot, date = new Date()) {
   const current = getStoreDateTime(date)
 
-  // The date picker only offers today and future dates. Keeping historical
-  // fixture dates capacity-only also lets administrators inspect old records.
-  if (bookingDate !== current.date) {
-    return false
-  }
+  if (bookingDate !== current.date) return bookingDate < current.date
 
   const startTime = String(timeSlot?.start_time || '').trim()
   return /^\d{2}:\d{2}$/.test(startTime) && startTime <= current.time.slice(0, 5)

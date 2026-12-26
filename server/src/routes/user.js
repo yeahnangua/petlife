@@ -4,6 +4,7 @@ import { uploadImage } from '../middleware/uploadImage.js'
 import { createAddress, deleteAddress, listUserAddresses, updateAddress } from '../controllers/userAddressController.js'
 import {
   cancelBooking,
+  rescheduleBooking,
   createBooking,
   getUserBooking,
   listUserBookings
@@ -55,6 +56,7 @@ export function createUserRouter() {
   router.get('/bookings', listUserBookings)
   router.get('/bookings/:id', getUserBooking)
   router.post('/bookings/:id/cancel', cancelBooking)
+  router.post('/bookings/:id/reschedule', rescheduleBooking)
 
   return router
 }

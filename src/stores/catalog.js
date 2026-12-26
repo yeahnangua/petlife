@@ -1,3 +1,4 @@
+import { buildStoreDates } from '@/lib/storeTime'
 import { defineStore } from 'pinia'
 import {
   getCategories,
@@ -77,41 +78,6 @@ function getErrorMessage(error) {
   return error instanceof Error ? error.message : '请求失败，请稍后重试'
 }
 
-function addDays(baseDate, days) {
-  const nextDate = new Date(baseDate)
-  nextDate.setDate(baseDate.getDate() + days)
-  return nextDate
-}
-
-function formatWeekday(date) {
-  return new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date)
-}
-
-function formatMonthDay(date) {
-  return `${date.getMonth() + 1}/${date.getDate()}`
-}
-
-function formatDateValue(date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function buildServiceDates(count = 7) {
-  const today = new Date()
-
-  return Array.from({ length: count }, (_, index) => {
-    const date = addDays(today, index)
-
-    return {
-      date: formatDateValue(date),
-      label: index === 0 ? '今天' : index === 1 ? '明天' : formatMonthDay(date),
-      weekday: formatWeekday(date)
-    }
-  })
-}
-
 function paginateList(items, page, pageSize) {
   const normalizedPageSize = Number(pageSize) || 20
   const normalizedPage = Math.max(Number(page) || 1, 1)
@@ -148,7 +114,7 @@ export const useCatalogStore = defineStore('catalog', {
     serviceFilters: createServiceFilters(),
     currentService: null,
     serviceStores: [],
-    serviceDates: buildServiceDates(),
+    serviceDates: buildStoreDates(),
     serviceSlots: [],
     selectedStoreId: '',
     selectedSlotDate: '',
@@ -348,7 +314,7 @@ export const useCatalogStore = defineStore('catalog', {
         const serviceStores = (storesData.list || [])
           .map(adaptStore)
           .filter((item) => item.status === 'active' || !item.status)
-        const serviceDates = buildServiceDates()
+        const serviceDates = buildStoreDates()
         const selectedStoreId = serviceStores[0]?.id ?? ''
         const selectedSlotDate = serviceDates[0]?.date ?? ''
 

@@ -72,7 +72,7 @@ function requireInteger(value, fieldName, { min = 0 } = {}) {
 
 function requireTime(value, fieldName) {
   const time = requireString(value, fieldName)
-  if (!/^\d{2}:\d{2}$/.test(time)) {
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) {
     throw new AppError(400, 40000, `${fieldName} must use HH:MM`)
   }
 
@@ -267,10 +267,13 @@ function validateStorePayload(payload) {
 }
 
 function validateTimeSlotPayload(payload) {
+  const start = requireTime(payload.start_time, 'start_time')
+  const end = requireTime(payload.end_time, 'end_time')
+  if (end <= start) throw new AppError(400, 40000, '结束时间必须晚于开始时间')
   return {
     label: requireString(payload.label, 'label'),
-    start_time: requireTime(payload.start_time, 'start_time'),
-    end_time: requireTime(payload.end_time, 'end_time'),
+    start_time: start,
+    end_time: end,
     capacity: requireInteger(payload.capacity, 'capacity', { min: 1 }),
     sort_order: requireInteger(payload.sort_order, 'sort_order', { min: 0 }),
     is_enabled: toBoolean(payload.is_enabled)

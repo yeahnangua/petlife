@@ -162,6 +162,7 @@ export function adaptStoreSlot(item = {}) {
     capacity: item.capacity,
     used: item.used,
     remaining: item.remaining,
+    ...(item.started ? { started: true } : {}),
     available: Boolean(item.isAvailable)
   }
 }

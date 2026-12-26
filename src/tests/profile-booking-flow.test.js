@@ -264,6 +264,7 @@ describe('profile and booking flow', () => {
     const createdBooking = await store.submitBooking()
 
     expect(userApi.createBooking).toHaveBeenCalledWith({
+      request_id: expect.any(String),
       pet_id: 'pet_001',
       service_id: 's-001',
       store_id: 'store-1',

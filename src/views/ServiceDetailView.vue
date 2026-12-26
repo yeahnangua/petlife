@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
@@ -17,6 +17,8 @@ const service = computed(() => catalogStore.currentService)
 const storeOptions = computed(() => catalogStore.serviceStores)
 const dateOptions = computed(() => catalogStore.serviceDates)
 const timeSlots = computed(() => catalogStore.serviceSlots)
+const preferredSlot = ref('')
+watch([() => catalogStore.selectedSlotDate, () => catalogStore.selectedStoreId], () => { preferredSlot.value = '' })
 const selectedStore = computed(() =>
   storeOptions.value.find((item) => item.id === catalogStore.selectedStoreId) ?? null
 )
@@ -25,7 +27,7 @@ const canBook = computed(() =>
 )
 const bookLabel = computed(() => {
   if (canBook.value) return '立即预约'
-  if (timeSlots.value.length && !catalogStore.serviceHasBookableSlot) return '当前时段不可约'
+  if (timeSlots.value.length && !catalogStore.serviceHasBookableSlot) return '请选择其他日期'
   return '立即预约'
 })
 
@@ -49,13 +51,14 @@ function bookService() {
       dateOptions: dateOptions.value
     },
     {
+      slotId: preferredSlot.value || undefined,
       date: catalogStore.selectedSlotDate,
       storeId: catalogStore.selectedStoreId
     }
   )
   router.push({
     path: '/booking/confirm',
-    query: { service: service.value.id, store: bookingStore.storeId, date: bookingStore.date }
+    query: { service: service.value.id, store: bookingStore.storeId, date: bookingStore.date, slot: bookingStore.slotId, request: bookingStore.requestId }
   })
 }
 </script>
@@ -155,22 +158,24 @@ function bookService() {
         </div>
 
         <div class="sdetail__slots-head">
-          <h2 class="sdetail__panel-title">可选时段</h2>
+          <h2 class="sdetail__panel-title">可选时段 · 北京时间</h2>
           <span class="sdetail__slots-store">{{ selectedStore?.name || '请选择门店' }}</span>
         </div>
         <p v-if="catalogStore.loading.slots" class="sdetail__slot-state">正在查询实时余量…</p>
         <p v-else-if="catalogStore.error.slots" class="sdetail__slot-state">{{ catalogStore.error.slots }}</p>
         <div v-else class="sdetail__slots">
-          <span
+          <button type="button"
             v-for="slot in timeSlots"
+            :disabled="!slot.available" :aria-pressed="preferredSlot === slot.id"
+            @click="preferredSlot = slot.id"
             :key="slot.id"
             class="sdetail__slot"
             :class="{ 'sdetail__slot--disabled': !slot.available }"
           >
             {{ slot.label }}
             <small v-if="slot.available">余 {{ slot.remaining }}</small>
-            <small v-else>暂不可约</small>
-          </span>
+            <small v-else>{{ slot.started ? '已开始' : '已约满' }}</small>
+          </button>
         </div>
       </section>
 
@@ -501,6 +506,10 @@ function bookService() {
   opacity: 0.75;
 }
 
+.sdetail__slot[aria-pressed="true"] {
+  background: var(--color-primary-soft);
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+}
 .sdetail__slot--disabled {
   border-color: var(--color-border-soft);
   background: var(--color-bg-deep);

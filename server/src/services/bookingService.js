@@ -6,6 +6,9 @@ import {
   findBookingById,
   listBookingsByUserId,
   listSlotUsageByStoreAndDate,
+  moveBooking,
+  findBookingRequest,
+  saveBookingRequest,
   updateBookingStatus
 } from '../repositories/bookingRepository.js'
 import { findPetById } from '../repositories/petRepository.js'
@@ -46,6 +49,18 @@ function getServicePrice(service) {
   return service.member_price ?? service.price
 }
 
+// Legacy bookings stored only the display label. Never infer a start from
+// a slot that an operator could have edited since the customer booked it.
+function snapshotTime(row) {
+  return row.start_snapshot || row.time_slot_label_snapshot?.match(/^([01]\d|2[0-3]):[0-5]\d/)?.[0] || ''
+}
+
+function canReschedule(row) {
+  const start = snapshotTime(row)
+  return row.status === 'pendingService' && Boolean(start) &&
+    !isStoreSlotStarted(row.booking_date, { start_time: start })
+}
+
 function mapBooking(row) {
   return {
     id: row.id,
@@ -67,6 +82,9 @@ function mapBooking(row) {
     time_slot_id: row.time_slot_id,
     time_slot_label_snapshot: row.time_slot_label_snapshot,
     booking_date: row.booking_date,
+    start_time: snapshotTime(row),
+    duration_minutes: row.duration_snapshot,
+    can_reschedule: canReschedule(row),
     scheduled_at: `${row.booking_date} ${row.time_slot_label_snapshot}`,
     status: row.status,
     status_label: row.status_label,
@@ -131,6 +149,9 @@ function validateBookingPayload(db, userId, payload) {
 }
 
 function ensureSlotCapacity(db, storeId, bookingDate, timeSlot) {
+  if (isStoreSlotStarted(bookingDate, timeSlot)) {
+    throw new AppError(409, 40900, 'time slot has started')
+  }
   const usageBySlotId = new Map(
     listSlotUsageByStoreAndDate(db, storeId, bookingDate).map((row) => [row.time_slot_id, row.used])
   )
@@ -141,14 +162,14 @@ function ensureSlotCapacity(db, storeId, bookingDate, timeSlot) {
   }
 }
 
-export function createUserBooking(db, userId, payload) {
-  const validated = validateBookingPayload(db, userId, payload)
+export function createUserBooking(db, userId, payload = {}) {
+  const requestId = payload.request_id === undefined ? '' : requireString(payload.request_id, 'request_id')
+  if (requestId.length > 100) throw new AppError(400, 40000, 'invalid request_id')
 
   const transaction = db.transaction(() => {
-    if (isStoreSlotStarted(validated.bookingDate, validated.timeSlot)) {
-      throw new AppError(409, 40900, 'time slot has started')
-    }
-
+    const previous = requestId && findBookingRequest(db, userId, requestId)
+    if (previous) return loadOwnedBooking(db, userId, previous.booking_id)
+    const validated = validateBookingPayload(db, userId, payload)
     ensureSlotCapacity(db, validated.store.id, validated.bookingDate, validated.timeSlot)
 
     const timestamp = now()
@@ -175,6 +196,8 @@ export function createUserBooking(db, userId, payload) {
       store_name_snapshot: validated.store.name,
       time_slot_id: validated.timeSlot.id,
       time_slot_label_snapshot: validated.timeSlot.label,
+      start_snapshot: validated.timeSlot.start_time,
+      duration_snapshot: validated.service.duration_minutes,
       booking_date: validated.bookingDate,
       status: 'pendingService',
       status_label: getStatusLabel('pendingService'),
@@ -185,13 +208,14 @@ export function createUserBooking(db, userId, payload) {
     }
 
     createBooking(db, record)
+    if (requestId) saveBookingRequest(db, userId, requestId, record.id)
     if (coupon) {
       markCouponUsed(db, coupon.id, record.id, timestamp)
     }
     return record
   })
 
-  return mapBooking(transaction())
+  return mapBooking(transaction.immediate())
 }
 
 export function getUserBookings(db, userId) {
@@ -218,4 +242,25 @@ export function cancelUserBooking(db, userId, bookingId) {
   })
 
   return getUserBookingDetail(db, userId, bookingId)
+}
+
+export function rescheduleUserBooking(db, userId, bookingId, payload = {}) {
+  const date = requireDateString(payload.booking_date, 'booking_date')
+  const slotId = requireString(payload.time_slot_id, 'time_slot_id')
+  return db.transaction(() => {
+    const current = loadOwnedBooking(db, userId, bookingId)
+    if (!canReschedule(current)) throw new AppError(409, 40900, 'booking cannot be rescheduled')
+    if (date === current.booking_date && slotId === current.time_slot_id) return mapBooking(current)
+    if (payload.previous_date !== current.booking_date || payload.previous_slot_id !== current.time_slot_id) {
+      throw new AppError(409, 40900, 'booking has changed')
+    }
+    if (!findActiveStoreById(db, current.store_id) || !findActiveServiceById(db, current.service_id)) {
+      throw new AppError(409, 40900, 'booking cannot be rescheduled')
+    }
+    const slot = findEnabledTimeSlotById(db, slotId)
+    if (!slot) throw new AppError(404, 40400, 'time slot not found')
+    ensureSlotCapacity(db, current.store_id, date, slot)
+    moveBooking(db, current, date, slot, now())
+    return getUserBookingDetail(db, userId, bookingId)
+  }).immediate()
 }

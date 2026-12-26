@@ -24,14 +24,16 @@ const auth = useAuthStore()
 const preparing = ref(true)
 
 onMounted(async () => {
-  const { service, store, date } = route.query
-  if (typeof service === 'string' && service && bookingStore.serviceId !== service) {
+  const { service, store, date, request, slot } = route.query
+  if (typeof service === 'string' && service && (bookingStore.serviceId !== service || (request && bookingStore.requestId !== request))) {
     await catalog.fetchServiceDetail(service)
     if (catalog.currentService?.id !== service) {
       preparing.value = false
       return
     }
     bookingStore.prepareFromService(catalog.currentService, {
+      requestId: typeof request === 'string' && /^[a-f0-9]{32}$/.test(request) ? request : undefined,
+      slotId: typeof slot === 'string' ? slot : undefined,
       storeId: catalog.serviceStores.some((s) => s.id === store) ? store : catalog.selectedStoreId,
       date: catalog.serviceDates.some((d) => d.date === date) ? date : catalog.selectedSlotDate
     })
@@ -151,7 +153,7 @@ async function submitBooking() {
         <section class="booking__card surface-card">
           <header class="booking__card-head">
             <span class="booking__step font-display">03</span>
-            <h2 class="booking__card-title">日期与时段</h2>
+            <h2 class="booking__card-title">日期与时段 · 北京时间</h2>
           </header>
 
           <div class="booking__dates hide-scroll">
@@ -187,7 +189,7 @@ async function submitBooking() {
             >
               {{ slot.label }}
               <small v-if="slot.available">余 {{ slot.remaining }}</small>
-              <small v-else>暂不可约</small>
+              <small v-else>{{ slot.started ? '已开始' : '已约满' }}</small>
             </button>
           </div>
         </section>

@@ -8,6 +8,7 @@ import { createTestContext } from './helpers/createTestContext.js'
 
 const expectedTables = [
   'addresses',
+  'booking_requests',
   'bookings',
   'cart_items',
   'categories',
