@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { loadEnv } from '../src/config/env.js'
 import { createDatabase } from '../src/db/index.js'
 import { migrate } from '../src/db/migrate.js'
-import { seed } from '../src/db/seed.js'
+import { createApp } from '../src/app.js'
+import { seed, initializeDemo } from '../src/db/seed.js'
 import { createTestContext } from './helpers/createTestContext.js'
 
 const expectedTables = [
@@ -138,4 +139,24 @@ describe('database bootstrap', () => {
 
     expect(second).toEqual(first)
   })
+  it('keeps pre-login catalog records across restarts and requires explicit demo reset', () => {
+    const ctx = createTestContext()
+    try {
+      const prod = createApp({ ...ctx, nodeEnv: 'production', demoLoginEnabled: false })
+      const db = prod.locals.db
+      expect(db.prepare('SELECT count(*) AS n FROM users').get().n).toBe(0)
+      expect(db.prepare('SELECT count(*) AS n FROM coupon_campaigns').get().n).toBe(0)
+      db.prepare(`INSERT INTO categories (id,name,slug,pet_type,sort_order,cover_url,is_enabled,created_at,updated_at)
+        VALUES ('custom', '自有分类', 'a', 'cat', 1, '', 1, datetime('now'), datetime('now'))`).run()
+      db.close()
+      const reopened = createApp({ ...ctx, demoLoginEnabled: true }).locals.db
+      try {
+        expect(() => initializeDemo(reopened)).toThrow(/already contains data/)
+        expect(reopened.prepare('SELECT id FROM categories').all()).toEqual([{ id: 'custom' }])
+        initializeDemo(reopened, { reset: true })
+        expect(reopened.prepare('SELECT id FROM users').get().id).toBe('u_demo_001')
+      } finally { reopened.close() }
+    } finally { ctx.cleanup() }
+  })
+
 })

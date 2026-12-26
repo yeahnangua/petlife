@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import IconSvg from '@/components/IconSvg.vue'
-import { getWechatOAuthStartUrl } from '@/api/auth'
+import { getLoginOptions, getWechatOAuthStartUrl } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
@@ -35,22 +35,21 @@ async function submitDemoWechatLogin() {
   }
 }
 
-onMounted(async () => {
-  const token = route.query.wechat_token
-
-  if (typeof token !== 'string' || !token) {
-    return
-  }
-
+const options = ref(null)
+const checking = ref(false)
+async function checkOptions() {
+  checking.value = true
   error.value = ''
-
   try {
-    await authStore.consumeWechatOAuthToken(token)
-    router.replace(redirectPath.value)
-  } catch (loginError) {
-    error.value = loginError instanceof Error ? loginError.message : '微信登录失败，请稍后重试'
+    options.value = await getLoginOptions()
+  } catch {
+    error.value = '无法获取登录方式，请检查网络后重试。'
+  } finally {
+    checking.value = false
   }
-})
+}
+
+onMounted(checkOptions)
 </script>
 
 <template>
@@ -65,7 +64,7 @@ onMounted(async () => {
       <h1 class="login__title font-display">微信登录</h1>
       <p class="login__copy">登录后即可购物、预约到店服务，查看宠物档案和订单。</p>
 
-      <section class="login__official-account" aria-label="测试公众号二维码">
+      <section v-if="options?.wechat && options.demo" class="login__official-account" aria-label="测试公众号二维码">
         <button
           type="button"
           ref="qrButton" class="login__qr-button"
@@ -82,10 +81,14 @@ onMounted(async () => {
         <p>关注测试公众号后使用微信一键登录</p>
       </section>
 
-      <div class="login__actions">
+      <p v-if="checking" role="status">正在获取登录方式…</p>
+      <button v-else-if="!options" class="login__skip" @click="checkOptions">重新加载</button>
+      <p v-else-if="!options.wechat && !options.demo" role="status">暂未开放登录，你仍然可以浏览商品和服务。</p>
+      <p v-else-if="options.demo && !options.wechat" class="login__copy">当前提供共享测试账号，请勿填写真实个人资料。</p>
+      <div v-if="options" class="login__actions">
         <button
           type="button"
-          class="login__wechat"
+          v-if="options.wechat" class="login__wechat"
           :disabled="authStore.loading"
           data-test="wechat-login"
           @click="submitWechatLogin"
@@ -96,7 +99,7 @@ onMounted(async () => {
 
         <button
           type="button"
-          class="login__wechat login__wechat--test"
+          v-if="options.demo" class="login__wechat" :class="{ 'login__wechat--test': options.wechat }"
           :disabled="authStore.loading"
           data-test="wechat-demo-login"
           @click="submitDemoWechatLogin"

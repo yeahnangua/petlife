@@ -245,14 +245,14 @@ export async function handleWechatOfficialAccountOAuthCallback(db, config, clien
   return redirectUrl.toString()
 }
 
-export function getUserByToken(db, token) {
+export function getUserByToken(db, token, config) {
   if (!token) {
     throw new AppError(401, 40100, 'unauthorized')
   }
 
   const session = findSessionByToken(db, token)
 
-  if (!session) {
+  if (!session || (!config.demoLoginEnabled && session.user_id === DEMO_USER_ID)) {
     throw new AppError(401, 40100, 'unauthorized')
   }
 

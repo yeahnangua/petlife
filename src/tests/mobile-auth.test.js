@@ -70,6 +70,7 @@ describe('mobile auth', () => {
   })
 
   it.each([undefined, 'false', 'true'])('starts real WeChat OAuth without demo login when the legacy flag is %s', async (oauthEnabled) => {
+    fetchMock.mockResolvedValueOnce(createJsonResponse(createOkEnvelope({ demo: true, wechat: true })))
     vi.stubEnv('VITE_WECHAT_OAUTH_ENABLED', oauthEnabled)
 
     const pinia = createPinia()
@@ -92,6 +93,7 @@ describe('mobile auth', () => {
     vi.stubGlobal('location', location)
     const demoLoginSpy = vi.spyOn(useAuthStore(pinia), 'loginWithWechat')
 
+    await flushPromises()
     const qrCode = wrapper.get('[data-test="wechat-official-account-qr"]')
     expect(qrCode.attributes('src')).toBe('/images/wechat-test-official-account.png')
     expect(qrCode.attributes('alt')).toBe('测试公众号二维码')
@@ -101,12 +103,31 @@ describe('mobile auth', () => {
     await flushPromises()
     expect(location.href).toBe('/api/auth/wechat-oauth/start?redirect=%2Fcart')
     expect(demoLoginSpy).not.toHaveBeenCalled()
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/auth/options')
     expect(window.localStorage.getItem(MOBILE_TOKEN_STORAGE)).toBeNull()
     expect(replaceSpy).not.toHaveBeenCalled()
   })
 
+  it('recovers from a failed options request and never presents disabled login methods', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+    fetchMock.mockResolvedValueOnce(createJsonResponse(createOkEnvelope({ demo: false, wechat: true })))
+    const pinia = createPinia()
+    const router = createMobileRouter(pinia, [{ path: '/login', component: LoginView, meta: { public: true } }])
+    await router.push('/login')
+    const wrapper = mount(LoginView, { global: { plugins: [pinia, router] } })
+    await flushPromises()
+    expect(wrapper.get('[role=alert]').text()).toContain('无法获取登录方式')
+    expect(wrapper.find('[data-test=wechat-demo-login]').exists()).toBe(false)
+    await wrapper.get('.login__skip').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test=wechat-login]').text()).toContain('微信一键登录')
+    expect(wrapper.find('[data-test=wechat-official-account-qr]').exists()).toBe(false)
+    expect(wrapper.find('[data-test=wechat-demo-login]').exists()).toBe(false)
+  })
+
   it('enlarges the official account QR code fullscreen and closes it on click', async () => {
+    fetchMock.mockResolvedValueOnce(createJsonResponse(createOkEnvelope({ demo: true, wechat: true })))
     const pinia = createPinia()
     setActivePinia(pinia)
     const router = createMobileRouter(pinia, [
@@ -121,6 +142,7 @@ describe('mobile auth', () => {
       }
     })
 
+    await flushPromises()
     expect(wrapper.find('[data-test="wechat-qr-preview"]').exists()).toBe(false)
 
     await wrapper.get('[data-test="wechat-official-account-qr"]').trigger('click')
@@ -137,6 +159,7 @@ describe('mobile auth', () => {
   })
 
   it('logs in to the demo account with the test WeChat button', async () => {
+    fetchMock.mockResolvedValueOnce(createJsonResponse(createOkEnvelope({ demo: true, wechat: true })))
     fetchMock.mockResolvedValueOnce(createJsonResponse(createOkEnvelope({
       token: 'demo-session-token',
       user: {
@@ -162,6 +185,7 @@ describe('mobile auth', () => {
       }
     })
 
+    await flushPromises()
     const demoButton = wrapper.get('[data-test="wechat-demo-login"]')
     expect(demoButton.text()).toContain('微信登录（测试）')
 

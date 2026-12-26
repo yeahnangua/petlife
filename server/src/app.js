@@ -3,7 +3,7 @@ import express from 'express'
 import { loadEnv } from './config/env.js'
 import { createDatabase } from './db/index.js'
 import { migrate } from './db/migrate.js'
-import { ensureDemoCoupons, seed } from './db/seed.js'
+import { ensureDemoCoupons, isDatabaseEmpty, seed } from './db/seed.js'
 import { apiCache } from './middleware/apiCache.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import { notFound } from './middleware/notFound.js'
@@ -25,12 +25,14 @@ function initializeDatabase(config, existingDatabase) {
   const db = createDatabase(config.dbPath)
   migrate(db)
 
-  const userCount = db.prepare('SELECT COUNT(*) AS count FROM users').get().count
-  if (userCount === 0) {
-    seed(db)
+  if (config.demoLoginEnabled) {
+    // Never call the destructive demo reset on a database with business data,
+    // even if there are no users yet.
+    db.transaction(() => {
+      if (isDatabaseEmpty(db)) seed(db)
+      if (db.prepare("SELECT 1 FROM users WHERE id='u_demo_001'").get()) ensureDemoCoupons(db)
+    }).immediate()
   }
-  ensureDemoCoupons(db)
-
   return db
 }
 

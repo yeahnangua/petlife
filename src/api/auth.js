@@ -1,5 +1,9 @@
 import { request } from './http'
 
+export function getLoginOptions() {
+  return request('/api/auth/options')
+}
+
 export function loginWithWechat() {
   return request('/api/auth/wechat-login', {
     method: 'POST'

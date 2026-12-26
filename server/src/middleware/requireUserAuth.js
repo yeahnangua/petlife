@@ -8,7 +8,7 @@ export function readBearerToken(req) {
 
 export function requireUserAuth(req, _res, next) {
   try {
-    req.user = getUserByToken(req.app.locals.db, readBearerToken(req))
+    req.user = getUserByToken(req.app.locals.db, readBearerToken(req), req.app.locals.config)
     next()
   } catch (error) {
     next(error)

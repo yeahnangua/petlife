@@ -42,6 +42,22 @@ describe('mobile user auth', () => {
     }
   })
 
+  it('hides demo login and rejects existing demo sessions when demo mode is disabled', async () => {
+    const { app, db } = createSeededApp(cleanups, { demoLoginEnabled: true })
+    const token = await loginAsDemoUser(app)
+    const production = createApp({
+      ...app.locals.config, database: db, demoLoginEnabled: false,
+      wechatOfficialAccountAppId: 'configured', wechatOfficialAccountAppSecret: 'configured'
+    })
+    const options = await request(production).get('/api/auth/options').expect(200)
+    expect(options.body.data).toEqual({ demo: false, wechat: true })
+    expect(options.headers['cache-control']).toBe('no-store')
+    await request(production).post('/api/auth/wechat-login').expect(403)
+    for (const path of ['/api/auth/session', '/api/user/profile']) {
+      await request(production).get(path).set('Authorization', 'Bearer ' + token).expect(401)
+    }
+  })
+
   it('rejects user APIs without a bearer token', async () => {
     const { app } = createSeededApp(cleanups)
 

@@ -554,9 +554,24 @@ function insertRows(db, tableName, columns, rows) {
   }
 }
 
+export function isDatabaseEmpty(db) {
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all()
+  return tables.every(({ name }) => !db.prepare('SELECT 1 FROM "' + name.replaceAll('"', '""') + '" LIMIT 1').get())
+}
+
+export function initializeDemo(db, { reset = false } = {}) {
+  db.transaction(() => {
+    if (!reset && !isDatabaseEmpty(db)) {
+      throw new Error('Database already contains data. Back it up before explicitly running db:seed -- --reset.')
+    }
+    seed(db)
+  }).immediate()
+}
+
 export function seed(db) {
   const applySeed = db.transaction(() => {
     db.exec(`
+      DELETE FROM wechat_oauth_states;
       DELETE FROM order_items;
       DELETE FROM orders;
       DELETE FROM user_coupons;
@@ -603,7 +618,7 @@ function runCli() {
 
   try {
     migrate(db)
-    seed(db)
+    initializeDemo(db, { reset: process.argv.includes('--reset') })
     console.log(`Seeded database at ${config.dbPath}`)
   } finally {
     db.close()

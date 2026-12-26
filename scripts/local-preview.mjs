@@ -25,7 +25,7 @@ export async function preview() {
 
   try {
     const api = createApp({
-      ...ctx, aiApiKey: '', imageSearchApiKey: '', visionApiKey: '',
+      ...ctx, demoLoginEnabled: true, aiApiKey: '', imageSearchApiKey: '', visionApiKey: '',
       wechatOfficialAccountAppId: '', wechatOfficialAccountAppSecret: '', wechatOfficialAccountToken: ''
     })
     db = api.locals.db

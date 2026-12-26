@@ -6,8 +6,13 @@ const serverRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const projectRoot = resolve(serverRoot, '..')
 const projectEnvPath = resolve(projectRoot, '.env')
 
+// A local checkout may supply development defaults, but must not silently
+// override security settings injected into a production process.
+const injected = Object.fromEntries(['NODE_ENV', 'DEMO_LOGIN_ENABLED', 'ADMIN_KEY', 'ALLOW_PRIVATE_IMAGE_URLS']
+  .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]))
 dotenv.config({ quiet: true })
 dotenv.config({ path: projectEnvPath, override: true, quiet: true })
+Object.assign(process.env, injected)
 
 export function mergeEnvSources(startupEnv = {}, projectEnv = {}) {
   return {
@@ -22,6 +27,13 @@ function decodeEscapedNewlines(value) {
 
 export function loadEnv(overrides = {}) {
   const env = mergeEnvSources(process.env)
+  const production = (overrides.nodeEnv ?? env.NODE_ENV) === 'production'
+  const demoLoginEnabled = overrides.demoLoginEnabled ??
+    (env.DEMO_LOGIN_ENABLED === undefined ? !production : env.DEMO_LOGIN_ENABLED === '1')
+  const adminKey = (overrides.adminKey ?? env.ADMIN_KEY ?? (production ? '' : 'petlife-admin-demo')).trim()
+  if (production && (!adminKey || adminKey === 'petlife-admin-demo')) {
+    throw new Error('Set a private ADMIN_KEY before starting PetLife in production')
+  }
   const aiApiKey =
     overrides.aiApiKey ??
     env.DEEPSEEK_API_KEY ??
@@ -74,7 +86,8 @@ export function loadEnv(overrides = {}) {
   return {
     port: Number(overrides.port ?? env.PORT ?? 8787),
     dbPath: resolve(serverRoot, overrides.dbPath ?? env.DB_PATH ?? './data/petlife.sqlite'),
-    adminKey: overrides.adminKey ?? env.ADMIN_KEY ?? 'petlife-admin-demo',
+    adminKey,
+    demoLoginEnabled,
     uploadDir: resolve(serverRoot, overrides.uploadDir ?? env.UPLOAD_DIR ?? './uploads'),
     // Keep server-side image imports off private networks by default. Local
     // integration tests may opt in with the explicit override.

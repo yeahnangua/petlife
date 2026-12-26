@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { loadEnv, mergeEnvSources } from '../src/config/env.js'
 
 const originalEnv = {
+  DEMO_LOGIN_ENABLED: process.env.DEMO_LOGIN_ENABLED,
   key: process.env.key,
   model: process.env.model,
   DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
@@ -99,4 +100,16 @@ describe('environment config', () => {
     expect(env.BASE_URL).toBe('https://api.petlife.example.test')
     expect(env.WECHAT_OFFICIAL_ACCOUNT_APP_ID).toBe('wx-from-dotenv')
   })
+  it('requires a non-default admin key in production and keeps demo access opt-in', () => {
+    delete process.env.DEMO_LOGIN_ENABLED
+    const production = { nodeEnv: 'production', adminKey: 'private-test-secret' }
+    expect(loadEnv(production).demoLoginEnabled).toBe(false)
+    expect(loadEnv({ ...production, nodeEnv: 'development' }).demoLoginEnabled).toBe(true)
+    for (const adminKey of [' ', 'petlife-admin-demo']) {
+      expect(() => loadEnv({ ...production, adminKey })).toThrow('ADMIN_KEY')
+    }
+    process.env.DEMO_LOGIN_ENABLED = '1'
+    expect(loadEnv(production).demoLoginEnabled).toBe(true)
+  })
+
 })
