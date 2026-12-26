@@ -3,12 +3,15 @@ import {
   createUserPet,
   deleteUserPet,
   getPets,
+  archiveUserPet,
+  getJournal,
+  recordWeight,
   updateUserPet
 } from '../services/profileService.js'
 
 export function listUserPets(req, res, next) {
   try {
-    const list = getPets(req.app.locals.db, req.user.id)
+    const list = getPets(req.app.locals.db, req.user.id, req.query.archived === '1')
     res.json(success({ list }))
   } catch (error) {
     next(error)
@@ -35,9 +38,22 @@ export function updatePet(req, res, next) {
 
 export function deletePet(req, res, next) {
   try {
-    const item = deleteUserPet(req.app.locals.db, req.user.id, req.params.id)
+    const item = deleteUserPet(req.app.locals.db, req.user.id, req.params.id, req.body?.revision)
     res.json(success({ item }))
   } catch (error) {
     next(error)
   }
+}
+
+export function showJournal(req, res) {
+  res.json(success(getJournal(req.app.locals.db, req.user.id, req.params.id, req.query.before)))
+}
+
+export function writeWeight(req, res) {
+  res.json(success(recordWeight(req.app.locals.db, req.user.id, req.params.id, req.body ?? {})))
+}
+
+export function setArchived(req, res) {
+  const item = archiveUserPet(req.app.locals.db, req.user.id, req.params.id, req.body ?? {})
+  res.json(success({ item }))
 }

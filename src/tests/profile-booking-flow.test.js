@@ -189,8 +189,8 @@ describe('profile and booking flow', () => {
     }))
     expect(store.pets[0].weight).toBe(6.8)
 
-    await store.deletePet('pet_003')
-    expect(userApi.deletePet).toHaveBeenCalledWith('pet_003')
+    await store.deletePet('pet_003', 2)
+    expect(userApi.deletePet).toHaveBeenCalledWith('pet_003', 2)
     expect(store.pets).toHaveLength(0)
   })
 

@@ -11,6 +11,7 @@ const route = useRoute()
 const router = useRouter()
 const profileStore = useProfileStore()
 
+const uploading = ref(false)
 const loading = ref(false)
 const error = ref('')
 const form = reactive({
@@ -26,7 +27,7 @@ const returnTarget = computed(() => {
 })
 const submitDisabled = computed(() => {
   return (
-    profileStore.saving ||
+    uploading.value || profileStore.saving ||
     !form.nickname.trim() ||
     !form.avatar.trim() ||
     !/^1\d{10}$/.test(form.phone.trim())
@@ -64,6 +65,7 @@ async function loadProfile() {
 }
 
 async function submitForm() {
+  if (uploading.value || profileStore.saving) return
   error.value = ''
 
   if (!form.nickname.trim()) {
@@ -112,7 +114,7 @@ onMounted(() => {
     <template v-else>
       <section class="pedit__card surface-card">
         <div class="pedit__avatar-row">
-          <ImageUploadField v-model="form.avatar" label="头像" hint="JPG / PNG" />
+          <ImageUploadField v-model="form.avatar" @busy="uploading = $event" label="头像" hint="JPG / PNG" />
         </div>
 
         <FormField label="昵称" required>

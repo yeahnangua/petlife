@@ -1,3 +1,5 @@
+import { buildStoreDates } from '@/lib/storeTime'
+
 function calculateAgeLabel(birthday) {
   if (!birthday) {
     return ''
@@ -9,11 +11,11 @@ function calculateAgeLabel(birthday) {
     return ''
   }
 
-  const today = new Date()
-  let years = today.getFullYear() - birthDate.getFullYear()
-  let months = today.getMonth() - birthDate.getMonth()
+  const today = new Date(buildStoreDates(1)[0].date)
+  let years = today.getUTCFullYear() - birthDate.getUTCFullYear()
+  let months = today.getUTCMonth() - birthDate.getUTCMonth()
 
-  if (today.getDate() < birthDate.getDate()) {
+  if (today.getUTCDate() < birthDate.getUTCDate()) {
     months -= 1
   }
 
@@ -76,6 +78,7 @@ export function adaptPet(item = {}) {
   return {
     id: item.id,
     name: item.name,
+    revision: item.revision,
     type: item.type,
     breed: item.breed,
     gender: item.gender,

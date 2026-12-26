@@ -1,3 +1,4 @@
+import { getStoreDateTime } from '../utils/storeTime.js'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../utils/appError.js'
 import {
@@ -16,6 +17,8 @@ import {
 } from '../repositories/addressRepository.js'
 import {
   createPet,
+  petActivity,
+  saveWeight,
   deletePet,
   findPetById,
   listPetsByUserId,
@@ -53,6 +56,8 @@ function mapAddress(row) {
 
 function mapPet(row) {
   return {
+    revision: row.revision ?? 0,
+    archived: Boolean(row.archived),
     id: row.id,
     name: row.name,
     type: row.type,
@@ -109,17 +114,17 @@ function validateProfilePayload(payload) {
 }
 
 function validatePetPayload(payload) {
-  const weight = Number(payload.weight)
-  if (!Number.isFinite(weight) || weight <= 0) {
-    throw new AppError(400, 40000, 'weight must be a positive number')
-  }
+  const weight = validateWeight(payload.weight)
+  const birthday = payload.birthday ? requireDateString(payload.birthday, 'birthday') : ''
+  if (birthday > getStoreDateTime().date) throw new AppError(400, 40000, '生日不能晚于今天')
+  if (requireString(payload.name, 'name').length > 40) throw new AppError(400, 40000, '宠物昵称最多 40 字')
 
   return {
     name: requireString(payload.name, 'name'),
     type: requireEnum(payload.type, ['cat', 'dog'], 'type'),
     breed: requireString(payload.breed, 'breed'),
     gender: requireEnum(payload.gender, ['male', 'female'], 'gender'),
-    birthday: requireDateString(payload.birthday, 'birthday'),
+    birthday,
     weight,
     neutered: toBoolean(payload.neutered),
     allergies: requireStringArray(payload.allergies, 'allergies'),
@@ -236,59 +241,109 @@ export function deleteUserAddress(db, userId, addressId, revision) {
   }).immediate()
 }
 
-export function getPets(db, userId) {
-  return listPetsByUserId(db, userId).map(mapPet)
+export function getPets(db, userId, archived = false) {
+  return listPetsByUserId(db, userId, archived).map(mapPet)
 }
 
-export function createUserPet(db, userId, payload) {
-  const pet = validatePetPayload(payload)
-  const timestamp = now()
-  const record = {
-    id: `pet_${randomUUID().slice(0, 8)}`,
-    user_id: userId,
-    ...pet,
-    neutered: pet.neutered ? 1 : 0,
-    allergies_json: JSON.stringify(pet.allergies),
-    preferences_json: JSON.stringify(pet.preferences),
-    created_at: timestamp,
-    updated_at: timestamp
+function validateWeight(value) {
+  if (!['string', 'number'].includes(typeof value) || !Number.isFinite(Number(value)) || Number(value) <= 0) {
+    throw new AppError(400, 40000, '请填写大于零的体重')
   }
-
-  createPet(db, record)
-  return mapPet(record)
+  return Number(value)
 }
 
-export function updateUserPet(db, userId, petId, payload) {
-  const currentPet = findPetById(db, userId, petId)
-  if (!currentPet) {
-    throw new AppError(404, 40400, 'pet not found')
+function currentPet(db, userId, petId, revision, archived = false) {
+  const pet = findPetById(db, userId, petId, archived)
+  if (!pet) throw new AppError(404, 40400, '档案已移除或归档，请刷新后查看')
+  if (revision !== undefined && revision !== pet.revision) {
+    throw new AppError(409, 40900, '档案有新变化，请刷新后再操作')
   }
+  return pet
+}
 
-  const pet = validatePetPayload(payload)
-  const record = {
-    id: petId,
-    user_id: userId,
+function petRecord(pet) {
+  return {
     ...pet,
-    neutered: pet.neutered ? 1 : 0,
+    neutered: Number(pet.neutered),
     allergies_json: JSON.stringify(pet.allergies),
     preferences_json: JSON.stringify(pet.preferences),
     updated_at: now()
   }
-
-  updatePet(db, record)
-
-  return mapPet({
-    ...currentPet,
-    ...record
-  })
 }
 
-export function deleteUserPet(db, userId, petId) {
-  const currentPet = findPetById(db, userId, petId)
-  if (!currentPet) {
-    throw new AppError(404, 40400, 'pet not found')
+export function createUserPet(db, userId, payload) {
+  const record = {
+    id: `pet_${randomUUID()}`,
+    user_id: userId,
+    ...petRecord(validatePetPayload(payload)),
+    created_at: now()
   }
+  return db.transaction(() => {
+    createPet(db, record)
+    saveWeight(db, record.id, getStoreDateTime().date, record.weight, true)
+    return mapPet(record)
+  }).immediate()
+}
 
-  deletePet(db, userId, petId)
-  return { id: petId }
+export function updateUserPet(db, userId, petId, payload) {
+  return db.transaction(() => {
+    const pet = currentPet(db, userId, petId, payload.revision)
+    const record = petRecord(validatePetPayload(payload))
+    const first = db.prepare('SELECT MIN(measured_on) AS date FROM pet_weights WHERE pet_id=?').get(petId)
+    if (first.date && record.birthday > first.date) throw new AppError(400, 40000, '生日不能晚于首条体重记录')
+    updatePet(db, { ...pet, ...record })
+    if (pet.weight !== record.weight) saveWeight(db, petId, getStoreDateTime().date, record.weight, true)
+    return mapPet(findPetById(db, userId, petId))
+  }).immediate()
+}
+
+export function getJournal(db, userId, petId, before) {
+  if (before !== undefined) requireDateString(before, 'before')
+  const pet = currentPet(db, userId, petId)
+  return { revision: pet.revision, ...petActivity(db, userId, petId, before) }
+}
+
+export function recordWeight(db, userId, petId, payload) {
+  return db.transaction(() => {
+    const pet = currentPet(db, userId, petId, payload.revision)
+    const weight = validateWeight(payload.weight)
+    const date = requireDateString(payload.date, 'date')
+    if (date > getStoreDateTime().date || date < pet.birthday) {
+      throw new AppError(400, 40000, '记录日期须在出生日期与今天之间')
+    }
+    const prior = db.prepare('SELECT weight FROM pet_weights WHERE pet_id=? AND measured_on=?').get(petId, date)
+    if ((prior?.weight ?? null) !== (payload.previous ?? null)) {
+      throw new AppError(409, 40900, '当天已有记录，刷新后再确认修改')
+    }
+    saveWeight(db, petId, date, weight)
+    // Only today's measurement can supersede an undated legacy weight.
+    const current = date >= (pet.weight_date || getStoreDateTime().date)
+    db.prepare('UPDATE pets SET weight=?, weight_date=?, updated_at=?, revision=revision+1 WHERE id=? AND user_id=?')
+      .run(current ? weight : pet.weight, current ? date : pet.weight_date, now(), petId, userId)
+    return { item: mapPet(findPetById(db, userId, petId)), journal: getJournal(db, userId, petId) }
+  }).immediate()
+}
+
+export function archiveUserPet(db, userId, petId, payload) {
+  if (typeof payload.archived !== 'boolean') throw new AppError(400, 40000, '请选择档案状态')
+  return db.transaction(() => {
+    currentPet(db, userId, petId, payload.revision, !payload.archived)
+    if (payload.archived && petActivity(db, userId, petId).counts.pending) {
+      throw new AppError(409, 40900, '还有待服务的预约，完成或取消后可归档')
+    }
+    db.prepare('UPDATE pets SET archived=?, revision=revision+1 WHERE id=? AND user_id=?')
+      .run(Number(payload.archived), petId, userId)
+    return mapPet(findPetById(db, userId, petId, payload.archived))
+  }).immediate()
+}
+
+export function deleteUserPet(db, userId, petId, revision) {
+  return db.transaction(() => {
+    currentPet(db, userId, petId, revision)
+    if (petActivity(db, userId, petId).counts.total) {
+      throw new AppError(409, 40900, '该宠物有关联预约，请保留档案或归档')
+    }
+    deletePet(db, userId, petId)
+    return { id: petId }
+  }).immediate()
 }

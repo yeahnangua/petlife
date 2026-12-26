@@ -36,8 +36,20 @@ export function deleteAddress(id, revision) {
   })
 }
 
-export function getPets() {
-  return request('/api/user/pets')
+export function getPets(archived = false) {
+  return request(archived ? '/api/user/pets?archived=1' : '/api/user/pets')
+}
+
+export function getPetJournal(id, before) {
+  return request(withQuery(`/api/user/pets/${encodeURIComponent(id)}/journal`, { before }))
+}
+
+export function recordPetWeight(id, body) {
+  return request(`/api/user/pets/${encodeURIComponent(id)}/weight`, { method: 'PUT', body })
+}
+
+export function archivePet(id, archived, revision) {
+  return request(`/api/user/pets/${encodeURIComponent(id)}/archive`, { method: 'PUT', body: { archived, revision } })
 }
 
 export function claimCoupon(id) {
@@ -62,9 +74,10 @@ export function updatePet(id, payload) {
   })
 }
 
-export function deletePet(id) {
+export function deletePet(id, revision) {
   return request(`/api/user/pets/${id}`, {
-    method: 'DELETE'
+    method: 'DELETE',
+    body: revision === undefined ? undefined : { revision }
   })
 }
 

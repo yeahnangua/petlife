@@ -26,7 +26,7 @@ const shellBottomOffset = computed(() =>
       <main id="main-content" ref="content" tabindex="-1" class="app__viewport" :class="{ 'app__viewport--locked': lockViewport }">
         <router-view v-slot="{ Component }">
           <transition :name="route.meta.transition || 'fade-slide'" mode="out-in">
-            <component :is="Component" :key="route.name === 'order-confirm' ? route.fullPath : route.path" />
+            <component :is="Component" :key="['order-confirm', 'booking-confirm'].includes(route.name) ? route.fullPath : route.path" />
           </transition>
         </router-view>
       </main>

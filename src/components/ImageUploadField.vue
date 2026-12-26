@@ -19,7 +19,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'busy'])
 const formats = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']
 const uploading = ref(false)
 const error = ref('')
@@ -37,6 +37,7 @@ async function handleChange(event) {
     return
   }
   uploading.value = true
+  emit('busy', true)
   error.value = ''
 
   try {
@@ -46,6 +47,7 @@ async function handleChange(event) {
     error.value = requestError instanceof Error ? requestError.message : '图片上传失败'
   } finally {
     uploading.value = false
+    emit('busy', false)
     event.target.value = ''
   }
 }

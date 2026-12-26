@@ -19,6 +19,7 @@ function serializeProfilePayload(payload = {}) {
 
 function serializePetPayload(payload = {}) {
   return {
+    revision: payload.revision,
     name: payload.name,
     type: payload.type,
     breed: payload.breed,
@@ -143,12 +144,12 @@ export const useProfileStore = defineStore('profile', {
         this.saving = false
       }
     },
-    async deletePet(id) {
+    async deletePet(id, revision) {
       this.saving = true
       this.error = ''
 
       try {
-        await deletePetRequest(id)
+        await deletePetRequest(id, revision)
         this.pets = this.pets.filter((pet) => pet.id !== id)
         if (this.selectedPetId === id) {
           this.selectedPetId = this.pets[0]?.id ?? null

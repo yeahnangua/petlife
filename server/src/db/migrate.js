@@ -16,6 +16,9 @@ export function migrate(db) {
   db.exec(loadMigrationSql())
   addColumnIfMissing(db, 'products', 'revision', 'INTEGER NOT NULL DEFAULT 0')
   addColumnIfMissing(db, 'addresses', 'revision', 'INTEGER NOT NULL DEFAULT 0')
+  addColumnIfMissing(db, 'pets', 'archived', 'INTEGER NOT NULL DEFAULT 0')
+  addColumnIfMissing(db, 'pets', 'revision', 'INTEGER NOT NULL DEFAULT 0')
+  addColumnIfMissing(db, 'pets', 'weight_date', "TEXT NOT NULL DEFAULT ''")
   ensureOrderPricingColumns(db)
   for (const column of ['carrier', 'tracking_no', 'shipped_at', 'received_at']) {
     addColumnIfMissing(db, 'orders', column, "TEXT NOT NULL DEFAULT ''")

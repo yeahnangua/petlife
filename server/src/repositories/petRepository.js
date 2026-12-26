@@ -1,27 +1,27 @@
-export function listPetsByUserId(db, userId) {
+export function listPetsByUserId(db, userId, archived = false) {
   return db
     .prepare(
       `
         SELECT *
         FROM pets
-        WHERE user_id = ?
+        WHERE user_id = ? AND archived = ?
         ORDER BY created_at DESC, id DESC
       `
     )
-    .all(userId)
+    .all(userId, Number(archived))
 }
 
-export function findPetById(db, userId, petId) {
+export function findPetById(db, userId, petId, archived = false) {
   return db
     .prepare(
       `
         SELECT *
         FROM pets
-        WHERE user_id = ? AND id = ?
+        WHERE user_id = ? AND id = ? AND archived = ?
         LIMIT 1
       `
     )
-    .get(userId, petId)
+    .get(userId, petId, Number(archived))
 }
 
 export function createPet(db, pet) {
@@ -69,6 +69,7 @@ export function updatePet(db, pet) {
     `
       UPDATE pets
       SET
+        revision = revision + 1,
         name = @name,
         type = @type,
         breed = @breed,
@@ -88,4 +89,31 @@ export function updatePet(db, pet) {
 
 export function deletePet(db, userId, petId) {
   db.prepare('DELETE FROM pets WHERE user_id = ? AND id = ?').run(userId, petId)
+}
+
+export function saveWeight(db, petId, date, weight, setCurrent = false) {
+  db.prepare(`
+    INSERT INTO pet_weights(pet_id, measured_on, weight) VALUES (?, ?, ?)
+    ON CONFLICT(pet_id, measured_on) DO UPDATE SET weight=excluded.weight
+  `).run(petId, date, weight)
+  if (setCurrent) db.prepare('UPDATE pets SET weight_date=? WHERE id=?').run(date, petId)
+}
+
+export function petActivity(db, userId, petId, before = '9999-12-31') {
+  const weights = db.prepare(`
+    SELECT measured_on, weight FROM pet_weights WHERE pet_id=? AND measured_on < ? ORDER BY measured_on DESC LIMIT 13
+  `).all(petId, before)
+  const counts = db.prepare(`
+    SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE status='pendingService') AS pending
+    FROM bookings WHERE user_id=? AND pet_id=?
+  `).get(userId, petId)
+  const visits = db.prepare(`
+    SELECT id, booking_date, service_title_snapshot, status_label, time_slot_label_snapshot
+    FROM bookings WHERE user_id=? AND pet_id=? AND status IN ('pendingService','completed')
+    ORDER BY status='pendingService' DESC,
+      CASE WHEN status='pendingService' THEN booking_date || start_snapshot END ASC,
+      booking_date DESC, start_snapshot DESC, id
+    LIMIT 3
+  `).all(userId, petId)
+  return { weights: weights.slice(0, 12), hasMore: weights.length > 12, counts, visits }
 }

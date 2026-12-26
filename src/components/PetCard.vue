@@ -5,6 +5,8 @@ import IconSvg from './IconSvg.vue'
 defineProps({
   pet: { type: Object, required: true },
   active: { type: Boolean, default: false },
+  disabled: Boolean,
+  staticCard: Boolean,
   editable: { type: Boolean, default: false }
 })
 
@@ -15,13 +17,9 @@ defineEmits(['select', 'edit'])
   <article
     class="pet-card"
     :class="{ 'pet-card--active': active }"
-    :role="editable ? undefined : 'button'"
-    :tabindex="editable ? undefined : 0"
-    :aria-pressed="editable ? undefined : active"
-    @keydown.enter.self.prevent="$emit('select', pet.id)"
-    @keydown.space.self.prevent="$emit('select', pet.id)"
-    @click="$emit('select', pet.id)"
   >
+    <button v-if="!staticCard" type="button" class="pet-card__choose" :disabled="disabled" :aria-pressed="active"
+      :aria-label="'选择' + pet.name + '，' + pet.breed + '，' + pet.weight + 'kg'" @click="$emit('select', pet.id)" />
     <div class="pet-card__avatar" :style="{ background: pet.avatar ? 'transparent' : (pet.color || '#D9714E') }">
       <AvatarImage v-if="pet.avatar" :kind="pet.type" :src="pet.avatar" :alt="pet.name" loading="lazy" />
       <IconSvg v-else name="paw" :size="24" :stroke="1.8" />
@@ -38,10 +36,10 @@ defineEmits(['select', 'edit'])
       </p>
       <p v-if="pet.neutered" class="pet-card__tag">已绝育</p>
     </div>
-    <button v-if="editable" type="button" class="pet-card__edit" aria-label="编辑档案" @click.stop="$emit('edit', pet)">
+    <button v-if="editable" type="button" class="pet-card__edit" :disabled="disabled" :aria-label="'编辑档案 · ' + pet.name" @click.stop="$emit('edit', pet)">
       <IconSvg name="edit" :size="15" :stroke="1.8" />
     </button>
-    <span v-else-if="active" class="pet-card__check">
+    <span v-else-if="active && !staticCard" class="pet-card__check">
       <IconSvg name="check" :size="13" :stroke="2.6" />
     </span>
   </article>
@@ -57,7 +55,7 @@ defineEmits(['select', 'edit'])
   border: 1.5px solid var(--color-border-soft);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
-  cursor: pointer;
+
   transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), transform var(--dur-fast) var(--ease-spring);
 }
 
@@ -127,11 +125,14 @@ defineEmits(['select', 'edit'])
   font-weight: var(--weight-semibold);
 }
 
+.pet-card__choose { position: absolute; inset: 0; border-radius: inherit; cursor: pointer; }
+.pet-card__info { overflow-wrap: anywhere; }
 .pet-card__edit {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 42px;
+  height: 42px;
   margin-left: auto;
   border-radius: var(--radius-full);
   background: var(--color-surface-warm);

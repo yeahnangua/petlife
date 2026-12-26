@@ -1,6 +1,6 @@
 <script setup>
 import { slotText } from '@/lib/storeTime'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
@@ -23,6 +23,19 @@ const route = useRoute()
 const catalog = useCatalogStore()
 const auth = useAuthStore()
 const preparing = ref(true)
+const PetEditor = defineAsyncComponent(() => import('@/components/PetEditor.vue'))
+const addingPet = ref(false)
+const petsError = ref('')
+async function loadPets() {
+  await profileStore.fetchPets()
+  petsError.value = profileStore.error
+}
+
+async function useNewPet(pet) {
+  bookingStore.setPet(pet.id)
+  addingPet.value = false
+  await bookingStore.fetchSlots({ autoSelect: false })
+}
 
 const stale = ref('')
 const refreshButton = ref(null)
@@ -58,12 +71,12 @@ async function prepare(reload = false) {
   if (!bookingStore.phone) bookingStore.phone = auth.user?.phone || ''
   if (bookingStore.serviceId) {
     await Promise.all([
-      profileStore.fetchPets(), bookingStore.fetchSlots(),
+      loadPets(), bookingStore.fetchSlots(),
       couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service' })
     ])
     if (!selectedPet.value) bookingStore.setPet(null)
     if (reload || typeof pet === 'string') bookingStore.setSlot(null)
-    if (!selectedCoupon.value) bookingStore.selectedCouponId = couponStore.bestCoupon?.id ?? ''
+    if (!selectedCoupon.value) bookingStore.selectedCouponId = reload ? '' : couponStore.bestCoupon?.id ?? ''
   }
   preparing.value = false
 }
@@ -112,18 +125,8 @@ async function submitBooking() {
     <p v-if="preparing" role="status">正在确认门店和可预约时段…</p>
     <EmptyState v-else-if="!currentService || (route.query.service && route.query.service !== currentService.id)"
       title="请重新选择预约服务" action-label="查看到店服务" @action="router.replace('/service')" />
-    <EmptyState v-else-if="profileStore.error" title="暂时无法获取宠物档案" :description="profileStore.error"
-      action-label="重新加载" @action="profileStore.fetchPets()" />
-    <template v-else-if="!availablePets.length">
-      <EmptyState
-        icon="paw"
-        :title="profileStore.pets.length ? '暂无适合这项服务的宠物' : '先创建宠物档案'"
-        description="服务预约需要关联具体宠物，补一份档案后就能继续。"
-        action-label="去新增档案"
-        @action="router.push('/pets')"
-      />
-    </template>
-
+    <EmptyState v-else-if="petsError" title="暂时无法获取宠物档案" :description="petsError"
+      action-label="重新加载" @action="loadPets" />
     <template v-else-if="currentService">
       <div class="booking__stack">
         <!-- 服务摘要 -->
@@ -144,7 +147,13 @@ async function submitBooking() {
           <header class="booking__card-head">
             <span class="booking__step font-display">01</span>
             <h2 class="booking__card-title">选择宠物</h2>
+            <button class="new-pet" type="button" :disabled="bookingStore.submitting" @click="addingPet = true">
+              + 新增宠物
+            </button>
           </header>
+          <p v-if="!availablePets.length" class="pet-guide">
+            {{ profileStore.pets.length ? '暂无适合这项服务的宠物。' : '先创建宠物档案。' }}保存档案后可继续预约，时段余量会重新核对。
+          </p>
           <div class="booking__pets">
             <PetCard
               v-for="pet in availablePets"
@@ -166,7 +175,7 @@ async function submitBooking() {
             v-for="storeItem in bookingStore.storeOptions"
             :key="storeItem.id"
             type="button"
-            class="booking__store"
+            class="booking__store" :aria-pressed="bookingStore.storeId === storeItem.id"
             :class="{ 'booking__store--active': bookingStore.storeId === storeItem.id }"
             @click="bookingStore.setStore(storeItem.id)"
           >
@@ -190,7 +199,7 @@ async function submitBooking() {
               v-for="date in bookingStore.dateOptions"
               :key="date.date"
               type="button"
-              class="booking__date"
+              class="booking__date" :aria-pressed="bookingStore.date === date.date"
               :class="{ 'booking__date--active': bookingStore.date === date.date }"
               @click="bookingStore.setDate(date.date)"
             >
@@ -211,7 +220,7 @@ async function submitBooking() {
               v-for="slot in bookingStore.timeSlots"
               :key="slot.id"
               type="button"
-              class="booking__slot"
+              class="booking__slot" :aria-pressed="bookingStore.slotId === slot.id"
               :class="{
                 'booking__slot--active': bookingStore.slotId === slot.id,
                 'booking__slot--disabled': !slot.available
@@ -236,7 +245,7 @@ async function submitBooking() {
           <p v-if="couponStore.error" role="alert">优惠券加载失败，当前按原价预约。</p>
           <div v-if="couponStore.availableCoupons.length" class="booking__coupons">
             <label class="booking__coupon" :class="{ 'booking__coupon--active': !bookingStore.selectedCouponId }">
-              <input v-model="bookingStore.selectedCouponId" type="radio" value="" class="sr-only" />
+              <input v-model="bookingStore.selectedCouponId" name="coupon" type="radio" value="" class="sr-only" />
               <span>本次不使用优惠券</span>
             </label>
             <label
@@ -245,7 +254,7 @@ async function submitBooking() {
               class="booking__coupon"
               :class="{ 'booking__coupon--active': bookingStore.selectedCouponId === coupon.id }"
             >
-              <input v-model="bookingStore.selectedCouponId" type="radio" :value="coupon.id" class="sr-only" />
+              <input v-model="bookingStore.selectedCouponId" name="coupon" type="radio" :value="coupon.id" class="sr-only" />
               <span class="booking__coupon-main">
                 <strong>{{ coupon.name }}</strong>
                 <small>{{ coupon.description || `满 ${coupon.minOrderAmount} 减 ${coupon.amount}` }}</small>
@@ -299,6 +308,8 @@ async function submitBooking() {
         </section>
       </div>
 
+      <PetEditor v-if="addingPet" booking :allowed-type="bookingStore.petType"
+        @saved="useNewPet" @close="addingPet = false" />
       <StickyActionBar>
         <div class="booking__bar-info">
           <span class="booking__bar-meta">
@@ -306,8 +317,9 @@ async function submitBooking() {
           </span>
           <PriceText :value="payableAmount" size="lg" />
         </div>
+        <button v-if="!availablePets.length" class="button-primary" type="button" @click="addingPet = true">新增档案</button>
         <button
-          type="button"
+          v-else type="button"
           class="button-primary booking__submit-btn"
           :disabled="!!stale || !bookingStore.isReady || !selectedPet || bookingStore.submitting"
           @click="submitBooking"
@@ -329,6 +341,8 @@ async function submitBooking() {
 </template>
 
 <style scoped>
+.new-pet { margin-left: auto; min-height: 42px; color: var(--color-primary-deep); font-weight: 600; font-size: 14px; }
+.pet-guide { color: var(--color-text-soft); font-size: 14px; line-height: 1.75; }
 .booking__coupon:focus-within { outline: 2px solid var(--color-primary); }
 @media (min-width: 780px) {
   .booking .booking__stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
@@ -393,7 +407,7 @@ async function submitBooking() {
 }
 
 .booking__step {
-  color: var(--color-primary-soft);
+  color: var(--color-primary);
   font-size: var(--text-2xl);
   font-weight: var(--weight-bold);
   font-style: italic;
@@ -502,7 +516,7 @@ async function submitBooking() {
 
 .booking__date-week {
   color: var(--color-text-mute);
-  font-size: var(--text-2xs);
+  font-size: var(--text-sm);
 }
 
 .booking__date--active .booking__date-label {
@@ -510,7 +524,7 @@ async function submitBooking() {
 }
 
 .booking__date--active .booking__date-week {
-  color: rgba(247, 244, 236, 0.7);
+  color: #fff;
 }
 
 .booking__slots {
@@ -534,9 +548,9 @@ async function submitBooking() {
 }
 
 .booking__slot small {
-  font-size: var(--text-2xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-regular);
-  opacity: 0.75;
+  opacity: 1;
 }
 
 .booking__slot--active {
@@ -657,7 +671,7 @@ async function submitBooking() {
 
 .booking__bar-meta {
   color: var(--color-text-mute);
-  font-size: var(--text-2xs);
+  font-size: var(--text-sm);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

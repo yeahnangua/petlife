@@ -30,7 +30,7 @@ import {
   getUserOrder,
   listUserOrders
 } from '../controllers/userOrderController.js'
-import { createPet, deletePet, listUserPets, updatePet } from '../controllers/userPetController.js'
+import { createPet, deletePet, listUserPets, updatePet, showJournal, writeWeight, setArchived } from '../controllers/userPetController.js'
 import { getUserProfile, updateUserProfile } from '../controllers/userProfileController.js'
 import { uploadImageFile } from '../controllers/uploadController.js'
 
@@ -55,6 +55,9 @@ export function createUserRouter() {
   router.get('/pets', listUserPets)
   router.post('/pets', createPet)
   router.put('/pets/:id', updatePet)
+  router.get('/pets/:id/journal', showJournal)
+  router.put('/pets/:id/weight', writeWeight)
+  router.put('/pets/:id/archive', setArchived)
   router.delete('/pets/:id', deletePet)
   router.get('/cart', getUserCart)
   router.put('/cart/selection', updateSelection)

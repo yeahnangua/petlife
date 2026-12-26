@@ -109,7 +109,7 @@ export const useBookingStore = defineStore('booking', {
       this.phone = payload.phone ?? this.phone
       this.selectedCouponId = payload.selectedCouponId ?? this.selectedCouponId
     },
-    async fetchSlots() {
+    async fetchSlots({ autoSelect = true } = {}) {
       const request = ++this.slotsRequest
       this.loading = false
       if (!this.serviceId || !this.storeId || !this.date) {
@@ -133,7 +133,7 @@ export const useBookingStore = defineStore('booking', {
           if (this.slotId) {
             this.slotId = null
             this.error = '原时段已不可约，请重新选择'
-          } else {
+          } else if (autoSelect) {
             this.slotId = this.timeSlots.find((item) => item.available)?.id ?? null
           }
         }

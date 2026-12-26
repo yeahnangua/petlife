@@ -9,7 +9,7 @@ const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
 const storefront = [
   '/login', '/', '/category', '/products', '/product/p-001', '/service', '/service/s-001',
   '/search', '/collection', '/cart', '/order/confirm', '/orders', '/orders/order_001', '/inbox', '/product/p-008',
-  '/bookings/booking_001', '/profile', '/profile/edit', '/member', '/addresses',
+  '/bookings/booking_001', '/booking/confirm?service=s-001', '/profile', '/profile/edit', '/member', '/addresses',
   '/support', '/support/order/order_001', '/support/booking/booking_001', '/addresses/new', '/pets', '/coupons', '/ai-consult'
 ]
 const operations = [
@@ -64,8 +64,13 @@ async function audit(base, paths) {
     // A fresh document avoids auditing the previous view during a route transition.
     await page.goto('about:blank')
     await page.goto(base + path, { waitUntil: 'networkidle' })
-    assert.equal(new URL(page.url()).hash.split('?')[0], '#' + path, site + path)
+    assert.equal(new URL(page.url()).hash.split('?')[0], '#' + path.split('?')[0], site + path)
     await page.locator('main').first().waitFor()
+    if (path === '/pets') {
+      await page.locator('.journal header').first().waitFor()
+      await page.getByRole('button', { name: '记体重' }).click()
+    }
+    if (path.startsWith('/booking/confirm')) await page.locator('.booking__slot').first().waitFor()
     await page.addScriptTag({ path: axePath })
     for (const width of widths) {
       await page.setViewportSize({ width, height: 844 })

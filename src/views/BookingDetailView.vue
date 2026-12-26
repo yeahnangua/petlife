@@ -51,7 +51,7 @@ onMounted(() => {
 })
 
 const booking = computed(() => bookingStore.currentBooking?.id === route.params.id ? bookingStore.currentBooking : null)
-const bookingDetail = computed(() => bookingStore.currentBookingDetail)
+const bookingDetail = computed(() => bookingStore.currentBookingDetail?.id === route.params.id ? bookingStore.currentBookingDetail : null)
 
 async function cancelCurrentBooking() {
   confirmOpen.value = false
