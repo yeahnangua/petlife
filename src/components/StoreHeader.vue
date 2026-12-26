@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { useInboxStore } from '@/stores/inbox'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
@@ -10,6 +11,15 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const cart = useCartStore()
+const inbox = useInboxStore()
+function refreshInbox() {
+  if (auth.user?.id && route.name !== 'inbox' && !document.hidden) inbox.refresh()
+}
+watch([() => auth.user?.id, () => route.name], ([id, name], [previous]) => {
+  if (id !== previous || ['home', 'profile'].includes(name)) refreshInbox()
+}, { immediate: true })
+onMounted(() => document.addEventListener('visibilitychange', refreshInbox))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshInbox))
 const query = ref('')
 const links = [
   ['home', '/', '首页'],
@@ -45,6 +55,10 @@ function submit() {
       </nav>
       <CatalogSearch v-if="route.name !== 'product-list'" class="store-search" v-model="query" @search="submit" />
       <div class="store-head__actions">
+        <router-link v-if="auth.isAuthenticated" class="head-icon inbox-link" to="/inbox" title="消息中心"
+          :aria-label="inbox.unread ? '消息中心，' + inbox.unread + ' 条未读' : '消息中心'">
+          <IconSvg name="bell" :size="22" /><b v-if="inbox.unread">{{ inbox.unread > 99 ? '99+' : inbox.unread }}</b>
+        </router-link>
         <router-link class="head-icon" to="/collection" title="收藏与足迹" aria-label="收藏与足迹"><IconSvg name="heart" :size="24" /></router-link>
         <router-link class="head-icon consult" to="/ai-consult" title="AI 售前咨询" aria-label="AI 售前咨询"><IconSvg name="chat" :size="22" /></router-link>
         <router-link class="head-icon" to="/cart" :aria-label="count ? '购物车，' + (count > 99 ? '99+' : count) + ' 件' : '购物车'" title="购物车">
@@ -89,6 +103,12 @@ function submit() {
   .store-head__actions { gap: 2px; }
   .store-head__row { gap: 16px; }
   .store-search { width: 217px; }
+}
+@media (min-width: 960px) and (max-width: 1050px) {
+  .store-head__row { gap: 12px; }
+  .store-nav { gap: 12px; }
+  .store-head__actions { gap: 0; }
+  .store-search { width: 176px; }
 }
 @media (max-width: 959px) {
   .store-nav, .store-head--inner { display: none; }

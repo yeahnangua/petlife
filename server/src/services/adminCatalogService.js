@@ -142,6 +142,7 @@ function mapProduct(db, row) {
     stock: row.stock,
     revision: row.revision,
     low_stock: isLowStock(row),
+    waiting_count: row.waiting_count ?? 0,
     stock_status: row.stock_status,
     badge: row.badge || '',
     tags: parseJsonArray(row.tags_json),

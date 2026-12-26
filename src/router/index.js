@@ -146,6 +146,12 @@ export const routes = [
     meta: { title: '会员权益' }
   },
   {
+    path: '/inbox',
+    name: 'inbox',
+    component: () => import('@/views/InboxView.vue'),
+    meta: { title: '消息中心' }
+  },
+  {
     path: '/support',
     name: 'support',
     component: () => import('@/shared/support/SupportList.vue'),

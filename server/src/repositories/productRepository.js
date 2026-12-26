@@ -83,6 +83,7 @@ export function listAllProducts(db, filters = {}) {
       `
         SELECT
           p.*,
+          (SELECT COUNT(*) FROM restock_watches w WHERE w.product_id=p.id) AS waiting_count,
           c.slug AS category_slug,
           (SELECT json_group_array(image_url ORDER BY sort_order, id)
            FROM product_images WHERE product_id = p.id) AS image_urls_json

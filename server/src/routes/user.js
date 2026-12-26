@@ -1,3 +1,4 @@
+import { inboxRouter } from './inbox.js'
 import { supportRouter } from './support.js'
 import { writeReview } from '../controllers/reviewController.js'
 import { listFavorites, saveFavorites, deleteFavorite } from '../controllers/favoriteController.js'
@@ -37,6 +38,7 @@ export function createUserRouter() {
   const router = Router()
 
   router.use(requireUserAuth)
+  router.use('/inbox', inboxRouter())
   router.use('/support', supportRouter())
   router.get('/favorites', listFavorites)
   router.post('/favorites', saveFavorites)

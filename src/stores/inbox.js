@@ -1,0 +1,23 @@
+import { defineStore } from 'pinia'
+import { inboxSummary } from '@/api/inbox'
+
+export const useInboxStore = defineStore('inbox', {
+  state: () => ({ unread: 0, active: null }),
+  actions: {
+    update(count) {
+      this.active = null
+      this.unread = count
+    },
+    async refresh() {
+      const token = this.active = Symbol()
+      try {
+        const result = await inboxSummary()
+        if (token === this.active) this.update(result.unread)
+      } catch {
+        // A missing badge must not prevent navigation. The full inbox has retry.
+      } finally {
+        if (token === this.active) this.active = null
+      }
+    }
+  }
+})

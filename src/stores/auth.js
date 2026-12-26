@@ -11,6 +11,7 @@ import {
   logoutSession
 } from '@/api/auth'
 
+import { useInboxStore } from './inbox'
 import { useAccountStore } from './account'
 import { useBookingStore } from './booking'
 import { useCartStore } from './cart'
@@ -20,7 +21,7 @@ import { useProfileStore } from './profile'
 export { MOBILE_TOKEN_STORAGE }
 
 function clearAccountState() {
-  for (const store of [useAccountStore, useBookingStore, useCartStore, useCouponStore, useProfileStore]) {
+  for (const store of [useInboxStore, useAccountStore, useBookingStore, useCartStore, useCouponStore, useProfileStore]) {
     store().$reset()
   }
 }

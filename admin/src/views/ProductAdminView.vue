@@ -21,13 +21,14 @@ const reloadOpen = ref(false)
 const conflict = ref(false)
 const saveError = ref('')
 const stock = computed({
-  get: () => ['soldOut', 'low'].includes(route.query.stock) ? route.query.stock : '',
+  get: () => ['soldOut', 'low', 'waiting'].includes(route.query.stock) ? route.query.stock : '',
   set: value => router.replace({ query: { ...route.query, stock: value || undefined } })
 })
 const filteredProducts = computed(() => {
   const term = query.value.trim().toLowerCase()
   return catalogStore.products.filter(item => {
     if (!stock.value && statusFilter.value !== 'all' && item.status !== statusFilter.value) return false
+    if (stock.value === 'waiting' && !item.waiting_count) return false
     if (stock.value === 'low' && !item.low_stock) return false
     if (stock.value === 'soldOut' && (item.status !== 'active' || (item.stock !== 0 && item.stock_status !== 'soldOut'))) return false
     return !term || [item.title, item.id, categoryNameById.value.get(item.category_id)]
@@ -95,6 +96,7 @@ onMounted(() => {
           <option value="">全部库存</option>
           <option value="soldOut">在售缺货</option>
           <option value="low">在售低库存</option>
+          <option value="waiting">有人等到货</option>
         </select>
         <select v-model="statusFilter" aria-label="商品状态" :disabled="!!stock">
           <option v-for="item in publishStatusFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
@@ -118,6 +120,7 @@ onMounted(() => {
         <span data-label="分类">{{ categoryNameById.get(item.category_id) || item.category_slug }}</span>
         <span data-label="库存" :class="{ warning: item.low_stock || !item.stock }">
           {{ item.stock }} 件 · {{ item.low_stock ? '低库存' : getStockStatusLabel(item.stock ? item.stock_status : 'soldOut') }}
+          <strong v-if="item.waiting_count"> · {{ item.waiting_count }} 人等到货</strong>
         </span>
         <span data-label="状态">{{ getPublishStatusLabel(item.status) }}</span>
         <div class="admin-table__actions">

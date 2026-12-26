@@ -1,4 +1,5 @@
 <script setup>
+import { useInboxStore } from '@/stores/inbox'
 import AccountQueue from '@/components/AccountQueue.vue'
 import AvatarImage from '@/components/AvatarImage.vue'
 import { computed, onMounted } from 'vue'
@@ -11,6 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useProfileStore } from '@/stores/profile'
 
 const router = useRouter()
+const inbox = useInboxStore()
 const toast = useToast()
 const authStore = useAuthStore()
 const profileStore = useProfileStore()
@@ -31,6 +33,7 @@ const shortcuts = [
 ]
 
 const functions = [
+  { label: '消息中心', icon: 'bell', to: '/inbox' },
   { label: '售后与咨询', icon: 'chat', to: '/support' },
   { label: '收藏与足迹', icon: 'heart', to: '/collection' },
   { label: '我的优惠券', icon: 'coupon', to: '/coupons' },
@@ -157,6 +160,7 @@ async function handleLogout() {
           >
             <IconSvg :name="item.icon" :size="17" :stroke="1.7" class="me__function-icon" />
             <span>{{ item.label }}</span>
+            <small v-if="item.to === '/inbox' && inbox.unread" class="me__answers">{{ inbox.unread }} 条未读</small>
             <small v-if="item.to === '/support' && profile.supportAnswers" class="me__answers">商家已回复 {{ profile.supportAnswers }}</small>
             <IconSvg name="arrow-right" :size="14" :stroke="2" class="me__function-arrow" />
           </button>

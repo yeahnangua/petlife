@@ -278,7 +278,10 @@ export function issueCouponToUser(db, campaignId, payload) {
     if (campaign.valid_to < timestamp) {
       throw new AppError(409, 40912, '优惠活动已过期')
     }
-    return issue(db, campaignId, userId, timestamp)
+    const issued = issue(db, campaignId, userId, timestamp)
+    db.prepare("INSERT INTO inbox(user_id,event,source,summary) VALUES(?,'coupon.issued',?,?)")
+      .run(userId, campaignId, campaign.name)
+    return issued
   }).immediate()
 }
 

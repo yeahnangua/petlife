@@ -1,4 +1,5 @@
 <script setup>
+import RestockButton from '@/components/RestockButton.vue'
 import VerifiedReviews from '@/components/VerifiedReviews.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -269,12 +270,15 @@ async function confirmSheet() {
         <IconSvg name="cart" :size="20" :stroke="1.8" />
         <i v-if="cartCount > 0" class="detail__cart-badge">{{ cartCount > 99 ? '99+' : cartCount }}</i>
       </button>
-      <button type="button" class="button-secondary detail__add-btn" :disabled="soldOut || cartStore.submitting" @click="handleAction('add')">
-        加入购物车
-      </button>
-      <button type="button" class="button-primary detail__buy-btn" :disabled="soldOut || cartStore.submitting" @click="handleAction('buy')">
-        {{ soldOut ? '已售罄' : '立即购买' }}
-      </button>
+      <RestockButton v-if="soldOut" :id="product.id" @reload="catalogStore.fetchProductDetail(product.id)" />
+      <template v-else>
+        <button type="button" class="button-secondary detail__add-btn" :disabled="cartStore.submitting" @click="handleAction('add')">
+          加入购物车
+        </button>
+        <button type="button" class="button-primary detail__buy-btn" :disabled="cartStore.submitting" @click="handleAction('buy')">
+          立即购买
+        </button>
+      </template>
     </div>
 
     <button type="button" class="detail__ai-consult" data-test="detail-ai-consult" @click="openAiConsult">

@@ -299,7 +299,7 @@ function submitForm() {
         </label>
         <label>
           <span>库存状态</span>
-          <select v-model="form.stock_status">
+          <select v-model="form.stock_status" aria-label="库存状态">
             <option v-for="item in stockStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
           </select>
         </label>
@@ -309,6 +309,11 @@ function submitForm() {
             <option v-for="item in publishStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
           </select>
         </label>
+        <p v-if="initialValue?.waiting_count" class="dialog-card__full restock-note" role="status">
+          {{ initialValue.waiting_count }} 人在等到货。
+          {{ form.status === 'active' && form.stock_status === 'inStock' && form.stock > 0
+            ? '保存后会自动发送站内提醒。' : '商品已上架、库存大于 0 且状态为有货时，才会发送站内提醒。' }}
+        </p>
         <label class="dialog-card__full">
           <span>角标文案</span>
           <input v-model="form.badge" />
@@ -410,6 +415,7 @@ function submitForm() {
 </template>
 
 <style scoped>
+.restock-note { color: #70421a; background: #fff2d9; padding: 12px; border-radius: 12px; font-size: 14px; }
 .dialog-backdrop {
   position: fixed;
   inset: 0;
