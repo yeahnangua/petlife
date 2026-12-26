@@ -1,4 +1,5 @@
 <script setup>
+import AvatarImage from '@/components/AvatarImage.vue'
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
@@ -58,7 +59,7 @@ async function handleLogout() {
         <!-- 用户头部（深色块） -->
         <section class="me__hero">
           <div class="me__hero-row">
-            <img class="me__avatar" :src="profile.avatar" :alt="profile.nickname" />
+            <AvatarImage class="me__avatar" :src="profile.avatar" :alt="profile.nickname" />
             <div class="me__identity">
               <h1 class="me__name font-display">{{ profile.nickname }}</h1>
               <p class="me__meta">{{ profile.phone }}</p>
@@ -111,9 +112,9 @@ async function handleLogout() {
         </section>
 
         <!-- 常用宠物 -->
-        <section class="me__pet surface-card" @click="router.push('/pets')">
+        <router-link class="me__pet surface-card" to="/pets">
           <div class="me__pet-avatar" :style="{ background: selectedPet?.avatar ? 'transparent' : (selectedPet?.color || 'var(--color-primary-tint)') }">
-            <img v-if="selectedPet?.avatar" :src="selectedPet.avatar" :alt="selectedPet.name" />
+            <AvatarImage v-if="selectedPet?.avatar" :kind="selectedPet.type" :src="selectedPet.avatar" :alt="selectedPet.name" />
             <IconSvg v-else name="paw" :size="20" :stroke="1.8" />
           </div>
           <div class="me__pet-info">
@@ -127,10 +128,10 @@ async function handleLogout() {
             管理
             <IconSvg name="arrow-right" :size="12" :stroke="2.4" />
           </span>
-        </section>
+        </router-link>
 
         <!-- 积分与权益 -->
-        <section class="me__points surface-card" @click="router.push('/coupons')">
+        <router-link class="me__points surface-card" to="/coupons">
           <div class="me__points-info">
             <p class="me__pet-eyebrow">积分与权益</p>
             <h3 class="me__points-value font-display">{{ profile.points }} <small>积分</small></h3>
@@ -139,7 +140,7 @@ async function handleLogout() {
           <span class="me__points-cta">
             <IconSvg name="gift" :size="18" :stroke="1.7" />
           </span>
-        </section>
+        </router-link>
 
         <!-- 功能列表 -->
         <section class="me__functions surface-card">

@@ -106,8 +106,7 @@ async function savePet() {
   try {
     await profileStore.savePet({
       ...form,
-      avatar:
-        form.avatar || 'https://images.unsplash.com/photo-1543852786-1cf6624b9987?auto=format&fit=crop&w=240&q=70',
+      avatar: form.avatar || (form.type === 'dog' ? '/images/avatars/dog.svg' : '/images/avatars/cat.svg'),
       color: form.color || getDefaultPetColor(form.type),
       allergies: form.allergies
         ? form.allergies.split(/[、,，]/).map((item) => item.trim()).filter(Boolean)

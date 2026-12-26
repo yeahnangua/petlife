@@ -16,9 +16,8 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix admin
       - run: npm ci --prefix server
-      - run: npm run test:client
-      - run: npm run test:admin
-      - run: npm run test:server
+      - run: npx playwright install --with-deps chromium
+      - run: npm run verify
 
   build:
     needs: test

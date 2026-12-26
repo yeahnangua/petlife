@@ -204,7 +204,7 @@ function setQuantity(item, value) {
 
 .cart__item--invalid {
   grid-template-columns: auto 84px minmax(0, 1fr);
-  opacity: 0.75;
+  background: var(--color-surface-soft);
 }
 
 .cart__check {
@@ -297,7 +297,8 @@ function setQuantity(item, value) {
 }
 
 .cart__invalid-flag {
-  padding: 2px 7px;
+  text-align: center;
+  padding: 2px 4px;
   border-radius: var(--radius-xs);
   background: var(--color-bg-deep);
   color: var(--color-text-tint);

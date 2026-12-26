@@ -38,7 +38,7 @@ onMounted(() => {
         <h2>预约时段和容量</h2>
       </div>
       <div class="admin-list-page__filters">
-        <select v-model="enabledFilter">
+        <select aria-label="时段状态" v-model="enabledFilter">
           <option v-for="item in enabledFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
         <button type="button" class="button-primary" @click="catalogStore.openDialog('timeSlot')">新增时段</button>

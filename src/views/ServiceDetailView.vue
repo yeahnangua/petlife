@@ -286,7 +286,7 @@ function bookService() {
 }
 
 .sdetail__meta-item--amber {
-  color: var(--color-amber);
+  color: var(--color-amber-text);
   font-weight: var(--weight-semibold);
 }
 
@@ -308,7 +308,7 @@ function bookService() {
   padding: 2px 8px;
   border-radius: var(--radius-full);
   background: var(--color-amber-soft);
-  color: #8C6A23;
+  color: var(--color-amber-text);
   font-size: var(--text-2xs);
   font-weight: var(--weight-bold);
 }

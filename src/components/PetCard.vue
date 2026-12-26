@@ -1,4 +1,5 @@
 <script setup>
+import AvatarImage from '@/components/AvatarImage.vue'
 import IconSvg from './IconSvg.vue'
 
 defineProps({
@@ -22,7 +23,7 @@ defineEmits(['select', 'edit'])
     @click="$emit('select', pet.id)"
   >
     <div class="pet-card__avatar" :style="{ background: pet.avatar ? 'transparent' : (pet.color || '#D9714E') }">
-      <img v-if="pet.avatar" :src="pet.avatar" :alt="pet.name" loading="lazy" />
+      <AvatarImage v-if="pet.avatar" :kind="pet.type" :src="pet.avatar" :alt="pet.name" loading="lazy" />
       <IconSvg v-else name="paw" :size="24" :stroke="1.8" />
     </div>
     <div class="pet-card__info">

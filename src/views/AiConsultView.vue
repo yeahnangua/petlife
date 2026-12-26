@@ -384,7 +384,7 @@ function animateLatestRecommendation() {
         placeholder="输入你的问题"
         aria-label="输入咨询问题"
       />
-      <button type="submit" data-test="consult-send" :disabled="!inputText.trim() || sending">
+      <button type="submit" aria-label="发送消息" data-test="consult-send" :disabled="!inputText.trim() || sending">
         <IconSvg name="arrow-right" :size="18" :stroke="2.4" />
       </button>
     </form>

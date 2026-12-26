@@ -38,7 +38,7 @@ onMounted(() => {
         <h2>服务增删改查与运营状态</h2>
       </div>
       <div class="admin-list-page__filters">
-        <select v-model="statusFilter">
+        <select aria-label="服务状态" v-model="statusFilter">
           <option v-for="item in publishStatusFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
         <button type="button" class="button-primary" @click="catalogStore.openDialog('service')">新增服务</button>

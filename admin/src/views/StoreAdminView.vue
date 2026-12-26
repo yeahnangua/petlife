@@ -38,7 +38,7 @@ onMounted(() => {
         <h2>门店信息与营业状态</h2>
       </div>
       <div class="admin-list-page__filters">
-        <select v-model="statusFilter">
+        <select aria-label="门店状态" v-model="statusFilter">
           <option v-for="item in publishStatusFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
         <button type="button" class="button-primary" @click="catalogStore.openDialog('store')">新增门店</button>

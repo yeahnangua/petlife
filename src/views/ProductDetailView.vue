@@ -75,7 +75,7 @@ if (auth.isAuthenticated && !cartStore.hydrated && !cartStore.loading) {
   cartStore.fetchCart()
 }
 
-const cartCount = computed(() => cartStore.items.filter((item) => item.valid).length)
+const cartCount = computed(() => cartStore.items.reduce((sum, item) => sum + (item.valid ? item.quantity : 0), 0))
 
 const isSelectionComplete = computed(() => {
   if (!product.value) return false
@@ -271,7 +271,7 @@ async function confirmSheet() {
 
     <!-- 底部操作栏 -->
     <div class="detail__action-bar">
-      <button type="button" class="detail__cart-btn" aria-label="购物车" @click="router.push('/cart')">
+      <button type="button" class="detail__cart-btn" :aria-label="cartCount ? '购物车，' + (cartCount > 99 ? '99+' : cartCount) + ' 件' : '购物车'" @click="router.push('/cart')">
         <IconSvg name="cart" :size="20" :stroke="1.8" />
         <i v-if="cartCount > 0" class="detail__cart-badge">{{ cartCount > 99 ? '99+' : cartCount }}</i>
       </button>
@@ -447,7 +447,7 @@ async function confirmSheet() {
   padding: 2px 8px;
   border-radius: var(--radius-full);
   background: var(--color-amber-soft);
-  color: #8C6A23;
+  color: var(--color-amber-text);
   font-size: var(--text-2xs);
   font-weight: var(--weight-bold);
 }
@@ -467,7 +467,7 @@ async function confirmSheet() {
 }
 
 .detail__stat:first-child {
-  color: var(--color-amber);
+  color: var(--color-amber-text);
   font-weight: var(--weight-semibold);
 }
 
@@ -574,7 +574,7 @@ async function confirmSheet() {
 }
 
 .detail__reviews-score strong {
-  color: var(--color-amber);
+  color: var(--color-amber-text);
   font-size: var(--text-3xl);
   font-weight: var(--weight-semibold);
 }

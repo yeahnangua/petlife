@@ -32,7 +32,7 @@ const users = [
     id: 'u_demo_001',
     nickname: '拾柒',
     phone: '13527882788',
-    avatar_url: 'https://i.pravatar.cc/160?img=47',
+    avatar_url: '/images/avatars/member.svg',
     member_level: 'PetLife · 挚友会员',
     points: 1260,
     created_at: timestamp,
@@ -174,7 +174,7 @@ const pets = [
     neutered: 1,
     allergies_json: JSON.stringify(['牛肉']),
     preferences_json: JSON.stringify(['洗护清洁', '驱虫护理']),
-    avatar_url: 'https://images.unsplash.com/photo-1543852786-1cf6624b9987?auto=format&fit=crop&w=240&q=70',
+    avatar_url: '/images/avatars/cat.svg',
     color: '#D97757',
     created_at: timestamp,
     updated_at: timestamp
@@ -191,7 +191,7 @@ const pets = [
     neutered: 1,
     allergies_json: JSON.stringify([]),
     preferences_json: JSON.stringify(['造型美容']),
-    avatar_url: 'https://images.unsplash.com/photo-1592194996308-7b43878e84a6?auto=format&fit=crop&w=240&q=70',
+    avatar_url: '/images/avatars/blue.svg',
     color: '#8AA3B4',
     created_at: timestamp,
     updated_at: timestamp

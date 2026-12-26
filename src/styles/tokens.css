@@ -15,8 +15,9 @@
   --color-primary-tint: #FFF3EB;
 
   /* ---------- Color · Accent ---------- */
-  --color-coral: #C34219;         /* 珊瑚橙 · 仅价格/促销 */
+  --color-coral: #B53C16;         /* 珊瑚橙 · 仅价格/促销 */
   --color-coral-soft: #FFEBE0;
+  --color-amber-text: #805815;
   --color-amber: #C99A45;         /* 琥珀金 · 仅会员 */
   --color-amber-soft: #F4E7CC;
   --color-clay: #B58463;          /* 暖陶土 · 宠物档案点缀 */
@@ -26,7 +27,7 @@
   --color-text: #2D2520;          /* 暖墨 */
   --color-text-soft: #635851;
   --color-text-mute: #71675F;
-  --color-text-tint: #796F68;
+  --color-text-tint: #70645D;
   --color-text-invert: #FFFFFF;   /* 深底反白 */
 
   /* ---------- Color · Border ---------- */
@@ -37,11 +38,11 @@
   /* ---------- Color · State ---------- */
   --color-success: #246246;
   --color-success-soft: #E2EEE5;
-  --color-warning: #C99A45;
+  --color-warning: #805815;
   --color-warning-soft: #F4E7CC;
   --color-danger: #AF392A;
   --color-danger-soft: #F6E0DB;
-  --color-info: #87A0B2;
+  --color-info: #395D71;
   --color-info-soft: #E5ECF1;
   --color-disabled: #C9C3B7;
 

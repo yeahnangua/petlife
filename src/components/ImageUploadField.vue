@@ -1,4 +1,5 @@
 <script setup>
+import AvatarImage from '@/components/AvatarImage.vue'
 import { ref } from 'vue'
 import { uploadImage } from '@/api/upload'
 import IconSvg from './IconSvg.vue'
@@ -19,6 +20,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue'])
+const formats = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']
 const uploading = ref(false)
 const error = ref('')
 
@@ -29,6 +31,11 @@ async function handleChange(event) {
     return
   }
 
+  if (!formats.includes(file.type) || file.size > 5 * 1024 * 1024) {
+    error.value = '请选择 5 MB 以内的 JPG、PNG、WebP、GIF 或 AVIF 图片'
+    event.target.value = ''
+    return
+  }
   uploading.value = true
   error.value = ''
 
@@ -48,8 +55,8 @@ async function handleChange(event) {
   <div class="upload-field">
     <span class="upload-field__label">{{ label }}</span>
     <label class="upload-field__tile" :class="{ 'upload-field__tile--filled': modelValue }">
-      <input type="file" accept="image/*" @change="handleChange" />
-      <img v-if="modelValue" :src="modelValue" :alt="label" />
+      <input type="file" :accept="formats.join(',')" :disabled="uploading" @change="handleChange" />
+      <AvatarImage v-if="modelValue" :src="modelValue" :alt="label" />
       <span v-else class="upload-field__placeholder">
         <IconSvg name="camera" :size="22" :stroke="1.6" />
         <i>{{ hint }}</i>
@@ -60,7 +67,7 @@ async function handleChange(event) {
         <template v-else>选择图片</template>
       </span>
     </label>
-    <p v-if="error" class="upload-field__error">{{ error }}</p>
+    <p v-if="error" role="alert" class="upload-field__error">{{ error }}</p>
   </div>
 </template>
 
@@ -90,6 +97,8 @@ async function handleChange(event) {
   cursor: pointer;
   transition: border-color var(--dur-base) var(--ease-out);
 }
+
+.upload-field__tile:focus-within { outline: 3px solid var(--color-primary); outline-offset: 4px; }
 
 .upload-field__tile:active {
   border-color: var(--color-primary);
