@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+defineProps({ standalone: Boolean })
 const route = useRoute()
 const router = useRouter()
 const busy = ref(false)
@@ -22,7 +23,7 @@ async function reconnect() {
 </script>
 
 <template>
-  <section class="recovery">
+  <component :is="standalone ? 'main' : 'section'" class="recovery">
     <div>
       <span class="brand">PetLife</span>
       <template v-if="route.name === 'reconnect'">
@@ -38,7 +39,7 @@ async function reconnect() {
         <RouterLink to="/" replace>返回首页</RouterLink>
       </template>
     </div>
-  </section>
+  </component>
 </template>
 
 <style scoped>

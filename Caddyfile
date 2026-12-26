@@ -10,13 +10,25 @@
 	}
 }
 
+(static_cache) {
+	# Only Vite content hashes, never named model files or missing chunks.
+	@hashed path_regexp ^/assets/[^/]+-[a-zA-Z0-9_-]{8}[.](js|css|woff2)$
+	header @hashed {
+		Cache-Control "public, max-age=31536000, immutable"
+		match status 200 206 304
+	}
+	header /images/* Cache-Control "public, max-age=86400"
+	header /assets/mobilenet-v2/* Cache-Control "public, max-age=86400"
+	@entry path / /index.html /sw.js /offline.html /manifest.webmanifest
+	header @entry Cache-Control "no-cache"
+}
+
 # route 内按书写顺序匹配，避免依赖 Caddy 的默认指令排序
 :80 {
 	encode zstd gzip
 	route {
 		import api
-		header /assets/* Cache-Control "public, max-age=31536000, immutable"
-		header /images/* Cache-Control "public, max-age=86400"
+		import static_cache
 		handle {
 			root * /srv/mobile
 			file_server
@@ -28,8 +40,7 @@
 	encode zstd gzip
 	route {
 		import api
-		header /assets/* Cache-Control "public, max-age=31536000, immutable"
-		header /images/* Cache-Control "public, max-age=86400"
+		import static_cache
 		handle {
 			root * /srv/admin
 			file_server

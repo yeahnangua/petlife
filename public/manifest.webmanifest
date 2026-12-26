@@ -8,5 +8,9 @@
   "display": "standalone",
   "background_color": "#fffcf8",
   "theme_color": "#fffcf8",
-  "icons": [{ "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any maskable" }]
+  "icons": [
+    { "src": "/paw-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/paw-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "/paw-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
 }

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#fffcf8">
+    <title>暂时无法连接 · PetLife</title>
+    <style>
+      body { margin: 0; display: grid; place-items: center; min-height: 100vh; min-height: 100svh; background: #fffcf8; color: #322722; font-family: system-ui, sans-serif; }
+      main { max-width: 22rem; padding: 2rem 1.5rem; text-align: center; }
+      svg { max-width: 100%; height: auto; }
+      h1 { font-size: 1.6rem; margin: 1.4rem 0 .6rem; }
+      p { margin: 0; line-height: 1.75; color: #635851; }
+      button { background: #322722; border: 0; border-radius: 2rem; padding: .9rem 2rem; color: #fff; font: inherit; font-weight: 650; margin-top: 1.5rem; cursor: pointer; }
+      button:focus-visible { outline: 3px solid #b13e13; outline-offset: 4px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg aria-hidden="true" viewBox="0 0 256 166" width="244" height="158" stroke-linecap="round" stroke-linejoin="round">
+        <ellipse cx="129" cy="146" rx="106" ry="10" fill="#f3e3d2"/>
+        <g fill="#ff884b" stroke="#46291c" stroke-width="4">
+          <path d="M40 137Q2 111 28 91Q37 86 42 98Q30 113 55 114"/>
+          <path d="M47 143C-7 107 67 57 122 86L123 48L157 68Q177 61 198 69L226 49L224 98C246 159 165 143 122 145Z"/>
+          <path d="M120 119Q136 127 145 131M159 108q8 8 15 0m20 0q8 8 15 0" fill="none"/>
+          <path fill="#fff6e6" d="M125 147Q123 126 145 130Q160 130 160 147ZM200 147Q199 130 218 130Q237 129 237 147Z"/>
+          <path d="M180 115l5 4 4-4Z" fill="#46291c" stroke-width="2"/>
+        </g>
+        <path d="M62 86l9 13m10-20 8 13m80-24 3 12m15-13-3 13" stroke="#b13e13" stroke-width="6"/>
+        <path d="M58 41q28-22 56-1M69 53q16-12 33-1m-18 12h2M69 22l37 44" stroke="#b13e13" stroke-width="6" fill="none"/>
+      </svg>
+      <h1>暂时连不上 PetLife</h1>
+      <p>请检查网络，恢复连接后会自动回到刚才的页面。若刚提交过订单或预约，请先核对记录。</p>
+      <button type="button">重新连接</button>
+    </main>
+    <script>
+      const retry = () => location.reload()
+      document.querySelector('button').addEventListener('click', retry)
+      window.addEventListener('online', retry, { once: true })
+    </script>
+  </body>
+</html>

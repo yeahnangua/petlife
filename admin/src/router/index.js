@@ -27,6 +27,7 @@ export function createAdminRouter(pinia) {
       {
         path: '/:pathMatch(.*)*',
         component: RecoveryView,
+        props: { standalone: true },
         meta: { title: '页面不存在' }
       },
       {
