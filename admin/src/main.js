@@ -1,5 +1,5 @@
-import { useSessionStore, ADMIN_KEY_STORAGE } from './stores/session'
-import { getAdminKey } from './api/auth'
+import { useSessionStore } from './stores/session'
+import { SESSION_STORAGE, getSessionMarker } from './api/auth'
 import { watchAccount } from '../../src/shared/network/transport'
 import './styles/base.css'
 import { createApp } from 'vue'
@@ -15,4 +15,4 @@ app.use(pinia)
 app.use(router)
 app.mount('#app')
 
-watchAccount(ADMIN_KEY_STORAGE, () => useSessionStore(pinia).adminKey, getAdminKey)
+watchAccount(SESSION_STORAGE, () => useSessionStore(pinia).marker, getSessionMarker)

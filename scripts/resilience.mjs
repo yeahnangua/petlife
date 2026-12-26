@@ -75,10 +75,24 @@ try {
   await shopper.getByText('返回首页').click()
   await shopper.locator('#trending').waitFor()
   const staff = await context.newPage()
+  const adminCalls = []
+  staff.on('request', request => {
+    if (request.url().includes('/api/admin/') && request.headers()['x-admin-key']) {
+      adminCalls.push([request.method(), new URL(request.url()).pathname])
+    }
+  })
   await staff.goto(admin + '/')
+  await staff.evaluate(() => localStorage.setItem('petlife.admin.key', 'discard-this-key'))
+  await staff.reload()
+  assert.equal(await staff.evaluate(() => localStorage.getItem('petlife.admin.key')), null)
   await staff.locator('input[type=password]').fill(ctx.adminKey)
   await staff.getByRole('button', { name: '进入后台' }).click()
   await staff.locator('[data-test=logout]').waitFor()
+  await staff.locator('[data-test=stat-orders]').waitFor()
+  assert.deepEqual(adminCalls, [['POST', '/api/admin/session']])
+  assert.equal(await staff.evaluate(key => JSON.stringify(localStorage).includes(key), ctx.adminKey), false)
+  const cookies = await context.cookies(new URL('/api/admin/dashboard', admin).href)
+  assert.ok(cookies.some(cookie => cookie.name === 'petlife_staff' && cookie.httpOnly))
   const other = await context.newPage()
   await other.goto(admin + '/expired-admin-page')
   await other.getByText('找不到这个页面').waitFor()

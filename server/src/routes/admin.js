@@ -2,7 +2,7 @@ import { supportRouter } from './support.js'
 import { listReviews, updateReview } from '../controllers/reviewController.js'
 import { Router } from 'express'
 import { getAdminDashboard } from '../controllers/adminDashboardController.js'
-import { adminAuth } from '../middleware/adminAuth.js'
+import { createStaffSessions } from '../middleware/adminAuth.js'
 import {
   getAdminBooking,
   listAdminBookings,
@@ -63,7 +63,10 @@ import { uploadImage } from '../middleware/uploadImage.js'
 export function createAdminRouter() {
   const router = Router()
 
-  router.use(adminAuth)
+  const sessions = createStaffSessions()
+  router.post('/session', sessions.login)
+  router.delete('/session', sessions.logout)
+  router.use(sessions.authorize)
   router.use('/support', supportRouter(true))
   router.get('/reviews', listReviews)
   router.put('/reviews/:id', updateReview)

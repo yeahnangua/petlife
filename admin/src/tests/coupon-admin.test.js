@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '@/App.vue'
 import { createAdminRouter } from '@/router'
-import { ADMIN_KEY_STORAGE } from '@/stores/session'
+import { SESSION_STORAGE } from '@/api/auth'
 
 const couponApi = vi.hoisted(() => ({
   listCouponCampaigns: vi.fn(),
@@ -48,7 +48,7 @@ function createUserCoupon(overrides = {}) {
 }
 
 async function mountAdmin(path = '/coupons') {
-  localStorage.setItem(ADMIN_KEY_STORAGE, 'demo-admin-key')
+  localStorage.setItem(SESSION_STORAGE, 'demo-admin-key')
   const pinia = createPinia()
   setActivePinia(pinia)
   const router = createAdminRouter(pinia)

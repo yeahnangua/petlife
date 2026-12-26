@@ -1,27 +1,33 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { clearAdminKey, getAdminKey, setAdminKey } from '@/api/auth'
+import { clearSession, getSessionMarker, SESSION_STORAGE } from '@/api/auth'
 import { request } from '@/api/http'
 
 describe('admin http client', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
-    clearAdminKey()
+    clearSession()
+  })
+
+  it('discards the legacy key rather than sending it as a session', () => {
+    localStorage.setItem('petlife.admin.key', 'old')
+    expect(getSessionMarker()).toBe('')
+    expect(localStorage.getItem('petlife.admin.key')).toBeNull()
   })
 
   it('handles an empty 401 even if the server did not send JSON', async () => {
-    setAdminKey('expired')
+    localStorage.setItem(SESSION_STORAGE, 'expired')
     vi.stubGlobal('fetch', async () => new Response(null, { status: 401 }))
     await expect(request('/api/admin/products')).rejects.toThrow('登录状态已失效')
-    expect(getAdminKey()).toBe('')
+    expect(getSessionMarker()).toBe('')
   })
 
   it('does not sign out a newer session when an old request fails', async () => {
-    setAdminKey('old')
+    localStorage.setItem(SESSION_STORAGE, 'old')
     vi.stubGlobal('fetch', async () => new Response(null, { status: 401 }))
     const pending = request('/api/admin/products')
-    setAdminKey('new')
+    localStorage.setItem(SESSION_STORAGE, 'new')
     await expect(pending).rejects.toThrow('登录状态已变化')
-    expect(getAdminKey()).toBe('new')
+    expect(getSessionMarker()).toBe('new')
   })
 
   it('turns an unavailable backend into a helpful retry message', async () => {

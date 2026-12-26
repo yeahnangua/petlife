@@ -87,6 +87,7 @@ export function loadEnv(overrides = {}) {
     port: Number(overrides.port ?? env.PORT ?? 8787),
     dbPath: resolve(serverRoot, overrides.dbPath ?? env.DB_PATH ?? './data/petlife.sqlite'),
     adminKey,
+    production,
     demoLoginEnabled,
     uploadDir: resolve(serverRoot, overrides.uploadDir ?? env.UPLOAD_DIR ?? './uploads'),
     // Keep server-side image imports off private networks by default. Local
