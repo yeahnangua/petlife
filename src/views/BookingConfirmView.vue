@@ -24,13 +24,14 @@ const auth = useAuthStore()
 const preparing = ref(true)
 
 onMounted(async () => {
-  const { service, store, date, request, slot } = route.query
+  const { service, store, date, request, slot, pet } = route.query
   if (typeof service === 'string' && service && (bookingStore.serviceId !== service || (request && bookingStore.requestId !== request))) {
     await catalog.fetchServiceDetail(service)
     if (catalog.currentService?.id !== service) {
       preparing.value = false
       return
     }
+    if (typeof pet === 'string') bookingStore.setPet(pet)
     bookingStore.prepareFromService(catalog.currentService, {
       requestId: typeof request === 'string' && /^[a-f0-9]{32}$/.test(request) ? request : undefined,
       slotId: typeof slot === 'string' ? slot : undefined,
@@ -45,6 +46,7 @@ onMounted(async () => {
       couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service' })
     ])
     if (!selectedPet.value) bookingStore.setPet(null)
+    if (typeof pet === 'string') bookingStore.setSlot(null)
     if (!selectedCoupon.value) bookingStore.selectedCouponId = couponStore.bestCoupon?.id ?? ''
   }
   preparing.value = false
@@ -170,6 +172,9 @@ async function submitBooking() {
             </button>
           </div>
 
+          <p v-if="route.query.pet && !bookingStore.slotId && !bookingStore.loading" class="booking__slot-state">
+            请重新选择到店时间，并核对门店和宠物资料。
+          </p>
           <p v-if="bookingStore.loading" class="booking__slot-state">正在查询时段余量…</p>
           <button v-else-if="!bookingStore.timeSlots.length" type="button" @click="bookingStore.fetchSlots()">
             暂无可用时段，点击重新查询

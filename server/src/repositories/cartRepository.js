@@ -2,10 +2,15 @@ export function listCartItemsByUserId(db, userId) {
   return db
     .prepare(
       `
-        SELECT *
-        FROM cart_items
-        WHERE user_id = ?
-        ORDER BY created_at DESC, id DESC
+        SELECT p.id, p.title, p.subtitle, p.category_id, c.slug AS category_slug, p.pet_type,
+               p.price, p.member_price, p.original_price, p.stock, p.stock_status, p.badge,
+               p.cover_url, p.status, p.specs_json, cart.id AS cart_id, cart.product_id, cart.spec_key,
+               cart.spec_label, cart.quantity, cart.selected
+        FROM cart_items cart
+        JOIN products p ON cart.product_id = p.id
+        JOIN categories c ON c.id = p.category_id
+        WHERE cart.user_id = ?
+        ORDER BY cart.created_at DESC, cart.id DESC
       `
     )
     .all(userId)

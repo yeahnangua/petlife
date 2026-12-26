@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import BuyAgain from '@/components/BuyAgain.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
@@ -138,10 +139,11 @@ onMounted(() => {
           <article v-for="item in order.items" :key="item.id" class="odetail__item">
             <img :src="item.cover" :alt="item.title" loading="lazy" />
             <div class="odetail__item-info">
-              <strong>{{ item.title }}</strong>
+              <strong><router-link :to="'/product/' + item.productId">{{ item.title }}</router-link></strong>
               <p>{{ item.specLabel }} · x{{ item.quantity }}</p>
             </div>
             <PriceText :value="item.totalAmount" size="sm" />
+            <BuyAgain v-if="['completed','cancelled'].includes(order.status) && item.productId" :item="item" />
           </article>
         </section>
 

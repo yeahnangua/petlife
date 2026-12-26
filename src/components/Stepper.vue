@@ -10,7 +10,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 
 function step(delta) {
-  const next = props.modelValue + delta
+  const next = Math.min(props.max, props.modelValue + delta)
   if (next < props.min || next > props.max) {
     return
   }

@@ -197,6 +197,29 @@ describe('cart and order flow', () => {
     expect(wrapper.text()).toContain('商品已售罄')
   })
 
+  it('blocks checkout on combined stock shortages and lets a reduced stock line recover', async () => {
+    const row = makeCartResponse().list[0]
+    row.product.stock = 2
+    const second = { ...row, id: 'ci_003', specKey: '1.5kg|牛肉', specLabel: '1.5kg · 牛肉', quantity: 2 }
+    userApi.getCart.mockResolvedValue(makeCartResponse({ list: [row, second] }))
+    const router = createTestRouter([{ path: '/cart', component: CartView }, { path: '/product/:id', component: {} }])
+    await router.push('/cart')
+    const wrapper = mount(CartView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('各规格共选 3 件')
+    expect(wrapper.get('.cart__checkout').element.disabled).toBe(true)
+    const cart = useCartStore()
+    cart.items[1].selected = false
+    cart.items[0].quantity = 6
+    await wrapper.vm.$nextTick()
+    userApi.getCart.mockResolvedValue(makeCartResponse({ list: [{ ...row, quantity: 2 }] }))
+    await wrapper.get('[aria-label="减少数量"]').trigger('click')
+    await flushPromises()
+    expect(userApi.updateCartItem).toHaveBeenCalledWith('ci_001', { quantity: 2, selected: true })
+    expect(wrapper.get('.cart__checkout').element.disabled).toBe(false)
+    wrapper.unmount()
+  })
+
   it('requires at least one address before creating an order', async () => {
     userApi.getCart.mockResolvedValue(makeCartResponse({
       list: [makeCartResponse().list[0]],

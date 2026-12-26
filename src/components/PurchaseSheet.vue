@@ -26,6 +26,7 @@ defineEmits(['choose', 'confirm', 'close'])
       </div>
     </div>
 
+    <slot />
     <div v-for="group in product.specs" :key="group.group" class="sheet-spec">
       <h4 class="sheet-spec__name">{{ group.group }}</h4>
       <div class="sheet-spec__options">

@@ -17,8 +17,8 @@ function now() {
 }
 
 function parseQuantity(value, fieldName = 'quantity') {
-  const quantity = Number.parseInt(value, 10)
-  if (!Number.isInteger(quantity) || quantity < 1) {
+  const quantity = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value
+  if (!Number.isSafeInteger(quantity) || quantity < 1) {
     throw new AppError(400, 40000, `${fieldName} must be a positive integer`)
   }
 
@@ -52,7 +52,15 @@ function mapProduct(row) {
   }
 }
 
-function getValidity(product) {
+function validChoice(product, key, label) {
+  const groups = JSON.parse(product.specs_json)
+  if (!groups.length) return key === '默认规格' && label === key
+  const options = key.split('|')
+  return options.length === groups.length && label === options.join(' · ') &&
+    groups.every((group, index) => group.options.includes(options[index]))
+}
+
+function getValidity(product, row) {
   if (!product || product.status !== 'active') {
     return { isValid: false, invalidReason: '商品已下架' }
   }
@@ -61,15 +69,17 @@ function getValidity(product) {
     return { isValid: false, invalidReason: '商品已售罄' }
   }
 
+  if (!validChoice(product, row.spec_key, row.spec_label)) {
+    return { isValid: false, invalidReason: '原规格已更新，请重新选择' }
+  }
   return { isValid: true, invalidReason: '' }
 }
 
-function hydrateCartItem(db, row) {
-  const product = findAnyProductById(db, row.product_id)
-  const validity = getValidity(product)
+function hydrateCartItem(row, product) {
+  const validity = getValidity(product, row)
 
   return {
-    id: row.id,
+    id: row.cart_id ?? row.id,
     productId: row.product_id,
     specKey: row.spec_key,
     specLabel: row.spec_label,
@@ -105,7 +115,7 @@ function ensureAddableProduct(product) {
 }
 
 export function getCart(db, userId) {
-  const list = listCartItemsByUserId(db, userId).map((row) => hydrateCartItem(db, row))
+  const list = listCartItemsByUserId(db, userId).map((row) => hydrateCartItem(row, row))
 
   return {
     list,
@@ -118,13 +128,16 @@ export function addCartItemForUser(db, userId, payload) {
   const specKey = requireString(payload.spec_key, 'spec_key')
   const specLabel = requireString(payload.spec_label, 'spec_label')
   const quantity = parseQuantity(payload.quantity)
-  const product = findAnyProductById(db, productId)
-
-  ensureAddableProduct(product)
-
   const transaction = db.transaction(() => {
+    const product = findAnyProductById(db, productId)
+    ensureAddableProduct(product)
+    if (!validChoice(product, specKey, specLabel)) throw new AppError(409, 40900, '商品规格已更新，请重新选择')
     const existingItem = findCartItemByProductAndSpec(db, userId, productId, specKey)
     const timestamp = now()
+
+    if (quantity + (existingItem?.quantity || 0) > product.stock) {
+      throw new AppError(409, 40900, '含购物车已有数量后超出库存，请前往购物车调整')
+    }
 
     if (existingItem) {
       updateCartItem(db, {
@@ -154,7 +167,7 @@ export function addCartItemForUser(db, userId, payload) {
     return record
   })
 
-  return hydrateCartItem(db, transaction())
+  return hydrateCartItem(transaction.immediate(), findAnyProductById(db, productId))
 }
 
 export function updateCartItemForUser(db, userId, itemId, payload) {
@@ -175,7 +188,7 @@ export function updateCartItemForUser(db, userId, itemId, payload) {
     updated_at: now()
   })
 
-  return hydrateCartItem(db, findCartItemById(db, userId, itemId))
+  return hydrateCartItem(findCartItemById(db, userId, itemId), findAnyProductById(db, currentItem.product_id))
 }
 
 export function deleteCartItemForUser(db, userId, itemId) {

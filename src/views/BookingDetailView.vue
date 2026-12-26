@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatStoreTime } from '@/lib/storeTime'
+import { newCheckoutId } from '@/lib/checkout'
 import { bookingCalendar } from '@/lib/bookingCalendar'
 import { adaptBooking } from '@/adapters/order'
 import { useToast } from '@/composables/useToast'
@@ -22,6 +23,13 @@ const confirmOpen = ref(false)
 const editing = ref(false)
 const { success, toast } = useToast()
 const calendar = computed(() => bookingDetail.value?.can_reschedule ? bookingCalendar(bookingDetail.value) : '')
+
+function rebook() {
+  const { service_id, store_id, pet_id } = bookingDetail.value
+  router.push({ path: '/booking/confirm', query: {
+    service: service_id, store: store_id, pet: pet_id, request: newCheckoutId()
+  } })
+}
 
 function saved(detail) {
   editing.value = false
@@ -115,6 +123,8 @@ async function cancelCurrentBooking() {
             :href="'data:text/calendar;charset=utf-8,' + encodeURIComponent(calendar)">添加到日历</a>
           <RescheduleSheet v-if="editing" :booking="bookingDetail" @close="editing = false" @saved="saved" @refresh="refresh" />
         </div>
+        <button v-if="bookingDetail?.service_id && ['completed', 'cancelled'].includes(booking.status)"
+          class="button-primary" type="button" @click="rebook">再次预约</button>
         <button
           v-if="booking.status === 'pendingService'"
           type="button"

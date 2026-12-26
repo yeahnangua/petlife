@@ -24,7 +24,7 @@ function createSeededApp(cleanups) {
     database: db
   })
 
-  return { app, authHeader: createDemoUserAuthHeader(db) }
+  return { app, db, authHeader: createDemoUserAuthHeader(db) }
 }
 
 describe('cart apis', () => {
@@ -101,4 +101,21 @@ describe('cart apis', () => {
     expect(refreshedCart.body.data.summary.selectedCount).toBe(0)
     expect(refreshedCart.body.data.summary.totalAmount).toBe(0)
   })
+  it('validates spec labels, quantity and merged stock, and excludes removed specs', async () => {
+    const { app, db, authHeader } = createSeededApp(cleanups)
+    const add = overrides => request(app).post('/api/user/cart/items').set(authHeader).send({
+      product_id: 'p-001', spec_key: '3kg|鸡肉', spec_label: '3kg · 鸡肉', quantity: 1, ...overrides
+    })
+    await add({ quantity: '3.7' }).expect(400)
+    await add({ quantity: 48 }).expect(409)
+    await add({ spec_label: '6kg · 鸡肉' }).expect(409)
+    await add({ spec_key: '9kg|鸡肉', spec_label: '9kg · 鸡肉' }).expect(409)
+    db.prepare("UPDATE products SET specs_json = '[]' WHERE id='p-001'").run()
+    const { body: { data } } = await request(app).get('/api/user/cart').set(authHeader).expect(200)
+    const old = data.list.find(row => row.id === 'ci_001')
+    expect(old).toMatchObject({ product: { id: 'p-001' }, quantity: 1, isValid: false, invalidReason: '原规格已更新，请重新选择' })
+    expect(data.summary.selectedCount).toBe(0)
+    await add({ spec_key: '默认规格', spec_label: '默认规格' }).expect(200)
+  })
+
 })

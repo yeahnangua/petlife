@@ -20,6 +20,15 @@ onMounted(() => {
 const validItems = computed(() => cartStore.items.filter((item) => item.valid))
 const invalidItems = computed(() => cartStore.invalidItems)
 
+const stockAlerts = computed(() => {
+  const totals = new Map()
+  for (const item of cartStore.selectedItems) {
+    const row = totals.get(item.product.id) || { ...item.product, quantity: 0 }
+    row.quantity += item.quantity
+    totals.set(row.id, row)
+  }
+  return [...totals.values()].filter(item => item.stock != null && item.quantity > item.stock)
+})
 const removeTarget = ref(null)
 
 async function changeCart(action) {
@@ -68,6 +77,9 @@ function setQuantity(item, value) {
     <template v-else-if="cartStore.items.length">
       <p v-if="cartStore.error" role="alert">{{ cartStore.error }}
         <button type="button" @click="cartStore.fetchCart()">刷新购物车</button>
+      </p>
+      <p v-for="item in stockAlerts" :key="item.id" role="alert" class="cart__alert">
+        {{ item.title }}各规格共选 {{ item.quantity }} 件，库存仅 {{ item.stock }} 件，请减少数量或取消勾选。
       </p>
       <section class="cart__stack" :inert="cartStore.submitting" :aria-busy="cartStore.submitting">
         <article v-for="item in validItems" :key="item.id" class="cart__item surface-card">
@@ -135,7 +147,7 @@ function setQuantity(item, value) {
         <button
           type="button"
           class="button-primary cart__checkout"
-          :disabled="cartStore.loading || cartStore.submitting || !cartStore.selectedItems.length"
+          :disabled="cartStore.loading || cartStore.submitting || !cartStore.selectedItems.length || !!stockAlerts.length"
           @click="router.push('/order/confirm')"
         >
           去结算
@@ -155,6 +167,7 @@ function setQuantity(item, value) {
 </template>
 
 <style scoped>
+.cart__alert { background: var(--color-warning-soft); color: var(--color-warning); padding: 12px; font-size: 14px; border-radius: 14px; }
 .cart__line { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .cart__remove { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; color: var(--color-text-soft); }
 .cart__remove:hover, [role=alert] { color: var(--color-danger); }
