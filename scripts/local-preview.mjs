@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { getStoreDateTime } from '../server/src/utils/storeTime.js'
 import { createApp } from '../server/src/app.js'
 import { createTestContext } from '../server/tests/helpers/createTestContext.js'
 
@@ -29,6 +30,15 @@ export async function preview() {
       wechatOfficialAccountAppId: '', wechatOfficialAccountAppSecret: '', wechatOfficialAccountToken: ''
     })
     db = api.locals.db
+
+    // Keep the interactive example current without touching existing accounts.
+    const today = getStoreDateTime().date
+    const add = db.prepare(`INSERT INTO care_plans(id, pet_id, title, kind, due_on, every_days, order_item_id)
+      VALUES (?, ?, ?, ?, date(?, ?), ?, ?)`)
+    add.run('demo-groom', 'pet_001', '梳梳毛，清洁小爪子', 'groom', today, '+0 days', 7, null)
+    add.run('demo-weigh', 'pet_002', '记录体重', 'weigh', today, '+0 days', 30, null)
+    add.run('demo-play', 'pet_002', '换一支逗猫棒', 'play', today, '+2 days', 0, null)
+    add.run('demo-restock', 'pet_001', '补充猫粮', 'restock', today, '+5 days', 30, 'order_item_001')
 
     async function serve(directory) {
       const site = express()

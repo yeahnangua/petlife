@@ -1,3 +1,4 @@
+import { careSummary } from './petCare.js'
 import { AppError } from '../utils/appError.js'
 
 const pageSize = 20
@@ -10,8 +11,10 @@ function positiveId(value) {
 }
 
 export function inboxSummary(db, user) {
-  return db.prepare(`SELECT COUNT(*) AS unread, COALESCE(MAX(id),0) AS latest
+  const care = careSummary(db, user)
+  const messages = db.prepare(`SELECT COUNT(*) AS unread, COALESCE(MAX(id),0) AS latest
     FROM inbox WHERE user_id=? AND read_at IS NULL`).get(user)
+  return { ...messages, care_due: care.overdue + care.today }
 }
 
 export function listInbox(db, user, { before, filter = 'all' }) {

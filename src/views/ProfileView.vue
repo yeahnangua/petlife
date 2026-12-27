@@ -29,7 +29,7 @@ const shortcuts = [
   { label: '我的订单', icon: 'order', to: '/orders', tone: 'sage' },
   { label: '会员权益', icon: 'star', to: '/member', tone: 'amber' },
   { label: '宠物档案', icon: 'paw', to: '/pets', tone: 'clay' },
-  { label: '购物车', icon: 'cart', to: '/cart', tone: 'coral' }
+  { label: '养宠日历', icon: 'calendar', to: '/care', tone: 'coral' }
 ]
 
 const functions = [
@@ -37,6 +37,7 @@ const functions = [
   { label: '售后与咨询', icon: 'chat', to: '/support' },
   { label: '收藏与足迹', icon: 'heart', to: '/collection' },
   { label: '我的优惠券', icon: 'coupon', to: '/coupons' },
+  { label: '购物车', icon: 'cart', to: '/cart' },
   { label: '收货地址', icon: 'location', to: '/addresses' },
   { label: '编辑资料', icon: 'edit', to: { path: '/profile/edit', query: { redirect: '/profile' } } }
 ]

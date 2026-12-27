@@ -1,12 +1,12 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { getPetJournal, recordPetWeight } from '@/api/user'
 import { buildStoreDates } from '@/lib/storeTime'
 import { adaptPet } from '@/adapters/profile'
 import FormField from './FormField.vue'
 import IconSvg from './IconSvg.vue'
 
-const props = defineProps({ pet: { type: Object, required: true } })
+const props = defineProps({ openWeight: Boolean, pet: { type: Object, required: true } })
 const emit = defineEmits(['updated', 'reload', 'remove', 'busy'])
 const journal = ref(null)
 const error = ref('')
@@ -16,6 +16,9 @@ const outdated = ref(false)
 const date = ref(buildStoreDates(1)[0].date)
 const weight = ref('')
 const editing = ref(false)
+const complete = ref([])
+const weightInput = ref(null)
+let openInitially = props.openWeight
 const expanded = ref(false)
 const message = ref('')
 const existing = computed(() => journal.value?.weights.find(item => item.measured_on === date.value))
@@ -62,6 +65,12 @@ async function load(more = false) {
       return
     }
     journal.value = more ? { ...data, weights: [...rows.value, ...data.weights] } : data
+    if (openInitially) {
+      openInitially = false
+      edit(existing.value)
+      await nextTick()
+      weightInput.value?.focus()
+    }
   } catch (reason) {
     if (request === sequence) error.value = reason.message || '记录加载失败'
   } finally {
@@ -70,6 +79,7 @@ async function load(more = false) {
 }
 watch(() => props.pet.id, () => load(), { immediate: true })
 function edit(row) {
+  complete.value = []
   expanded.value = false
   editing.value = true
   date.value = row?.measured_on || buildStoreDates(1)[0].date
@@ -82,13 +92,15 @@ async function save() {
   emit('busy', true)
   error.value = ''
   try {
+    const checked = date.value === journal.value.today ? journal.value.weightPlans
+      .filter(plan => complete.value.includes(plan.id)).map(({ id, revision }) => ({ id, revision })) : []
     const result = await recordPetWeight(props.pet.id, {
       revision: journal.value.revision, previous: existing.value?.weight ?? null,
-      date: date.value, weight: Number(weight.value)
+      date: date.value, weight: Number(weight.value), complete: checked
     })
     journal.value = result.journal
     emit('updated', adaptPet(result.item))
-    message.value = '已记录 ' + date.value + ' · ' + weight.value + ' kg'
+    message.value = '已记录 ' + date.value + ' · ' + weight.value + ' kg' + (checked.length ? '，已同步完成 ' + checked.length + ' 项计划' : '')
     editing.value = false
   } catch (reason) {
     error.value = reason.message || '保存失败，请重试'
@@ -117,10 +129,16 @@ async function save() {
           <input v-model="date" type="date" :max="buildStoreDates(1)[0].date" :min="pet.birthday || undefined" required :disabled="saving" />
         </FormField>
         <FormField label="体重 (kg)" required>
-          <input v-model="weight" type="number" step="any" inputmode="decimal" min="0" placeholder="输入体重" required :disabled="saving" />
+          <input ref="weightInput" v-model="weight" type="number" step="any" inputmode="decimal" min="0" placeholder="输入体重" required :disabled="saving" />
         </FormField>
         <p v-if="existing">当天已记录 {{ existing.weight }} kg，确认后将替换该值。</p>
         <p v-else>按北京时间记录，每天保留一个数值。</p>
+        <template v-if="date === journal.today">
+          <label v-for="plan in journal.weightPlans" :key="plan.id" class="also-complete">
+            <input v-model="complete" type="checkbox" :value="plan.id" :disabled="saving" />
+            同步完成「{{ plan.title }}」
+          </label>
+        </template>
         <footer>
           <button type="button" class="button-secondary" :disabled="saving" @click="editing = false">取消</button>
           <button class="button-primary" :disabled="!date || !(weight > 0) || saving || outdated || loading">
@@ -162,7 +180,7 @@ async function save() {
       <p v-if="journal.counts.pending">还有 {{ journal.counts.pending }} 次待服务预约，完成或取消后可归档。</p>
       <footer v-else>
         <button :disabled="saving || outdated" type="button" @click="emit('remove', 'archive')">归档并保留记录</button>
-        <button v-if="!journal.counts.total" type="button" class="danger" :disabled="saving || outdated" @click="emit('remove', 'delete')">删除档案</button>
+        <button v-if="!journal.counts.total && !journal.counts.care" type="button" class="danger" :disabled="saving || outdated" @click="emit('remove', 'delete')">删除档案</button>
       </footer>
     </template>
   </section>
@@ -181,6 +199,8 @@ button.button-primary { color: white; }
 form, .weight { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--color-border); border-radius: 20px; }
 form button { flex: 1; }
 form input { min-width: 0; }
+.also-complete { display: flex; align-items: center; gap: 9px; min-height: 40px; cursor: pointer; }
+.also-complete input { appearance: auto; width: 19px; height: 19px; flex: none; accent-color: var(--color-primary); }
 .weight { background: var(--color-surface-warm); border: none; }
 .weight strong { font-size: 20px; margin: 0 6px; color: var(--color-text); }
 .weight svg { width: 100%; max-height: 135px; color: var(--color-primary-deep); }

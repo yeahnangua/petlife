@@ -1,6 +1,6 @@
 // The out-in transition can still be showing the *previous* view when Vue
 // Router calls scrollBehavior. Restoring against a skeleton clamps the offset.
-const lists = new Set(['home', 'product-list', 'category', 'service', 'orders', 'collection', 'compare'])
+const lists = new Set(['home', 'product-list', 'category', 'service', 'orders', 'care', 'collection', 'compare'])
 
 export function createScrollBehavior() {
   let cancel

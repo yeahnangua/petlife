@@ -20,11 +20,12 @@
     "build:all": "npm run build && npm run build:admin",
     "test:smoke": "npm run build:all && node scripts/smoke.mjs",
     "demo": "npm run build:all && node scripts/local-preview.mjs",
+    "test:care": "npm run build:all && node scripts/care.mjs",
     "test:pickup": "npm run build:all && node scripts/pickup.mjs",
     "test:loading": "npm run build:all && node scripts/loading.mjs",
     "test:resilience": "npm run build:all && node scripts/resilience.mjs",
     "test:accessibility": "npm run build:all && node scripts/accessibility.mjs",
-    "verify": "npm run test:all && npm run test:smoke && node scripts/pickup.mjs && node scripts/loading.mjs && node scripts/resilience.mjs && node scripts/accessibility.mjs",
+    "verify": "npm run test:all && npm run test:smoke && node scripts/pickup.mjs && node scripts/care.mjs && node scripts/loading.mjs && node scripts/resilience.mjs && node scripts/accessibility.mjs",
     "db:backup": "node server/src/db/snapshot.js backup",
     "db:restore": "node server/src/db/snapshot.js restore"
   },

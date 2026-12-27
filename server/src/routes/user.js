@@ -1,3 +1,4 @@
+import { careRouter } from './care.js'
 import { inboxRouter } from './inbox.js'
 import { supportRouter } from './support.js'
 import { writeReview } from '../controllers/reviewController.js'
@@ -38,6 +39,7 @@ export function createUserRouter() {
   const router = Router()
 
   router.use(requireUserAuth)
+  router.use('/care', careRouter())
   router.use('/inbox', inboxRouter())
   router.use('/support', supportRouter())
   router.get('/favorites', listFavorites)

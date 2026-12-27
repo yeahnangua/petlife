@@ -59,6 +59,7 @@ function confirm() {
     <button type="button" :disabled="loading" :aria-label="'再次购买' + item.title" @click="review">
       {{ loading ? '查询中…' : '再次购买' }}
     </button>
+    <slot />
     <p v-if="error" role="alert">{{ error }}</p>
     <PurchaseSheet v-if="product" open :product="product" v-model:quantity="quantity" action="buy"
       :selected-specs="specs" :selected-spec-label="complete ? values.join(' · ') || '默认规格' : ''"

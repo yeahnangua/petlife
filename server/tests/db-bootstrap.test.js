@@ -11,6 +11,8 @@ const expectedTables = [
   'addresses',
   'booking_requests',
   'bookings',
+  'care_completions',
+  'care_plans',
   'cart_items',
   'categories',
   'coupon_campaigns',

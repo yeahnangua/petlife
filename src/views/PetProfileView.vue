@@ -1,4 +1,5 @@
 <script setup>
+import { useRoute } from 'vue-router'
 import { computed, onMounted, ref } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -12,6 +13,7 @@ import { adaptPet } from '@/adapters/profile'
 import { useProfileStore } from '@/stores/profile'
 
 const profile = useProfileStore()
+const route = useRoute()
 const editing = ref(null)
 const pending = ref(null)
 const archived = ref(false)
@@ -30,6 +32,7 @@ async function reload() {
     if (archived.value) archive.value = (await getPets(true)).list.map(adaptPet)
     else {
       await profile.fetchPets()
+      if (!journalKey.value && profile.pets.some(p => p.id === route.query.pet)) profile.setSelectedPet(route.query.pet)
       error.value = profile.error
     }
     journalKey.value++
@@ -107,7 +110,10 @@ async function changeArchive(pet, action) {
         <p v-if="selected.birthday">生日 · {{ selected.birthday }}</p>
         <p v-if="selected.allergies.length">过敏信息 · {{ selected.allergies.join('、') }}</p>
         <p v-if="selected.preferences.length">服务偏好 · {{ selected.preferences.join('、') }}</p>
-        <PetJournal :key="journalKey" :pet="selected" @updated="updateWeight" @busy="busy = $event"
+        <RouterLink class="care-link" :to="{ path: '/care', query: { pet: selected.id } }">
+          <IconSvg name="calendar" :size="18" />养宠日历 <IconSvg name="arrow-right" :size="15" />
+        </RouterLink>
+        <PetJournal :open-weight="route.query.weight === '1' && selected.id === route.query.pet" :key="journalKey" :pet="selected" @updated="updateWeight" @busy="busy = $event"
           @reload="reload" @remove="action => pending = { pet: selected, action }" />
       </article>
     </div>
@@ -118,13 +124,15 @@ async function changeArchive(pet, action) {
     <ConfirmDialog :open="!!pending" :danger="pending?.action === 'delete'"
       :title="pending?.action === 'delete' ? '删除宠物档案？' : '归档后暂停新预约？'"
       :desc="pending?.action === 'delete' ? pending.pet.name + ' 的档案和全部体重记录会永久删除。' :
-        '保留历史记录，恢复档案后可重新选择这只宠物。'"
+        '归档后会暂停显示照护计划，保留原日期和历史记录。恢复后可继续使用。'"
       :confirm-label="pending?.action === 'delete' ? '确认删除' : '确认归档'"
       @confirm="changeArchive(pending.pet, pending.action)" @cancel="pending = null" />
   </div>
 </template>
 
 <style scoped>
+.care-link { display: flex; align-items: center; padding: 0 14px; gap: 8px; border-radius: 14px; font-size: 14px; font-weight: 650; min-height: 45px; color: var(--color-primary); background: var(--color-primary-tint); margin-top: 14px; }
+.care-link svg:last-child { margin-left: auto; }
 .pets, .panes, .stack, .row { display: grid; gap: 14px; align-content: start; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .pets { padding-block: 12px 32px; }
 header, nav { display: flex; gap: 10px; align-items: center; justify-content: space-between; }

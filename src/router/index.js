@@ -154,6 +154,12 @@ export const routes = [
     meta: { title: '编辑资料' }
   },
   {
+    path: '/care',
+    name: 'care',
+    component: () => import('@/views/CareView.vue'),
+    meta: { title: '养宠日历', wide: true }
+  },
+  {
     path: '/pets',
     name: 'pet-profile',
     component: () => import('@/views/PetProfileView.vue'),

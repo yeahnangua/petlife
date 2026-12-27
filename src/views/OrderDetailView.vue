@@ -153,7 +153,11 @@ onMounted(() => {
               <p>{{ item.specLabel }} · x{{ item.quantity }}</p>
             </div>
             <PriceText :value="item.totalAmount" size="sm" />
-            <BuyAgain v-if="['completed','cancelled'].includes(order.status) && item.productId" :item="item" />
+            <BuyAgain v-if="['completed','cancelled'].includes(order.status) && item.productId" :item="item">
+              <RouterLink v-if="order.status === 'completed' && item.lineId" class="restock" :to="{ path: '/care', query: { line: item.lineId } }">
+                <IconSvg name="calendar" :size="15" />设补货提醒
+              </RouterLink>
+            </BuyAgain>
             <MyReview v-if="order.status === 'completed' && item.lineId" kind="product"
               :source="item.lineId" :initial="item.review" :title="item.title" />
           </article>
@@ -200,6 +204,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.restock { min-height: 36px; display: inline-flex; gap: 5px; align-items: center; font-size: 13px; font-weight: 620; color: var(--color-primary); }
 .odetail__refresh { min-height: 40px; padding: 0 14px; border: 1px solid #ffffff66; color: white; border-radius: 24px; }
 .dispatch__tracking { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dispatch__tracking strong { font-family: var(--font-mono); overflow-wrap: anywhere; user-select: all; }

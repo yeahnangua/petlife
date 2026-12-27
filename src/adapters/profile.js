@@ -45,6 +45,7 @@ export function adaptProfile(profile = {}) {
     joinDate: profile.join_date,
     points: profile.points ?? 0,
     couponCount: profile.coupon_count ?? 0,
+    care: profile.care,
     supportAnswers: profile.support_answers ?? 0,
     recentSavings: profile.recent_savings || [],
     stats: {

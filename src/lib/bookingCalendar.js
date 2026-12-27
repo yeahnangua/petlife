@@ -36,3 +36,16 @@ export function bookingCalendar(booking) {
     'END:VEVENT', 'END:VCALENDAR', ''
   ].map(fold).join('\r\n')
 }
+
+// A care plan advances only on completion. Export the saved occurrence, never
+// an independent repeating series that could drift out of sync.
+export function careCalendar(plan, pet) {
+  const day = plan.due_on.replaceAll('-', '')
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PetLife//Care//ZH',
+    'BEGIN:VEVENT', 'UID:' + escapeText(plan.id) + '-' + day + '@petlife',
+    'DTSTAMP:' + stamp(new Date()), 'DTSTART;VALUE=DATE:' + day,
+    'SUMMARY:' + escapeText(pet + ' · ' + plan.title), 'TRANSP:TRANSPARENT',
+    'END:VEVENT', 'END:VCALENDAR', ''
+  ].map(fold).join('\r\n')
+}

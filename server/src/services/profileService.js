@@ -1,3 +1,4 @@
+import { careSummary, completeWeightPlans } from './petCare.js'
 import { getStoreDateTime } from '../utils/storeTime.js'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../utils/appError.js'
@@ -143,6 +144,7 @@ function mapProfile(db, userId, user) {
     member_level: user.member_level,
     points: user.points,
     join_date: user.created_at.slice(0, 7),
+    care: careSummary(db, userId),
     support_answers: db.prepare("SELECT COUNT(*) AS n FROM support_threads WHERE user_id=? AND status='answered'").get(userId).n,
     coupon_count: getAvailableCouponCount(db, userId),
     pet_count: listPetsByUserId(db, userId).length,
@@ -300,7 +302,11 @@ export function updateUserPet(db, userId, petId, payload) {
 export function getJournal(db, userId, petId, before) {
   if (before !== undefined) requireDateString(before, 'before')
   const pet = currentPet(db, userId, petId)
-  return { revision: pet.revision, ...petActivity(db, userId, petId, before) }
+  const today = getStoreDateTime().date
+  const weightPlans = db.prepare(
+    "SELECT id, revision, title FROM care_plans WHERE pet_id=? AND kind='weigh' AND due_on<=? ORDER BY due_on, id"
+  ).all(petId, today)
+  return { revision: pet.revision, today, weightPlans, ...petActivity(db, userId, petId, before) }
 }
 
 export function recordWeight(db, userId, petId, payload) {
@@ -308,7 +314,8 @@ export function recordWeight(db, userId, petId, payload) {
     const pet = currentPet(db, userId, petId, payload.revision)
     const weight = validateWeight(payload.weight)
     const date = requireDateString(payload.date, 'date')
-    if (date > getStoreDateTime().date || date < pet.birthday) {
+    const today = getStoreDateTime().date
+    if (date > today || date < pet.birthday) {
       throw new AppError(400, 40000, '记录日期须在出生日期与今天之间')
     }
     const prior = db.prepare('SELECT weight FROM pet_weights WHERE pet_id=? AND measured_on=?').get(petId, date)
@@ -316,8 +323,9 @@ export function recordWeight(db, userId, petId, payload) {
       throw new AppError(409, 40900, '当天已有记录，刷新后再确认修改')
     }
     saveWeight(db, petId, date, weight)
+    completeWeightPlans(db, userId, petId, payload.complete ?? [], date, today)
     // Only today's measurement can supersede an undated legacy weight.
-    const current = date >= (pet.weight_date || getStoreDateTime().date)
+    const current = date >= (pet.weight_date || today)
     db.prepare('UPDATE pets SET weight=?, weight_date=?, updated_at=?, revision=revision+1 WHERE id=? AND user_id=?')
       .run(current ? weight : pet.weight, current ? date : pet.weight_date, now(), petId, userId)
     return { item: mapPet(findPetById(db, userId, petId)), journal: getJournal(db, userId, petId) }
@@ -340,8 +348,12 @@ export function archiveUserPet(db, userId, petId, payload) {
 export function deleteUserPet(db, userId, petId, revision) {
   return db.transaction(() => {
     currentPet(db, userId, petId, revision)
-    if (petActivity(db, userId, petId).counts.total) {
+    const { counts } = petActivity(db, userId, petId)
+    if (counts.total) {
       throw new AppError(409, 40900, '该宠物有关联预约，请保留档案或归档')
+    }
+    if (counts.care) {
+      throw new AppError(409, 40900, '还有照护计划或记录，请先归档，或在养宠日历中删除关联计划')
     }
     deletePet(db, userId, petId)
     return { id: petId }

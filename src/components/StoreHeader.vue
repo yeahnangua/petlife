@@ -15,8 +15,8 @@ const inbox = useInboxStore()
 function refreshInbox() {
   if (auth.user?.id && route.name !== 'inbox' && !document.hidden) inbox.refresh()
 }
-watch([() => auth.user?.id, () => route.name], ([id, name], [previous]) => {
-  if (id !== previous || ['home', 'profile'].includes(name)) refreshInbox()
+watch([() => auth.user?.id, () => route.name], ([id, name], [previous, from]) => {
+  if (id !== previous || from === 'pet-profile' || ['home', 'profile'].includes(name)) refreshInbox()
 }, { immediate: true })
 onMounted(() => document.addEventListener('visibilitychange', refreshInbox))
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshInbox))
@@ -59,6 +59,10 @@ function submit() {
           :aria-label="inbox.unread ? '消息中心，' + inbox.unread + ' 条未读' : '消息中心'">
           <IconSvg name="bell" :size="22" /><b v-if="inbox.unread">{{ inbox.unread > 99 ? '99+' : inbox.unread }}</b>
         </router-link>
+        <router-link v-if="auth.isAuthenticated" class="head-icon care-link" to="/care" title="养宠日历"
+          :aria-label="inbox.careDue ? '养宠日历，' + inbox.careDue + ' 项待办' : '养宠日历'">
+          <IconSvg name="calendar" :size="22" /><b v-if="inbox.careDue">{{ inbox.careDue > 99 ? '99+' : inbox.careDue }}</b>
+        </router-link>
         <router-link class="head-icon" to="/collection" title="收藏与足迹" aria-label="收藏与足迹"><IconSvg name="heart" :size="24" /></router-link>
         <router-link class="head-icon consult" to="/ai-consult" title="AI 售前咨询" aria-label="AI 售前咨询"><IconSvg name="chat" :size="22" /></router-link>
         <router-link class="head-icon" to="/cart" :aria-label="count ? '购物车，' + (count > 99 ? '99+' : count) + ' 件' : '购物车'" title="购物车">
@@ -97,6 +101,7 @@ function submit() {
 .head-icon { position: relative; }
 .head-icon:hover, .account { background: var(--color-primary-soft); color: var(--color-primary-deep); }
 .head-icon b { position: absolute; top: -1px; right: -1px; color: white; background: var(--color-coral); font-size: 10px; line-height: 17px; min-width: 17px; padding: 0 3px; text-align: center; border-radius: 20px; }
+.care-link b { background: var(--color-success); }
 .login-link { margin-left: 6px; background: var(--color-primary-deep); border-radius: 24px; color: white; padding: 9px 18px; font-size: 14px; font-weight: 600; }
 @media (max-width: 1090px) {
   .store-nav { gap: 18px; }

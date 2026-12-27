@@ -107,6 +107,7 @@ export function petActivity(db, userId, petId, before = '9999-12-31') {
     SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE status='pendingService') AS pending
     FROM bookings WHERE user_id=? AND pet_id=?
   `).get(userId, petId)
+  counts.care = db.prepare('SELECT COUNT(*) FROM care_plans WHERE pet_id=?').pluck().get(petId)
   const visits = db.prepare(`
     SELECT id, booking_date, service_title_snapshot, status_label, time_slot_label_snapshot
     FROM bookings WHERE user_id=? AND pet_id=? AND status IN ('pendingService','completed')

@@ -250,6 +250,11 @@ const props = defineProps({
       <circle cx="8" cy="8" r="1.5" />
     </template>
 
+    <template v-else-if="name === 'scale'">
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <path d="M7 9a7 7 0 0 1 10 0l-2 4a5 5 0 0 0-6 0zM12 12l1-3" />
+    </template>
+
     <!-- info -->
     <template v-else-if="name === 'info'">
       <circle cx="12" cy="12" r="9" />
