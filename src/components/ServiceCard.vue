@@ -1,6 +1,7 @@
 <script setup>
 import IconSvg from './IconSvg.vue'
 import PriceText from './PriceText.vue'
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
 defineProps({
@@ -8,7 +9,7 @@ defineProps({
   layout: { type: String, default: 'row' }
 })
 const route = useRoute()
-const bookingSelection = { store: route.query.store, slot: route.query.slot, date: route.query.date }
+const bookingSelection = computed(() => ({ store: route.query.store, slot: route.query.slot, date: route.query.date }))
 
 </script>
 
