@@ -38,6 +38,7 @@ function calculateAgeLabel(birthday) {
 export function adaptProfile(profile = {}) {
   return {
     id: profile.id,
+    revision: profile.revision,
     nickname: profile.nickname,
     avatar: profile.avatar_url,
     phone: profile.phone,
@@ -46,6 +47,8 @@ export function adaptProfile(profile = {}) {
     points: profile.points ?? 0,
     couponCount: profile.coupon_count ?? 0,
     care: profile.care,
+    visit: profile.next_visit,
+    pickup: profile.ready_pickup,
     supportAnswers: profile.support_answers ?? 0,
     recentSavings: profile.recent_savings || [],
     stats: {

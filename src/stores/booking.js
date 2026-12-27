@@ -61,6 +61,7 @@ export const useBookingStore = defineStore('booking', {
       this.requestId = selection.requestId || newCheckoutId()
       this.slotsRequest++
       this.loading = false
+      this.petId = selection.petId ?? null
       this.petType = service.petType || 'all'
       this.serviceId = service.id
       this.serviceTitle = service.title

@@ -61,7 +61,7 @@ for (const [kind, id] of [['order', 'order_001'], ['booking', 'booking_001']]) {
     expect(renewed.messages.map(row => row.action)).toEqual(['message', 'message', 'close', 'reopen'])
     expect(original()).toEqual(before)
 
-    db.exec("INSERT INTO users SELECT 'u_second',nickname,phone,avatar_url,member_level,points,created_at,updated_at FROM users WHERE id='u_demo_001'")
+    db.exec("INSERT INTO users(id,nickname,phone,avatar_url,member_level,points,created_at,updated_at) SELECT 'u_second',nickname,phone,avatar_url,member_level,points,created_at,updated_at FROM users WHERE id='u_demo_001'")
     db.exec("UPDATE user_sessions SET user_id='u_second'")
     await request(app).get(customer).set(auth).expect(404)
     await write({ ...message, revision: 4 }).expect(404)

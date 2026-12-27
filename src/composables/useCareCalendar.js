@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getCareCalendar, saveCarePlan, updateCarePlan } from '@/api/care'
 import { birthdays, dayOffset, kinds, monthOffset, validDay } from '@/lib/care'
+import { useProfileStore } from '@/stores/profile'
 import { useInboxStore } from '@/stores/inbox'
 import { useToast } from './useToast'
 
@@ -10,6 +11,7 @@ export function useCareCalendar() {
   const router = useRouter()
   const toast = useToast()
   const inbox = useInboxStore()
+  const profile = useProfileStore()
   const calendar = ref()
   const today = computed(() => calendar.value?.today)
   const day = ref('')
@@ -75,7 +77,7 @@ export function useCareCalendar() {
     editor.value = {
       kind, title: source ? ('补货 · ' + source.title).slice(0, 60) : kinds[kind].suggestion,
       due_on: source ? dayOffset(today.value, 30) : day.value < today.value ? today.value : day.value,
-      pet_id: pet.value || calendar.value.pets[0].id,
+      pet_id: pet.value || petMap.value.get(profile.preferredPetId)?.id || calendar.value.pets[0].id,
       order_item_id: source?.id, product: source?.title, spec: source?.spec
     }
   }

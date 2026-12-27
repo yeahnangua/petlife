@@ -28,7 +28,11 @@ const addingPet = ref(false)
 const petsError = ref('')
 async function loadPets() {
   await profileStore.fetchPets()
-  petsError.value = profileStore.error
+  petsError.value = profileStore.petsError
+  const preferred = profileStore.preferredPetId
+  if (!bookingStore.petId && !route.query.pet && !petsError.value && availablePets.value.some(pet => pet.id === preferred)) {
+    bookingStore.setPet(preferred)
+  }
 }
 
 async function useNewPet(pet) {
@@ -58,8 +62,8 @@ async function prepare(reload = false) {
       preparing.value = false
       return
     }
-    if (typeof pet === 'string') bookingStore.setPet(pet)
     bookingStore.prepareFromService(catalog.currentService, {
+      petId: typeof pet === 'string' ? pet : undefined,
       requestId: typeof request === 'string' && /^[a-f0-9]{32}$/.test(request) ? request : undefined,
       dateOptions: catalog.serviceDates,
       slotId: typeof slot === 'string' ? slot : undefined,

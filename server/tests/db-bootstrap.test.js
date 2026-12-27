@@ -22,6 +22,7 @@ const expectedTables = [
   'order_pickups',
   'order_requests',
   'orders',
+  'pet_preferences',
   'pet_weights',
   'pets',
   'product_images',

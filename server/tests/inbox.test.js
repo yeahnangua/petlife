@@ -54,7 +54,7 @@ it('keeps messages, subscriptions and read receipts scoped to the authenticated 
   db.exec("UPDATE orders SET status='pendingReceipt' WHERE id='order_001'")
   const { list } = await inbox()
   expect(list[0]).toMatchObject({ source: 'order_001', event: 'order.pendingReceipt' })
-  db.exec("INSERT INTO users SELECT 'u_second',nickname,phone,avatar_url,member_level,points,created_at,updated_at FROM users WHERE id='u_demo_001'")
+  db.exec("INSERT INTO users(id,nickname,phone,avatar_url,member_level,points,created_at,updated_at) SELECT 'u_second',nickname,phone,avatar_url,member_level,points,created_at,updated_at FROM users WHERE id='u_demo_001'")
   db.exec("UPDATE user_sessions SET user_id='u_second'")
   expect((await inbox({ user_id: 'u_demo_001' })).unread).toBe(0)
   expect((await request(app).get(watch).set(auth)).body.data.watching).toBe(false)

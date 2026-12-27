@@ -33,7 +33,7 @@ async function reload() {
     else {
       await profile.fetchPets()
       if (!journalKey.value && profile.pets.some(p => p.id === route.query.pet)) profile.setSelectedPet(route.query.pet)
-      error.value = profile.error
+      error.value = profile.petsError
     }
     journalKey.value++
   } catch (reason) {

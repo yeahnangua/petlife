@@ -19,7 +19,7 @@ const profile = computed(() => profileStore.profile)
 
 <template>
   <div class="member page-pad">
-    <div v-if="profileStore.loading && !profile" class="member__stack">
+    <div v-if="profileStore.profileLoading && !profile" class="member__stack">
       <SkeletonBlock variant="card" />
       <SkeletonBlock variant="text" :lines="3" />
     </div>
@@ -98,7 +98,7 @@ const profile = computed(() => profileStore.profile)
       v-else
       icon="star"
       title="会员信息加载失败"
-      :description="profileStore.error || '稍后重新进入此页再试。'"
+      :description="profileStore.profileError || '稍后重新进入此页再试。'"
       action-label="重试"
       @action="profileStore.fetchProfile()"
     />

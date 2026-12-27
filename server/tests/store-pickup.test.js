@@ -62,7 +62,9 @@ describe('pickup at a participating store', () => {
     const queue = (await staff(request(app).get('/api/admin/orders')).query({ page: 1, q: '徐汇', status: 'readyForPickup' })).body.data.list
     expect(queue).toMatchObject([{ id, pickup_store: store.name }])
     expect(queue[0]).not.toHaveProperty('receiver_phone_snapshot')
-    expect((await user(request(app).get('/api/user/profile'))).body.data.profile.stats.ready_for_pickup).toBe(1)
+    const profile = (await user(request(app).get('/api/user/profile'))).body.data.profile
+    expect(profile.stats.ready_for_pickup).toBe(1)
+    expect(profile.ready_pickup).toEqual({ id, store: store.name, hours: store.business_hours })
     await user(request(app).post('/api/user/orders/' + id + '/receipt')).expect(409)
     await change(id, 'completed').expect(400)
     const wrong = code === '000000' ? '000001' : '000000'

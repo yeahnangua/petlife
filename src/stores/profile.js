@@ -4,6 +4,7 @@ import {
   deletePet as deletePetRequest,
   getPets,
   getProfile,
+  setPreferredPet,
   updatePet as updatePetRequest,
   updateProfile as updateProfileRequest
 } from '@/api/user'
@@ -11,6 +12,7 @@ import { adaptPet, adaptProfile } from '@/adapters/profile'
 
 function serializeProfilePayload(payload = {}) {
   return {
+    revision: payload.revision,
     nickname: String(payload.nickname ?? '').trim(),
     phone: String(payload.phone ?? '').trim(),
     avatar_url: String(payload.avatar || payload.avatar_url || '').trim()
@@ -34,139 +36,128 @@ function serializePetPayload(payload = {}) {
   }
 }
 
+// A symbol cannot match a request from a previous login, even after $reset.
+async function commitChange(store, resource, request, apply) {
+  if (store.saving) throw new Error('正在保存，请稍候')
+  const token = store.write = Symbol()
+  const read = resource + 'Read'
+  store[read] = null
+  store.saveError = ''
+  try {
+    const data = await request()
+    if (token !== store.write) throw new Error('登录状态已变化，请刷新后再试')
+    store[read] = null
+    store[resource + 'Error'] = ''
+    return apply(data)
+  } catch (error) {
+    if (token === store.write) store.saveError = error.message || '保存失败'
+    throw error
+  } finally {
+    if (token === store.write) store.write = null
+  }
+}
+
 export const useProfileStore = defineStore('profile', {
   state: () => ({
     profile: null,
     pets: [],
     activePetType: 'cat',
     selectedPetId: null,
-    loading: false,
-    saving: false,
-    error: ''
+    preferredPetId: null,
+    profileRead: null,
+    petsRead: null,
+    write: null,
+    profileError: '',
+    petsError: '',
+    saveError: ''
   }),
   getters: {
-    hasPets: (state) => state.pets.length > 0,
-    filteredPets: (state) => state.pets.filter((pet) => pet.type === state.activePetType),
-    selectedPet: (state) => state.pets.find((pet) => pet.id === state.selectedPetId) ?? null
+    profileLoading: state => !!state.profileRead,
+    petsLoading: state => !!state.petsRead,
+    saving: state => !!state.write,
+    hasPets: state => state.pets.length > 0,
+    filteredPets: state => state.pets.filter(pet => pet.type === state.activePetType),
+    selectedPet: state => state.pets.find(pet => pet.id === state.selectedPetId) ?? null
   },
   actions: {
-    setPetType(value) {
-      this.activePetType = value
-    },
-    setSelectedPet(id) {
-      this.selectedPetId = id
+    setPetType(value) { this.activePetType = value },
+    setSelectedPet(id) { this.selectedPetId = id },
+    applyPreference(pet) {
+      this.preferredPetId = pet?.id ?? null
+      if (pet) {
+        this.selectedPetId = pet.id
+        this.activePetType = pet.type
+      }
     },
     async fetchProfile() {
-      this.loading = true
-      this.error = ''
-
+      const token = this.profileRead = Symbol()
+      this.profileError = ''
       try {
         const data = await getProfile()
-        this.profile = adaptProfile(data.profile)
-      } catch (requestError) {
-        this.error = requestError instanceof Error ? requestError.message : '个人资料加载失败'
+        if (this.profileRead === token) this.profile = adaptProfile(data.profile)
+      } catch (error) {
+        if (this.profileRead === token) this.profileError = error.message || '个人资料加载失败'
       } finally {
-        this.loading = false
+        if (this.profileRead === token) this.profileRead = null
       }
     },
-    async updateProfile(payload) {
-      this.saving = true
-      this.error = ''
-
-      try {
-        const data = await updateProfileRequest(serializeProfilePayload(payload))
+    updateProfile(payload) {
+      return commitChange(this, 'profile', () => updateProfileRequest(serializeProfilePayload(payload)), data => {
         this.profile = adaptProfile(data.profile)
         return this.profile
-      } catch (requestError) {
-        this.error = requestError instanceof Error ? requestError.message : '个人资料保存失败'
-        throw requestError
-      } finally {
-        this.saving = false
-      }
+      })
     },
     async fetchPets() {
-      this.loading = true
-      this.error = ''
-
+      const token = this.petsRead = Symbol()
+      this.petsError = ''
       try {
         const data = await getPets()
+        if (token !== this.petsRead) return
         this.pets = (data.list || []).map(adaptPet)
-        if (!this.pets.some((pet) => pet.id === this.selectedPetId)) {
-          this.selectedPetId = this.pets[0]?.id ?? null
+        const preferred = this.pets.find(p => p.id === data.preferred_pet?.id)
+        if (this.preferredPetId !== (preferred?.id ?? null)) this.applyPreference(preferred)
+        if (!this.pets.some(pet => pet.id === this.selectedPetId)) {
+          this.selectedPetId = this.preferredPetId ?? this.pets[0]?.id ?? null
         }
-      } catch (requestError) {
-        this.error = requestError instanceof Error ? requestError.message : '宠物档案加载失败'
+      } catch (error) {
+        if (token === this.petsRead) this.petsError = error.message || '宠物档案加载失败'
       } finally {
-        this.loading = false
+        if (token === this.petsRead) this.petsRead = null
       }
     },
-    async createPet(payload) {
-      this.saving = true
-      this.error = ''
-
-      try {
-        const data = await createPetRequest(serializePetPayload(payload))
-        const createdPet = adaptPet(data.item)
-        this.pets.unshift(createdPet)
-        this.selectedPetId = createdPet.id
-        return createdPet
-      } catch (requestError) {
-        this.error = requestError instanceof Error ? requestError.message : '新增宠物失败'
-        throw requestError
-      } finally {
-        this.saving = false
-      }
+    preferPet(id) {
+      return commitChange(this, 'pets', () => setPreferredPet(id, this.preferredPetId), data => {
+        this.applyPreference(data.preferred_pet)
+      })
     },
-    async updatePet(id, payload) {
-      this.saving = true
-      this.error = ''
-
-      try {
-        const data = await updatePetRequest(id, serializePetPayload(payload))
-        const updatedPet = adaptPet(data.item)
-        const index = this.pets.findIndex((pet) => pet.id === id)
-
-        if (index >= 0) {
-          this.pets.splice(index, 1, updatedPet)
-        } else {
-          this.pets.unshift(updatedPet)
-        }
-
-        if (!this.selectedPetId) {
-          this.selectedPetId = updatedPet.id
-        }
-
-        return updatedPet
-      } catch (requestError) {
-        this.error = requestError instanceof Error ? requestError.message : '更新宠物失败'
-        throw requestError
-      } finally {
-        this.saving = false
-      }
+    createPet(payload) {
+      return commitChange(this, 'pets', () => createPetRequest(serializePetPayload(payload)), data => {
+        const pet = adaptPet(data.item)
+        this.pets = [pet, ...this.pets.filter(p => p.id !== pet.id)]
+        this.selectedPetId = pet.id
+        return pet
+      })
     },
-    async deletePet(id, revision) {
-      this.saving = true
-      this.error = ''
-
-      try {
-        await deletePetRequest(id, revision)
-        this.pets = this.pets.filter((pet) => pet.id !== id)
-        if (this.selectedPetId === id) {
-          this.selectedPetId = this.pets[0]?.id ?? null
-        }
-      } catch (requestError) {
-        this.error = requestError instanceof Error ? requestError.message : '删除宠物失败'
-        throw requestError
-      } finally {
-        this.saving = false
-      }
+    updatePet(id, payload) {
+      return commitChange(this, 'pets', () => updatePetRequest(id, serializePetPayload(payload)), data => {
+        const pet = adaptPet(data.item)
+        const index = this.pets.findIndex(p => p.id === id)
+        if (index < 0) this.pets.unshift(pet)
+        else this.pets.splice(index, 1, pet)
+        if (!this.selectedPetId) this.selectedPetId = pet.id
+        if (this.preferredPetId === pet.id) this.activePetType = pet.type
+        return pet
+      })
     },
-    async savePet(payload) {
-      if (payload.id) {
-        return this.updatePet(payload.id, payload)
-      }
-
-      return this.createPet(payload)
+    deletePet(id, revision) {
+      return commitChange(this, 'pets', () => deletePetRequest(id, revision), () => {
+        this.pets = this.pets.filter(p => p.id !== id)
+        if (this.preferredPetId === id) this.preferredPetId = null
+        if (this.selectedPetId === id) this.selectedPetId = this.preferredPetId ?? this.pets[0]?.id ?? null
+      })
+    },
+    savePet(payload) {
+      return payload.id ? this.updatePet(payload.id, payload) : this.createPet(payload)
     }
   }
 })

@@ -118,3 +118,9 @@ export function petActivity(db, userId, petId, before = '9999-12-31') {
   `).all(userId, petId)
   return { weights: weights.slice(0, 12), hasMore: weights.length > 12, counts, visits }
 }
+
+export function preferredPet(db, userId) {
+  return db.prepare(`SELECT p.id, p.type FROM pet_preferences f
+    JOIN pets p ON p.id=f.pet_id AND p.user_id=f.user_id
+    WHERE f.user_id=? AND p.archived=0`).get(userId) ?? null
+}

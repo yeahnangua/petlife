@@ -145,7 +145,7 @@ export const routes = [
     path: '/profile',
     name: 'profile',
     component: () => import('@/views/ProfileView.vue'),
-    meta: { tab: 'profile', title: '我的' }
+    meta: { tab: 'profile', title: '我的', wide: true }
   },
   {
     path: '/profile/edit',

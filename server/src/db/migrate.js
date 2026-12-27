@@ -28,6 +28,7 @@ export function migrate(db) {
   }).immediate()
   db.exec('CREATE INDEX IF NOT EXISTS services_category ON services(status, category, id)')
   addColumnIfMissing(db, 'products', 'revision', 'INTEGER NOT NULL DEFAULT 0')
+  addColumnIfMissing(db, 'users', 'profile_revision', 'INTEGER NOT NULL DEFAULT 0')
   addColumnIfMissing(db, 'addresses', 'revision', 'INTEGER NOT NULL DEFAULT 0')
   addColumnIfMissing(db, 'pets', 'archived', 'INTEGER NOT NULL DEFAULT 0')
   addColumnIfMissing(db, 'pets', 'revision', 'INTEGER NOT NULL DEFAULT 0')

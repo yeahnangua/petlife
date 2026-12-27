@@ -1,5 +1,7 @@
+import { preferredPet } from '../repositories/petRepository.js'
 import { success } from '../utils/apiResponse.js'
 import {
+  choosePreferredPet,
   createUserPet,
   deleteUserPet,
   getPets,
@@ -12,10 +14,15 @@ import {
 export function listUserPets(req, res, next) {
   try {
     const list = getPets(req.app.locals.db, req.user.id, req.query.archived === '1')
-    res.json(success({ list }))
+    res.json(success({ list, preferred_pet: preferredPet(req.app.locals.db, req.user.id) }))
   } catch (error) {
     next(error)
   }
+}
+
+export function selectPreferredPet(req, res) {
+  const preferred_pet = choosePreferredPet(req.app.locals.db, req.user.id, req.body)
+  res.json(success({ preferred_pet }))
 }
 
 export function createPet(req, res, next) {

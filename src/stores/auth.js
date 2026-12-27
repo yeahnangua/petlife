@@ -48,10 +48,11 @@ export const useAuthStore = defineStore('mobile-auth', {
       }
       return this.token
     },
-    setSession({ token, user }) {
+    setSession({ token, user, preferred_pet }) {
       if (this.user && this.user.id !== user?.id) clearAccountState()
       this.token = token || ''
       this.user = user ?? null
+      useProfileStore().applyPreference(preferred_pet)
       this.checked = true
       setMobileToken(this.token)
     },
@@ -80,6 +81,7 @@ export const useAuthStore = defineStore('mobile-auth', {
         if (token !== this.token || token !== getMobileToken()) return false
         if (!data?.user?.id) throw new Error('暂时无法核对登录状态')
         this.user = data.user
+        useProfileStore().applyPreference(data.preferred_pet)
         this.checked = true
         this.error = ''
         return true
@@ -99,10 +101,7 @@ export const useAuthStore = defineStore('mobile-auth', {
 
       try {
         const data = await loginWithWechat()
-        this.setSession({
-          token: data.token,
-          user: data.user
-        })
+        this.setSession(data)
         return data
       } catch (error) {
         this.error = error instanceof Error ? error.message : '登录失败'

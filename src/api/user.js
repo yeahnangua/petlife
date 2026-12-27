@@ -40,6 +40,10 @@ export function getPets(archived = false) {
   return request(archived ? '/api/user/pets?archived=1' : '/api/user/pets')
 }
 
+export function setPreferredPet(pet_id, previous) {
+  return request('/api/user/pets/preferred', { method: 'PUT', body: { pet_id, previous } })
+}
+
 export function getPetJournal(id, before) {
   return request(withQuery(`/api/user/pets/${encodeURIComponent(id)}/journal`, { before }))
 }

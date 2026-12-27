@@ -5,6 +5,8 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 
 const userApi = vi.hoisted(() => ({
   getProfile: vi.fn(),
+  setPreferredPet: vi.fn(),
+  updateProfile: vi.fn(),
   getPets: vi.fn(),
   createPet: vi.fn(),
   updatePet: vi.fn(),
@@ -57,6 +59,55 @@ describe('profile and booking flow', () => {
     setActivePinia(createPinia())
     Object.values(userApi).forEach((mock) => mock.mockReset())
     Object.values(publicApi).forEach((mock) => mock.mockReset())
+  })
+
+  it('keeps independent member and pet reads, retries only the failed part and ignores outdated responses', async () => {
+    const store = useProfileStore()
+    const old = Promise.withResolvers()
+    const member = Promise.withResolvers()
+    userApi.getProfile.mockReturnValueOnce(member.promise)
+    userApi.getPets.mockReturnValueOnce(old.promise).mockRejectedValueOnce(new Error('档案服务暂不可用'))
+    const first = store.fetchProfile()
+    const stale = store.fetchPets()
+    await store.fetchPets()
+    expect(store.profileLoading).toBe(true)
+    expect(store.petsLoading).toBe(false)
+    member.resolve({ profile: { id: 'u1', nickname: '主账号' } })
+    old.resolve({ list: [{ id: 'old' }] })
+    await Promise.all([first, stale])
+    expect(store.petsError).toBe('档案服务暂不可用')
+    expect(store.profileError).toBe('')
+    expect(store.pets).toEqual([])
+    userApi.getPets.mockResolvedValueOnce({ list: [{ id: 'p1', type: 'dog' }], preferred_pet: { id: 'p1', type: 'dog' } })
+    await store.fetchPets()
+    expect(userApi.getProfile).toHaveBeenCalledTimes(1)
+    expect(store.activePetType).toBe('dog')
+    expect(store.petsError).toBe('')
+    userApi.setPreferredPet.mockResolvedValueOnce({ preferred_pet: null })
+    await store.preferPet(null)
+    expect(userApi.setPreferredPet).toHaveBeenCalledWith(null, 'p1')
+    expect(store.preferredPetId).toBeNull()
+  })
+
+  it('invalidates older profile reads on save and does not apply late writes to a new session', async () => {
+    const store = useProfileStore()
+    const old = Promise.withResolvers()
+    userApi.getProfile.mockReturnValueOnce(old.promise)
+    const load = store.fetchProfile()
+    userApi.updateProfile.mockResolvedValueOnce({ profile: { revision: 2, nickname: '新版' } })
+    await store.updateProfile({ revision: 1, nickname: '新版' })
+    old.resolve({ profile: { nickname: '旧版' } })
+    await load
+    expect(store.profile.nickname).toBe('新版')
+    expect(userApi.updateProfile).toHaveBeenCalledWith(expect.objectContaining({ revision: 1 }))
+    const write = Promise.withResolvers()
+    userApi.updateProfile.mockReturnValueOnce(write.promise)
+    const saving = store.updateProfile({ revision: 2, nickname: '其他账号' })
+    store.$reset()
+    write.resolve({ profile: { nickname: '其他账号' } })
+    await expect(saving).rejects.toThrow('登录状态已变化')
+    expect(store.profile).toBeNull()
+    expect(store.saveError).toBe('')
   })
 
   it('loads the real profile and pets into the profile store', async () => {

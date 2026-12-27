@@ -2,7 +2,7 @@ export function findUserById(db, userId) {
   return db
     .prepare(
       `
-        SELECT id, nickname, phone, avatar_url, member_level, points, created_at, updated_at
+        SELECT id, nickname, phone, avatar_url, member_level, points, profile_revision, created_at, updated_at
         FROM users
         WHERE id = ?
         LIMIT 1
@@ -45,7 +45,8 @@ export function updateUser(db, user) {
     .prepare(
       `
         UPDATE users
-        SET nickname = @nickname,
+        SET profile_revision = profile_revision + 1,
+            nickname = @nickname,
             phone = @phone,
             avatar_url = @avatar_url,
             updated_at = @updated_at
@@ -82,7 +83,19 @@ export function memberActivity(db, userId) {
     FROM bookings WHERE user_id=@userId AND status='completed' AND discount_amount>0
     ORDER BY time DESC, id DESC LIMIT 5
   `).all({ userId })
+  const nextVisit = visits.pending_service ? db.prepare(`
+    SELECT id, service_title_snapshot AS title, booking_date AS date, start_snapshot, time_slot_label_snapshot,
+           store_name_snapshot AS store, pet_name_snapshot AS pet
+    FROM bookings WHERE user_id=? AND status='pendingService'
+    ORDER BY booking_date, COALESCE(NULLIF(start_snapshot,''), time_slot_label_snapshot), id LIMIT 1
+  `).get(userId) : null
+  const pickup = orders.ready_for_pickup ? db.prepare(`
+    SELECT o.id, p.store_name AS store, p.business_hours AS hours
+    FROM orders o JOIN order_pickups p ON o.id=p.order_id
+    WHERE o.user_id=? AND o.status='readyForPickup' ORDER BY p.ready_at, o.id LIMIT 1
+  `).get(userId) : null
   return {
+    next_visit: nextVisit, ready_pickup: pickup,
     stats: { ...orders, ...visits, saved_amount: orders.product_savings + visits.service_savings },
     recent_savings: savings
   }

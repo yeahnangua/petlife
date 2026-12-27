@@ -65,6 +65,42 @@ describe('user profile, address, and pet apis', () => {
     expect((await request(app).get(result.body.data.file.url)).body).toEqual(image)
   })
 
+  it('remembers an owned active pet across sessions and clears the preference on archive or removal', async () => {
+    const { app, authHeader, db } = createSeededApp(cleanups)
+    const choose = (pet_id, previous) => request(app).put('/api/user/pets/preferred').set(authHeader).send({ pet_id, previous })
+    const preference = async () => (await request(app).get('/api/auth/session').set(authHeader).expect(200)).body.data.preferred_pet
+    expect(await preference()).toBeNull()
+    await choose('unknown', null).expect(404)
+    await choose('pet_001', null).expect(200)
+    await choose('pet_001', null).expect(200)
+    await choose('pet_002', null).expect(409)
+    migrate(db)
+    expect(await preference()).toEqual({ id: 'pet_001', type: 'cat' })
+    await choose('pet_002', 'pet_001').expect(200)
+    await request(app).put('/api/user/pets/pet_002/archive').set(authHeader).send({ revision: 0, archived: true }).expect(200)
+    expect(await preference()).toBeNull()
+    await choose('pet_002', null).expect(404)
+    await request(app).put('/api/user/pets/pet_002/archive').set(authHeader).send({ revision: 1, archived: false }).expect(200)
+    expect(await preference()).toBeNull()
+    await choose('pet_002', null).expect(200)
+    await choose(null, 'pet_002').expect(200)
+    expect(await preference()).toBeNull()
+    await choose('pet_002', null).expect(200)
+    await request(app).delete('/api/user/pets/pet_002').set(authHeader).send({ revision: 2 }).expect(200)
+    expect(await preference()).toBeNull()
+  })
+
+  it('does not let a stale editor replace newer member details', async () => {
+    const { app, authHeader } = createSeededApp(cleanups)
+    const load = async () => (await request(app).get('/api/user/profile').set(authHeader)).body.data.profile
+    const initial = await load()
+    const change = values => request(app).put('/api/user/profile').set(authHeader).send({ ...initial, ...values })
+    await change({ nickname: '慢'.repeat(41) }).expect(400)
+    expect((await change({ nickname: '小七' }).expect(200)).body.data.profile.revision).toBe(initial.revision + 1)
+    await change({ nickname: '另一个窗口' }).expect(409)
+    expect((await load()).nickname).toBe('小七')
+  })
+
   it('returns the fixed demo user profile', async () => {
     const { app, authHeader } = createSeededApp(cleanups)
 

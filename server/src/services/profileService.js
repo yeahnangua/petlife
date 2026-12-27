@@ -19,6 +19,7 @@ import {
 import {
   createPet,
   petActivity,
+  preferredPet,
   saveWeight,
   deletePet,
   findPetById,
@@ -138,6 +139,7 @@ function validatePetPayload(payload) {
 function mapProfile(db, userId, user) {
   return {
     id: user.id,
+    revision: user.profile_revision,
     nickname: user.nickname,
     phone: user.phone,
     avatar_url: user.avatar_url,
@@ -161,25 +163,36 @@ export function getProfile(db, userId) {
   return mapProfile(db, userId, user)
 }
 
-export function updateUserProfile(db, userId, payload) {
-  const currentUser = findUserById(db, userId)
-  if (!currentUser) {
-    throw new AppError(404, 40400, 'user not found')
-  }
+export function updateUserProfile(db, userId, payload = {}) {
+  return db.transaction(() => {
+    const current = findUserById(db, userId)
+    if (!current) throw new AppError(404, 40400, '用户不存在')
+    if (payload.revision !== undefined && payload.revision !== current.profile_revision) {
+      throw new AppError(409, 40900, '资料已在其他页面更新，请查看最新资料后再修改')
+    }
+    const profile = validateProfilePayload(payload)
+    if (profile.nickname.length > 40) throw new AppError(400, 40000, '昵称最多 40 字')
+    updateUser(db, { id: userId, ...profile, updated_at: now() })
+    return getProfile(db, userId)
+  }).immediate()
+}
 
-  const profile = validateProfilePayload(payload)
-  const record = {
-    id: userId,
-    ...profile,
-    updated_at: now()
-  }
-
-  updateUser(db, record)
-
-  return mapProfile(db, userId, {
-    ...currentUser,
-    ...record
-  })
+export function choosePreferredPet(db, userId, { pet_id, previous } = {}) {
+  return db.transaction(() => {
+    const current = preferredPet(db, userId)
+    if (pet_id === current?.id && current) return current
+    if (previous !== (current?.id ?? null)) throw new AppError(409, 40900, '常用宠物已变更，请刷新档案后再试')
+    if (pet_id === null) {
+      db.prepare('DELETE FROM pet_preferences WHERE user_id=?').run(userId)
+      return null
+    }
+    if (typeof pet_id !== 'string' || !findPetById(db, userId, pet_id)) {
+      throw new AppError(404, 40400, '宠物不存在或已归档，请刷新档案')
+    }
+    db.prepare(`INSERT INTO pet_preferences(user_id, pet_id) VALUES (?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET pet_id=excluded.pet_id`).run(userId, pet_id)
+    return preferredPet(db, userId)
+  }).immediate()
 }
 
 export function getAddresses(db, userId) {

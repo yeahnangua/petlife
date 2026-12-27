@@ -93,7 +93,7 @@ describe('verified purchase and appointment reviews', () => {
       .send({ stars: 3, content: '已收到' })
     db.exec("UPDATE orders SET status='pendingReceipt'")
     await write().expect(409)
-    db.exec(`INSERT INTO users SELECT 'second',nickname,phone,avatar_url,member_level,points,created_at,updated_at FROM users;
+    db.exec(`INSERT INTO users(id,nickname,phone,avatar_url,member_level,points,created_at,updated_at) SELECT 'second',nickname,phone,avatar_url,member_level,points,created_at,updated_at FROM users;
       UPDATE orders SET status='completed', user_id='second'`)
     await write().expect(404)
     db.exec("UPDATE orders SET user_id='u_demo_001'")
