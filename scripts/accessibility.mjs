@@ -14,7 +14,7 @@ const storefront = [
 ]
 const operations = [
   '/login', '/', '/orders', '/bookings', '/products', '/products?ledger', '/products?editor', '/services?editor', '/products?upload', '/stores', '/services',
-  '/categories', '/time-slots', '/coupons', '/reviews', '/schedule', '/support', '/support/order/order_001'
+  '/categories', '/time-slots', '/coupons', '/reviews', '/schedule', '/stock-plan', '/stock-plan?receipt', '/support', '/support/order/order_001'
 ]
 const widths = [320, 390, 768, 1024, 1360]
 const failures = []
@@ -80,6 +80,10 @@ async function audit(base, paths) {
     }
     if (path.endsWith('?picked')) await page.getByRole('button', { name: /^选 1 件/ }).first().click()
     if (path === '/compare') await page.locator('thead th').nth(2).waitFor()
+    if (path.endsWith('?receipt')) {
+      await page.getByRole('button', { name: '加入清单', exact: true }).first().click()
+      await page.getByRole('button', { name: '核对入库' }).click()
+    }
     if (path === '/products?ledger') {
       await page.getByRole('button', { name: /调库存/ }).first().click()
       await page.getByLabel('变动类型').waitFor()

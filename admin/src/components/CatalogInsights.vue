@@ -43,6 +43,7 @@ const tabs = { products: '商品', services: '服务' }
         </div>
         <b :class="{ out: item.sold_out }">{{ item.sold_out ? '缺货' : '余 ' + item.stock + ' 件' }}</b>
       </RouterLink>
+      <footer><RouterLink to="/stock-plan">核对补货建议与批量入库 <IconSvg name="arrow-right" :size="14" /></RouterLink></footer>
       <p v-if="stock?.length">优先显示订阅人数多的缺货和低库存商品。</p>
     </section>
   </aside>
@@ -56,6 +57,7 @@ header div { padding: 3px; border-radius: 12px; background: #f0f4ee; gap: 2px; }
 button { background: transparent; font-size: 13px; border: 0; border-radius: 9px; padding: 0 11px; min-height: 34px; }
 button[aria-pressed=true] { background: white; color: #1a533e; font-weight: 660; box-shadow: 0 1px 4px #12371817; }
 a { text-decoration: none; min-height: 40px; }
+footer a { color: #194c39; font-weight: 650; }
 header a { color: #236044; font-weight: 600; font-size: 13px; }
 section > a { padding: 12px 0; }
 section > a + a { border-top: 1px solid #edf0e9; }

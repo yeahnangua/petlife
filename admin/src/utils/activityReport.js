@@ -20,10 +20,14 @@ export function activityCsv(rows) {
 }
 
 export function downloadActivity(rows) {
-  const url = URL.createObjectURL(new Blob([activityCsv(rows)], { type: 'text/csv;charset=utf-8' }))
+  downloadCsv(activityCsv(rows), 'PetLife-' + rows[0].day + '-' + rows.at(-1).day + '.csv')
+}
+
+export function downloadCsv(content, name) {
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = 'PetLife-' + rows[0].day + '-' + rows.at(-1).day + '.csv'
+  link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

@@ -154,3 +154,11 @@ export function getInventory(id, before) {
 export function adjustInventory(id, body) {
   return request(`/api/admin/products/${encodeURIComponent(id)}/inventory`, { method: 'POST', body })
 }
+
+export function getStockPlan(query, signal) {
+  return request(withQuery('/api/admin/stock-plan', query), { signal })
+}
+
+export function receiveStock(items, note) {
+  return request('/api/admin/stock-plan/receive', { method: 'POST', body: { items, note } })
+}

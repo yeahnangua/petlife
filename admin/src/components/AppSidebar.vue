@@ -6,7 +6,7 @@ import IconSvg from './IconSvg.vue'
 const menu = [
   ['概览', '/', 'home'], ['订单', '/orders', 'order'], ['预约', '/bookings', 'calendar'],
   ['日程', '/schedule', 'clock'], ['售后', '/support', 'chat'], ['评价', '/reviews', 'star'],
-  ['分类', '/categories', 'category'], ['商品', '/products', 'box'], ['服务', '/services', 'service'],
+  ['分类', '/categories', 'category'], ['商品', '/products', 'box'], ['补货', '/stock-plan', 'truck'], ['服务', '/services', 'service'],
   ['门店', '/stores', 'location'], ['时段', '/time-slots', 'clock'], ['优惠券', '/coupons', 'coupon']
 ]
 const nav = ref(null)

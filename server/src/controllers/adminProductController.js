@@ -1,3 +1,4 @@
+import { stockPlan, receiveStock } from '../services/stockPlan.js'
 import { getInventory, adjustInventory } from '../services/inventory.js'
 import { success } from '../utils/apiResponse.js'
 import {
@@ -62,4 +63,12 @@ export function inventoryHistory(req, res) {
 
 export function adjustStock(req, res) {
   res.json(success(adjustInventory(req.app.locals.db, req.params.id, req.body)))
+}
+
+export function getStockPlan(req, res) {
+  res.json(success(stockPlan(req.app.locals.db, req.query)))
+}
+
+export function receiveStockBatch(req, res) {
+  res.json(success(receiveStock(req.app.locals.db, req.body ?? {})))
 }

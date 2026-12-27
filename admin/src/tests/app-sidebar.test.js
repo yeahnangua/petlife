@@ -14,6 +14,7 @@ async function mountSidebar(path) {
         children: [
           { path: '', component: page },
           { path: 'categories', component: page },
+          { path: 'stock-plan', component: page },
           { path: 'products', component: page },
           { path: 'services', component: page },
           { path: 'stores', component: page },
