@@ -1,181 +1,199 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import IconSvg from '@/components/IconSvg.vue'
+import ActivityTrend from '@/components/ActivityTrend.vue'
+import CatalogInsights from '@/components/CatalogInsights.vue'
 import { getDashboard } from '@/api/operations'
 import { downloadActivity } from '@/utils/activityReport'
+import { dayOffset, validDay } from '../../../src/lib/care.js'
 
+const route = useRoute()
+const router = useRouter()
 const summary = ref(null)
 const loading = ref(false)
 const error = ref('')
 const updated = ref('')
-const period = ref(7)
-const selected = ref(null)
 const tasks = [
-  ['orders', '待发货订单', '/orders?status=pendingShipment', 'truck'],
+  ['orders', '待发货', '/orders?status=pendingShipment', 'truck'],
+  ['preparing', '自提待备货', '/orders?status=pendingPreparation', 'box'],
   ['bookings', '待服务预约', '/bookings?status=pendingService', 'calendar'],
-  ['soldOut', '在售缺货商品', '/products?stock=soldOut', 'box']
+  ['soldOut', '在售缺货', '/products?stock=soldOut', 'category']
+]
+const links = [
+  ['ready', '待自提', '/orders?status=readyForPickup', '单'],
+  ['inTransit', '待收货', '/orders?status=pendingReceipt', '单'],
+  ['support', '待回复', '/support', '条'],
+  ['reviews', '待审核评价', '/reviews', '条'],
+  ['lowStock', '低库存', '/products?stock=low', '款']
 ]
 const categories = [
   ['products', '商品', 'box'], ['services', '服务', 'service'],
   ['stores', '门店', 'location'], ['categories', '分类', 'category']
 ]
 const rows = computed(() => summary.value?.activity || [])
-const peak = computed(() => Math.max(1, ...rows.value.flatMap(day => [day.orders, day.bookings])))
-const total = key => rows.value.reduce((sum, day) => sum + (day[key] ?? 0), 0)
-const money = amount => '¥' + (amount ?? 0).toLocaleString('zh-CN')
-const current = computed(() => rows.value.find(row => row.day === selected.value) || rows.value.at(-1))
-const showDay = index => period.value === 7 || [0, 7, 14, 21, 29].includes(index)
-const label = day => day.day + '，订单 ' + day.orders + '，预约 ' + day.bookings
-
-async function refresh(days = period.value) {
-  if (loading.value) return
+const period = computed(() => summary.value?.period ?? 7)
+const start = computed(() => rows.value[0]?.day || '')
+const end = computed(() => rows.value.at(-1)?.day || '')
+const today = computed(() => summary.value?.today || end.value)
+const historical = computed(() => end.value < today.value)
+const daysQuery = computed(() => route.query.days === '30' ? 30 : 7)
+const endQuery = computed(() => validDay(route.query.end) ? route.query.end : undefined)
+let sequence = 0
+async function refresh() {
+  const ticket = ++sequence
+  const days = daysQuery.value
   loading.value = true
   error.value = ''
   try {
-    const data = await getDashboard(days)
+    const data = await getDashboard(days, endQuery.value)
+    if (ticket !== sequence) return
     if (!data.counts || !Array.isArray(data.activity)) throw new Error('概览数据不完整，请刷新重试')
-    if (days !== period.value) selected.value = null
-    period.value = days
-    summary.value = data
+    summary.value = { ...data, period: days }
     updated.value = new Date().toLocaleTimeString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' })
   } catch (err) {
-    error.value = err.message || '暂时无法加载概览'
+    if (ticket === sequence) error.value = err.message || '暂时无法加载概览'
   } finally {
-    loading.value = false
+    if (ticket === sequence) loading.value = false
   }
 }
-onMounted(() => refresh())
+function change(days, day) {
+  const cutoff = day && day < today.value ? day : undefined
+  if (daysQuery.value === days && endQuery.value === cutoff) return
+  router.replace({ query: { days: days === 30 ? 30 : undefined, end: cutoff } })
+}
+function jump(day) { change(period.value, day) }
+function move(direction) {
+  if (end.value) jump(dayOffset(end.value, direction * period.value))
+}
+watch([daysQuery, endQuery], () => {
+  if (route.name === 'dashboard') refresh()
+}, { immediate: true })
+onBeforeUnmount(() => ++sequence)
 </script>
 
 <template>
   <section class="dashboard" :aria-busy="loading">
-    <header>
-      <h2>待处理</h2>
+    <header class="live-head">
+      <h2>实时待办</h2>
       <span v-if="updated">更新于 {{ updated }}</span>
-      <button type="button" :disabled="loading" @click="refresh()">{{ loading ? '更新中…' : '刷新概览' }}</button>
+      <button type="button" :disabled="loading" @click="refresh">{{ loading ? '更新中…' : '刷新概览' }}</button>
     </header>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <div v-if="summary" class="tasks">
-      <RouterLink v-for="[id, labelText, path, icon] in tasks" :key="id" :to="path" :data-test="'stat-' + id">
-        <IconSvg :name="icon" :size="24" />
-        {{ labelText }}<strong>{{ summary.counts[id] }}</strong>
-        <IconSvg name="arrow-right" :size="18" />
-      </RouterLink>
-    </div>
-    <div v-if="summary" class="shortcuts">
-      <RouterLink to="/support">待回复 {{ summary.counts.support ?? 0 }} 条 <IconSvg name="arrow-right" :size="15" /></RouterLink>
-      <RouterLink to="/reviews">待审核评价 {{ summary.counts.reviews ?? 0 }} 条 <IconSvg name="arrow-right" :size="15" /></RouterLink>
-      <RouterLink to="/orders?status=pendingPreparation">待备货 {{ summary.counts.preparing ?? 0 }} 单 <IconSvg name="arrow-right" :size="15" /></RouterLink>
-      <RouterLink to="/orders?status=readyForPickup">待自提 {{ summary.counts.ready ?? 0 }} 单 <IconSvg name="arrow-right" :size="15" /></RouterLink>
-      <RouterLink to="/orders?status=pendingReceipt">待收货 {{ summary.counts.inTransit ?? 0 }} 单 <IconSvg name="arrow-right" :size="15" /></RouterLink>
-      <RouterLink to="/products?stock=low" data-test="stat-lowStock">
-        低库存 {{ summary.counts.lowStock ?? 0 }} 款（剩余 1–{{ summary.lowStockThreshold || 10 }} 件）<IconSvg name="arrow-right" :size="15" />
-      </RouterLink>
-    </div>
-    <div v-if="summary" class="overview">
-      <section class="trend">
-        <header>
+    <p v-if="error" class="alert" role="alert">
+      {{ error }}{{ summary ? '，仍显示上次载入的结果' : '' }}
+      <button v-if="endQuery" @click="change(7)">返回近 7 天</button>
+    </p>
+    <div v-if="loading && !summary" class="skeleton" role="status">正在读取运营数据…</div>
+    <template v-if="summary">
+      <nav class="tasks" aria-label="运营待办">
+        <RouterLink v-for="[id, labelText, path, icon] in tasks" :key="id" :to="path" :data-test="'stat-' + id">
+          <IconSvg :name="icon" :size="22" />
+          <span>{{ labelText }}</span><strong>{{ summary.counts[id] ?? 0 }}</strong>
+          <IconSvg name="arrow-right" :size="17" />
+        </RouterLink>
+      </nav>
+      <nav class="links" aria-label="其他待办">
+        <RouterLink v-for="[id, labelText, path, unit] in links" :key="id" :to="path" :data-test="'stat-' + id">
+          {{ labelText }}<strong :class="{ pending: summary.counts[id] }">{{ summary.counts[id] ?? 0 }} {{ unit }}</strong>
+          <IconSvg name="arrow-right" :size="14" />
+        </RouterLink>
+      </nav>
+      <section class="report">
+        <header class="report-head">
           <h2>经营趋势</h2>
           <div class="period" role="group" aria-label="统计周期">
             <button v-for="n in [7, 30]" :key="n" :aria-pressed="period === n" :disabled="loading"
-              @click="period !== n && refresh(n)">近 {{ n }} 天</button>
+              @click="change(n, end)">{{ historical ? '' : '近 ' }}{{ n }} 天</button>
           </div>
-          <button :disabled="loading || !rows.length" @click="downloadActivity(rows)">导出 CSV</button>
+          <button :disabled="loading || !rows.length" class="export" @click="downloadActivity(rows)">导出 CSV</button>
         </header>
-        <div class="amounts">
-          <div>订单应付<strong>{{ money(total('orderAmount')) }}</strong></div>
-          <div>预约应付<strong>{{ money(total('bookingAmount')) }}</strong></div>
+        <div v-if="rows.length" class="dates">
+          <button aria-label="上一个周期" :disabled="loading || start <= '1900-02-01'" @click="move(-1)"><IconSvg name="back" :size="17" /></button>
+          <span>{{ start }} 至</span>
+          <input type="date" :value="end" aria-label="统计截止日期" :min="'1900-02-01'" :max="today" :disabled="loading" @change="jump($event.target.value)" />
+          <button aria-label="下一个周期" :disabled="loading || !historical" @click="move(1)"><IconSvg name="arrow-right" :size="17" /></button>
+          <button v-if="historical" :disabled="loading" @click="jump(today)">回到今天</button>
+          <small v-if="summary.previous?.length">上期 {{ summary.previous[0].day }} 至 {{ summary.previous.at(-1).day }}</small>
         </div>
-        <div class="legend">
-          <span>新增订单 <b>{{ total('orders') }}</b></span>
-          <span>新增预约 <b>{{ total('bookings') }}</b></span>
-        </div>
-        <div class="chart" :class="{ monthly: period === 30 }">
-          <div class="days" role="group" aria-label="按日期查看详情">
-            <button v-for="(day, index) in rows" :key="day.day" :aria-label="label(day)" :title="label(day)"
-              :aria-pressed="day === current" @click="selected = day.day" @focus="selected = day.day">
-              <span class="bars" aria-hidden="true">
-                <span v-for="key in ['orders','bookings']" :key="key"
-                  :style="{ height: day[key] / peak * 100 + '%' }"></span>
-              </span>
-              <time :datetime="day.day">{{ showDay(index) ? day.day.slice(5).replace('-', '/') : '' }}</time>
-            </button>
+        <div class="overview">
+          <div class="data">
+            <ActivityTrend :rows="rows" :previous="summary.previous" :latest="summary.latest" @jump="jump" />
+            <p>按北京时间的创建日期统计。新增含取消记录，有效笔数和应付金额排除已取消记录。应付已扣优惠并包含配送费，实际收款需另行核对。</p>
           </div>
+          <CatalogInsights :leaders="summary.leaders" :stock="summary.stock" :threshold="summary.lowStockThreshold || 10" />
         </div>
-        <p class="day-detail" v-if="current" aria-live="polite">
-          <strong>{{ current.day }}</strong>
-          <span>订单 {{ current.orders }} 笔 · {{ money(current.orderAmount) }}</span>
-          <span>预约 {{ current.bookings }} 笔 · {{ money(current.bookingAmount) }}</span>
-          <span>已取消 {{ (current.cancelledOrders || 0) + (current.cancelledBookings || 0) }} 笔</span>
-        </p>
-        <p>按北京时间的创建日期统计。新增含已取消记录，应付金额扣除优惠、排除已取消记录，订单含运费。</p>
       </section>
-      <section class="catalog">
-        <h2>店铺资料</h2>
+      <nav class="catalog" aria-label="店铺资料">
         <RouterLink v-for="[id, text, icon] in categories" :key="id" :to="'/' + id" :data-test="'stat-' + id">
           <IconSvg :name="icon" :size="18" />{{ text }}<strong>{{ summary.counts[id] }}</strong>
-          <IconSvg name="arrow-right" :size="16" />
+          <IconSvg name="arrow-right" :size="15" />
         </RouterLink>
-      </section>
-    </div>
+      </nav>
+    </template>
   </section>
 </template>
 
 <style scoped>
-.dashboard { --green: #246149; --gold: #d9983e; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
-header, a, .legend, .legend span, .shortcuts, .day-detail { display: flex; align-items: center; gap: 10px; }
-header, .shortcuts, .day-detail, .legend { flex-wrap: wrap; }
-header > span, .trend p { font-size: 12px; color: #59685d; }
-header h2, .catalog strong { margin-right: auto; }
-header button, .shortcuts a { padding: 9px 14px; background: #eff4ec; color: var(--green); border: 0; border-radius: 12px; }
-.shortcuts { margin-top: -8px; }
-.shortcuts a { font-size: 13px; background: #f7f8f4; gap: 5px; }
-a { text-decoration: none; border-radius: 18px; }
-a:hover, header button:hover { box-shadow: inset 0 0 0 2px #81a28e; }
-.tasks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.tasks a { display: grid; grid-template-columns: 26px 1fr auto; background: #ecf4eb; padding: 20px 24px; }
-.tasks a:first-child { background: #194b3a; color: #fff; }
-.tasks a:last-child { background: #fff3dc; color: #6d461c; }
-.tasks strong { grid-column: 1 / 3; font-size: 36px; line-height: 1.2; }
-.overview { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(230px, 1fr); gap: 18px; }
-.overview section { min-width: 0; border: 1px solid #e3e9e0; border-radius: 20px; padding: 22px; }
-.trend header { gap: 8px; }
-.trend header button { font-size: 13px; padding: 8px 10px; }
-.period { display: flex; border-radius: 11px; background: #eff4ec; }
-.period button[aria-pressed=true] { background: #194b3a; color: white; }
-.amounts { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-block: 20px 8px; font-size: 13px; }
-.amounts strong { display: block; font-size: clamp(19px, 2.4vw, 28px); overflow-wrap: anywhere; }
-.legend { margin-top: 12px; font-size: 13px; }
-.legend span { gap: 6px; }
-.legend span::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
-.legend span + span::before, .bars span + span { background: var(--gold); }
-.chart { margin: 14px -6px 8px; padding: 6px; overflow-x: auto; }
-.days { display: flex; text-align: center; font-variant-numeric: tabular-nums; }
-.days button { flex: 1; min-width: 0; padding: 0; font-size: 12px; background: transparent; border: none; border-radius: 8px; }
-.days button:hover, .days [aria-pressed=true] { background: #ecf4eb; }
-.days button:focus-visible { z-index: 1; }
-.monthly .days { min-width: 720px; }
-.days time { display: block; white-space: nowrap; line-height: 28px; min-height: 28px; }
-.monthly button:last-child time { float: right; }
-.bars { height: 128px; border-bottom: 1px solid #dce4d9; display: flex; align-items: end; justify-content: center; gap: 8%; margin-top: 6px; background: repeating-linear-gradient(0deg, #e8eee7 0 1px, transparent 1px 33.33%); }
-.bars span { background: var(--green); width: min(32%, 20px); border-radius: 6px 6px 0 0; }
-.trend .day-detail { background: #f6f8f4; color: #264d3c; padding: 10px; border-radius: 10px; margin-bottom: 10px; gap: 4px 14px; }
-.catalog { display: grid; gap: 8px; align-content: start; }
-.catalog a { padding: 13px; background: #f6f8f4; border-radius: 12px; }
-.catalog strong { margin-left: auto; margin-right: 0; font-size: 18px; }
-[role=alert] { color: #a1422e; }
-@media (max-width: 1080px) {
-  .overview { grid-template-columns: minmax(0, 1fr); }
-  .tasks a { padding: 16px; }
+.dashboard { --green: #1d563e; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
+.live-head, .report-head, .dates, .period, .links, .links a, .catalog a { display: flex; align-items: center; gap: 10px; }
+.live-head, .report-head, .dates, .links { flex-wrap: wrap; }
+.live-head h2, .report-head h2 { margin-right: auto; }
+.live-head span, .data p, .dates small { color: #55685e; font-size: 13px; }
+.data p { margin: 12px 4px 0; line-height: 1.7; }
+.skeleton, .alert { padding: 20px; background: #fff; border-radius: 16px; }
+.alert { color: #9d3625; }
+a { text-decoration: none; }
+header button, .dates button, .alert button, .dates input { min-height: 40px; padding: 0 14px; border: 1px solid #d8e3d9; border-radius: 12px; background: white; color: var(--green); font-weight: 570; }
+.tasks, .catalog { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; }
+.tasks a { display: grid; grid-template-columns: 24px minmax(0,1fr) auto; align-items: center; gap: 9px; border-radius: 20px; padding: 18px 21px; background: #dfeee2; color: #194b38; font-weight: 610; font-size: 15px; }
+.tasks a:first-child { color: white; background: #1a4f3c; }
+.tasks a:nth-child(3) { background: #e1ecee; color: #214955; }
+.tasks a:last-child { color: #764813; background: #ffedc8; }
+.tasks strong { grid-column: 1/3; font-size: 34px; font-weight: 710; line-height: 1.13; }
+.tasks svg:last-child { grid-row: 1 / 3; grid-column: 3; }
+.links { gap: 8px; }
+.links a, .catalog a { background: #fff; padding: 8px 14px; gap: 7px; border-radius: 12px; min-height: 41px; }
+.links strong { font-size: 15px; color: #53685a; }
+.links .pending { color: #99431d; }
+.report { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; margin-top: 9px; }
+.period { border-radius: 14px; background: #e5ebe0; gap: 3px; padding: 3px; }
+.period button { background: transparent; padding-inline: 13px; min-height: 36px; border: 0; }
+.period [aria-pressed=true] { color: #fff; background: var(--green); }
+.dates { gap: 5px; min-width: 0; }
+.dates button { padding-inline: 10px; display: grid; place-items: center; }
+.dates input { min-width: 0; padding-inline: 8px; max-width: 151px; font-weight: 500; }
+.dates small { margin-left: auto; }
+.overview { display: grid; grid-template-columns: minmax(0,1fr) minmax(300px, .48fr); gap: 18px; align-items: start; }
+.overview :deep(.panel) { background: white; border: 1px solid #e6ebe3; border-radius: 21px; padding: 21px; box-shadow: 0 6px 20px #283e2905; }
+.catalog a { padding: 14px 17px; }
+.catalog strong { margin-left: auto; font-size: 17px; }
+@media (hover:hover) {
+  a:hover, header button:not(:disabled):hover, .dates button:not(:disabled):hover { box-shadow: inset 0 0 0 2px #739981; }
 }
-@media (max-width: 700px) {
-  .tasks { grid-template-columns: 1fr; gap: 8px; }
-  .tasks a { display: flex; padding: 14px 16px; border-radius: 14px; }
-  .tasks strong { font-size: 24px; margin-left: auto; }
-  .overview section { padding: 16px 10px; }
-  .days button { font-size: 10px; }
-  .catalog { grid-template-columns: 1fr 1fr; }
-  .catalog h2 { grid-column: 1 / -1; }
-  .catalog a { padding: 10px 6px; gap: 4px; }
+@media (max-width:1210px) {
+  .overview { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width:1060px) {
+  .tasks a { padding: 15px; gap: 6px; font-size: 14px; }
+}
+@media (max-width:700px) {
+  .tasks, .catalog { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  .tasks a { grid-template-columns: 23px minmax(0,1fr); padding: 14px 16px; border-radius: 16px; }
+  .tasks svg:last-child { grid-row: 2; grid-column: 2; justify-self: end; }
+  .tasks strong { font-size: 26px; }
+  .dates small { display: block; width: 100%; margin: 4px 0 0; }
+  .links a { font-size: 13px; padding: 6px 10px; }
+  .report { margin-top: 4px; }
+  .overview :deep(.panel) { padding: 15px; border-radius: 17px; }
+}
+@media (max-width: 460px) {
+  .dashboard { gap: 12px; }
+  .report-head { gap: 6px; }
+  .report-head button, .live-head button { padding-inline: 10px; font-size: 13px; }
+  h2 { font-size: 18px; }
+  .dates { font-size: 13px; }
+  .dates button { min-height: 37px; padding-inline: 8px; }
+  .dates input { min-height: 37px; padding-inline: 4px; max-width: 135px; }
+  .links { gap: 6px; }
 }
 </style>

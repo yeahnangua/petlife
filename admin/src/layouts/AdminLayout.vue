@@ -9,7 +9,7 @@ import AppSidebar from '@/components/AppSidebar.vue'
     <AppSidebar />
     <div class="admin-layout__main">
       <AppHeader />
-      <main id="admin-content" ref="content" tabindex="-1" class="admin-layout__content">
+      <main id="admin-content" ref="content" tabindex="-1" class="admin-layout__content" :class="{ overview: $route.name === 'dashboard' }">
         <router-view />
       </main>
     </div>
@@ -46,6 +46,8 @@ import AppSidebar from '@/components/AppSidebar.vue'
   background: #fff;
   box-shadow: 0 14px 42px rgba(61, 42, 26, 0.06);
 }
+
+.admin-layout__content.overview { background: transparent; padding: 0; box-shadow: none; }
 
 @media (max-width: 900px) {
   .admin-layout {

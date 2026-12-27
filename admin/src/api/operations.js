@@ -13,8 +13,8 @@ function withQuery(path, query = {}) {
   return queryString ? `${path}?${queryString}` : path
 }
 
-export function getDashboard(days = 7) {
-  return request(withQuery('/api/admin/dashboard', { days: days === 7 ? undefined : days }))
+export function getDashboard(days = 7, end) {
+  return request(withQuery('/api/admin/dashboard', { days: days === 7 ? undefined : days, end }))
 }
 
 export function listOrders(query = {}) {

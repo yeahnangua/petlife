@@ -8,7 +8,7 @@ import {
 
 export function listAdminOrders(req, res, next) {
   try {
-    if (['page', 'pageSize', 'q'].some(key => key in req.query)) {
+    if (['page', 'pageSize', 'q', 'created', 'delivery'].some(key => key in req.query)) {
       return res.json(success(operationPage(req.app.locals.db, 'orders', req.query)))
     }
     const list = getAdminOrders(req.app.locals.db, req.query)

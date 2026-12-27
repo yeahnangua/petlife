@@ -28,6 +28,9 @@ export function useOperationPage(kind) {
     set: status => router.replace({ query: { ...route.query, status: status || undefined } })
   })
 
+  const created = computed(() => typeof route.query.created === 'string' ? route.query.created : '')
+  const delivery = computed(() => isOrder && ['shipping', 'pickup'].includes(route.query.delivery) ? route.query.delivery : '')
+
   function refresh() {
     return goPage(pages.value?.page ?? 1)
   }
@@ -38,7 +41,10 @@ export function useOperationPage(kind) {
     message.value = ''
     pending.value = null
     // Store actions keep the error in state for display alongside the retry button.
-    return load(statusFilter.value, { page, q: query.value.trim() }).then(rows => {
+    const params = { page, q: query.value.trim() }
+    if (created.value) params.created = created.value
+    if (delivery.value) params.delivery = delivery.value
+    return load(statusFilter.value, params).then(rows => {
       if (route.query.number) {
         const match = rows?.find(item => item[isOrder ? 'order_no' : 'booking_no'] === route.query.number)
         if (match && match.id !== current.value?.id) return selectItem(match.id)
@@ -86,7 +92,7 @@ export function useOperationPage(kind) {
     }
   }
 
-  watch(statusFilter, () => goPage(1), { immediate: true })
+  watch([statusFilter, created, delivery], () => goPage(1), { immediate: true })
   watch(query, () => {
     clearTimeout(timer)
     pending.value = null

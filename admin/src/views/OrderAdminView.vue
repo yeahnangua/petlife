@@ -1,4 +1,5 @@
 <script setup>
+import OperationFilters from '@/components/OperationFilters.vue'
 import OperationPages from '@/components/OperationPages.vue'
 import { formatStoreTime } from '../../../src/lib/storeTime.js'
 import PickupHandoff from '@/components/PickupHandoff.vue'
@@ -27,6 +28,7 @@ const { query, records, searching, pages, goPage, selected, statusFilter, pendin
         <button type="button" class="button-primary" :disabled="operationsStore.submitting" @click="refresh">刷新</button>
       </div>
     </div>
+    <OperationFilters orders :disabled="operationsStore.submitting" />
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="operationsStore.error && !operationsStore.currentOrder?.pickup" role="alert" class="operations-page__error">{{ operationsStore.error }}</p>
     <div class="operations-page__layout">

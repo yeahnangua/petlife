@@ -1,5 +1,6 @@
 import { AppError } from '../utils/appError.js'
-import { scheduledAt } from '../utils/storeTime.js'
+import { reportWindow } from '../utils/reportWindow.js'
+import { scheduledAt, getStoreDateTime } from '../utils/storeTime.js'
 
 // Only list fields appear here. Addresses, notes, phones and line item details
 // belong to the selected record, not the entire queue.
@@ -36,6 +37,19 @@ export function operationPage(db, kind, query) {
   }
   const params = {}
   const clauses = []
+  if (query.created !== undefined) {
+    const range = reportWindow(query.created, 1, getStoreDateTime().date)
+    params.first = range.first
+    params.next = range.next
+    clauses.push('created_at >= @first AND created_at < @next')
+  }
+  if (query.delivery !== undefined) {
+    if (kind !== 'orders' || !['pickup', 'shipping'].includes(query.delivery)) {
+      throw new AppError(400, 40000, '请选择配送或自提')
+    }
+    const pickup = 'EXISTS(SELECT 1 FROM order_pickups p WHERE p.order_id=orders.id)'
+    clauses.push(query.delivery === 'pickup' ? pickup : 'NOT ' + pickup)
+  }
   if (status) {
     params.status = status
     clauses.push('status = @status')

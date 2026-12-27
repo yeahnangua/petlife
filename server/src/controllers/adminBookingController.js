@@ -9,7 +9,7 @@ import {
 
 export function listAdminBookings(req, res, next) {
   try {
-    if (['page', 'pageSize', 'q'].some(key => key in req.query)) {
+    if (['page', 'pageSize', 'q', 'created'].some(key => key in req.query)) {
       return res.json(success(operationPage(req.app.locals.db, 'bookings', req.query)))
     }
     const list = getAdminBookings(req.app.locals.db, req.query)
