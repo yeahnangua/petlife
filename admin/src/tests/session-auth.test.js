@@ -93,6 +93,16 @@ describe('admin session auth', () => {
     expect(localStorage.length).toBe(0)
   })
 
+  it('shows the next login opportunity when the server is busy', async () => {
+    const { wrapper } = await mountAdminApp('/')
+    global.fetch.mockResolvedValueOnce(createApiResponse({ retry_after: 23 }, 429))
+    await wrapper.get('input[type=password]').setValue('demo')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role=alert]').text()).toContain('23 秒后重试')
+    expect(localStorage.length).toBe(0)
+  })
+
   it('opens the dashboard with a session marker', async () => {
     const { router, wrapper } = await mountAdminApp('/', 'demo-admin-key')
 

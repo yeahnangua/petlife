@@ -8,7 +8,6 @@ import { apiCache } from './middleware/apiCache.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import { notFound } from './middleware/notFound.js'
 import { securityHeaders } from './middleware/securityHeaders.js'
-import { createRateLimiter } from './middleware/rateLimit.js'
 import { createAuthRouter } from './routes/auth.js'
 import { createAdminRouter } from './routes/admin.js'
 import { createPublicRouter } from './routes/public.js'
@@ -84,9 +83,8 @@ export function createApp(overrides = {}) {
   app.use(apiCache)
   app.use('/uploads', express.static(config.uploadDir))
   app.use('/api/public', createPublicRouter())
-  app.use('/api/auth', createRateLimiter({ max: 30, key: req => req.ip + ':auth' }), createAuthRouter())
+  app.use('/api/auth', createAuthRouter())
   app.use('/api/user', createUserRouter())
-  app.use('/api/admin/session', createRateLimiter({ windowMs: 60_000, max: 12, key: req => req.ip + ':admin-login' }))
   app.use('/api/admin', createAdminRouter())
   app.use('/api/wechat', createWechatRouter())
   app.use(notFound)

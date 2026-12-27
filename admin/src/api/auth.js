@@ -21,6 +21,9 @@ export async function createSession(key) {
     method: 'POST', headers: { 'x-admin-key': key }, credentials: 'same-origin', redirect: 'error'
   }, '暂时无法连接后台，请稍后再试', 15000)
   if (response.status === 401) throw new Error('管理员密钥无效，请重新输入。')
+  if (response.status === 429 && Number.isSafeInteger(payload?.data?.retry_after)) {
+    throw new Error(`登录尝试过于频繁，请在 ${payload.data.retry_after} 秒后重试。`)
+  }
   const marker = payload?.data?.marker
   if (!response.ok || payload?.code !== 0 || !marker || typeof marker !== 'string') {
     throw new Error('登录失败，请检查后台服务后重试。')

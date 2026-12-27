@@ -1,3 +1,4 @@
+import { createRateLimiter } from '../middleware/rateLimit.js'
 import { supportRouter } from './support.js'
 import { listReviews, updateReview } from '../controllers/reviewController.js'
 import { Router } from 'express'
@@ -64,7 +65,7 @@ export function createAdminRouter() {
   const router = Router()
 
   const sessions = createStaffSessions()
-  router.post('/session', sessions.login)
+  router.post('/session', createRateLimiter({ max: 12 }), sessions.login)
   router.delete('/session', sessions.logout)
   router.use(sessions.authorize)
   router.use('/support', supportRouter(true))
