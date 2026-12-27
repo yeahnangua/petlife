@@ -446,7 +446,7 @@ describe('cart and order flow', () => {
     await wrapper.find('.button-primary').trigger('click')
     await flushPromises()
 
-    expect(userApi.getCoupons).toHaveBeenCalledWith({ subtotal: 248, target: 'product' })
+    expect(userApi.getCoupons).toHaveBeenCalledWith({ subtotal: 248, target: 'product', offers: 1 })
     expect(userApi.createOrder).toHaveBeenCalledWith({
       confirmation: confirmation(225, 35),
       request_id: expect.stringMatching(/^[a-f0-9]{32}$/),
@@ -471,7 +471,7 @@ describe('cart and order flow', () => {
     const wrapper = mount(OrderConfirmView, { global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.text()).toContain('单独购买')
-    expect(userApi.getCoupons).toHaveBeenCalledWith({ subtotal: 496, target: 'product' })
+    expect(userApi.getCoupons).toHaveBeenCalledWith({ subtotal: 496, target: 'product', offers: 1 })
     const button = wrapper.get('.oconfirm__submit')
     await Promise.all([button.trigger('click'), button.trigger('click')])
     await flushPromises()

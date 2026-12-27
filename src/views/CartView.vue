@@ -7,7 +7,7 @@ import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import Stepper from '@/components/Stepper.vue'
-import StickyActionBar from '@/components/StickyActionBar.vue'
+import CartEstimate from '@/components/CartEstimate.vue'
 import { useCartStore } from '@/stores/cart'
 import CartChoice from '@/components/CartChoice.vue'
 
@@ -64,7 +64,7 @@ function setQuantity(item, value) {
 </script>
 
 <template>
-  <div class="cart page-pad" :class="{ 'page-with-submit-bar': validItems.length }">
+  <div class="cart page-pad">
     <header class="cart__head refill-entry">
       <p class="cart__eyebrow">CART</p>
       <h1 class="cart__title font-display">购物车</h1>
@@ -84,81 +84,86 @@ function setQuantity(item, value) {
       @action="cartStore.fetchCart()"
     />
 
-    <template v-else-if="cartStore.items.length">
-      <p v-if="cartStore.error" role="alert">{{ cartStore.error }}
-        <button type="button" @click="cartStore.fetchCart()">刷新购物车</button>
-      </p>
-      <p v-for="item in stockAlerts" :key="item.id" role="alert" class="cart__alert">
-        {{ item.title }}各规格共选 {{ item.quantity }} 件，库存仅 {{ item.stock }} 件，请减少数量或取消勾选。
-      </p>
-      <div v-if="validItems.length" class="cart__bulk">
-        <button type="button" :disabled="pending" @click="changeCart(() => cartStore.selectAll(!allValidSelected))">
-          <span class="cart__check" :class="{ 'cart__check--on': allValidSelected }" aria-hidden="true">
-            <IconSvg v-if="allValidSelected" name="check" :size="12" :stroke="3" />
-          </span>
-          {{ allValidSelected ? '取消全选' : '全选可购买商品' }}
-        </button>
-        <span aria-live="polite">已选 {{ cartStore.selectedItems.length }} / {{ validItems.length }} 项</span>
-      </div>
-      <section v-if="validItems.length" class="cart__stack" :inert="pending" :aria-busy="pending">
-        <article v-for="item in validItems" :key="item.id" class="cart__item surface-card">
-          <button
-            type="button"
-            class="cart__check"
-            :class="{ 'cart__check--on': item.selected }"
-            :aria-label="item.selected ? '取消选择' : '选择商品'"
-            :aria-pressed="item.selected"
-            @click="changeCart(() => cartStore.toggleSelection(item.id))"
-          >
-            <IconSvg v-if="item.selected" name="check" :size="12" :stroke="3" />
+    <div v-else-if="cartStore.items.length" class="cart__body" :class="{ split: validItems.length }">
+      <div class="cart__products">
+        <p v-if="cartStore.error" role="alert">{{ cartStore.error }}
+          <button type="button" @click="cartStore.fetchCart()">刷新购物车</button>
+        </p>
+        <p v-for="item in stockAlerts" :key="item.id" role="alert" class="cart__alert">
+          {{ item.title }}各规格共选 {{ item.quantity }} 件，库存仅 {{ item.stock }} 件，请减少数量或取消勾选。
+        </p>
+        <div v-if="validItems.length" class="cart__bulk">
+          <button type="button" :disabled="pending" @click="changeCart(() => cartStore.selectAll(!allValidSelected))">
+            <span class="cart__check" :class="{ 'cart__check--on': allValidSelected }" aria-hidden="true">
+              <IconSvg v-if="allValidSelected" name="check" :size="12" :stroke="3" />
+            </span>
+            {{ allValidSelected ? '取消全选' : '全选可购买商品' }}
           </button>
-          <img class="cart__thumb" :src="item.product.cover" :alt="item.product.title" loading="lazy" />
-          <div class="cart__info">
-            <div class="cart__line">
-              <router-link class="cart__name" :to="'/product/' + item.product.id">{{ item.product.title }}</router-link>
-              <button type="button" class="cart__remove" :aria-label="'移除' + item.product.title" @click="removeTarget = item">
-                <IconSvg name="trash" :size="17" />
-              </button>
-            </div>
-            <button v-if="item.canChangeSpec" type="button" class="cart__spec cart__spec--edit"
-              @click="choiceTarget = item">{{ item.specLabel }} · 更改规格</button>
-            <p v-else class="cart__spec">{{ item.specLabel }}</p>
-            <div class="cart__row">
-              <PriceText :value="item.product.memberPrice ?? item.product.price" size="sm" />
-              <Stepper
-                :model-value="item.quantity" :max="item.product.stock ?? 99"
-                @update:model-value="(value) => setQuantity(item, value)"
-              />
-            </div>
-          </div>
-        </article>
-      </section>
-
-      <section v-if="invalidItems.length" class="cart__invalid" :inert="pending">
-        <div class="cart__invalid-head">
-          <h2 class="cart__invalid-title">失效商品</h2>
-          <button type="button" class="cart__clear" @click="confirmClear = true">
-            <IconSvg name="trash" :size="13" :stroke="2" />
-            清空
-          </button>
+          <span aria-live="polite">已选 {{ cartStore.selectedItems.length }} / {{ validItems.length }} 项</span>
         </div>
-        <article v-for="item in invalidItems" :key="item.id" class="cart__item cart__item--invalid surface-card">
-          <span class="cart__invalid-flag">失效</span>
-          <img class="cart__thumb" :src="item.product.cover" :alt="item.product.title" loading="lazy" />
-          <div class="cart__info">
-            <div class="cart__line">
-              <router-link class="cart__name" :to="'/product/' + item.product.id">{{ item.product.title }}</router-link>
-              <button type="button" class="cart__remove" :aria-label="'移除' + item.product.title" @click="removeTarget = item">
-                <IconSvg name="trash" :size="17" />
-              </button>
+        <section v-if="validItems.length" class="cart__stack" :inert="pending" :aria-busy="pending">
+          <article v-for="item in validItems" :key="item.id" class="cart__item surface-card" :class="{ chosen: item.selected }">
+            <button
+              type="button"
+              class="cart__check"
+              :class="{ 'cart__check--on': item.selected }"
+              :aria-label="(item.selected ? '取消选择' : '选择商品') + item.product.title + ' ' + item.specLabel"
+              :aria-pressed="item.selected"
+              @click="changeCart(() => cartStore.toggleSelection(item.id))"
+            >
+              <IconSvg v-if="item.selected" name="check" :size="12" :stroke="3" />
+            </button>
+            <img class="cart__thumb" :src="item.product.cover" :alt="item.product.title" loading="lazy" />
+            <div class="cart__info">
+              <div class="cart__line">
+                <router-link class="cart__name" :to="'/product/' + item.product.id">{{ item.product.title }}</router-link>
+                <button type="button" class="cart__remove" :aria-label="'移除' + item.product.title" @click="removeTarget = item">
+                  <IconSvg name="trash" :size="17" />
+                </button>
+              </div>
+              <button v-if="item.canChangeSpec" type="button" class="cart__spec cart__spec--edit"
+                @click="choiceTarget = item">{{ item.specLabel }} · 更改规格</button>
+              <p v-else class="cart__spec">{{ item.specLabel }}</p>
+              <div class="cart__row">
+                <PriceText :value="item.product.memberPrice ?? item.product.price" :original="item.product.price" size="md" />
+                <Stepper
+                  :model-value="item.quantity" :max="item.product.stock ?? 99"
+                  @update:model-value="(value) => setQuantity(item, value)"
+                />
+              </div>
             </div>
-            <button v-if="item.canChangeSpec" type="button" class="cart__spec cart__spec--edit"
-              @click="choiceTarget = item">{{ item.specLabel }} · 重新选择规格</button>
-            <p v-else class="cart__spec cart__spec--reason">{{ item.invalidReason }}</p>
-          </div>
-        </article>
-      </section>
+          </article>
+        </section>
 
+        <section v-if="invalidItems.length" class="cart__invalid" :inert="pending">
+          <div class="cart__invalid-head">
+            <h2 class="cart__invalid-title">失效商品</h2>
+            <button type="button" class="cart__clear" @click="confirmClear = true">
+              <IconSvg name="trash" :size="13" :stroke="2" />
+              清空
+            </button>
+          </div>
+          <article v-for="item in invalidItems" :key="item.id" class="cart__item cart__item--invalid surface-card">
+            <span class="cart__invalid-flag">失效</span>
+            <img class="cart__thumb" :src="item.product.cover" :alt="item.product.title" loading="lazy" />
+            <div class="cart__info">
+              <div class="cart__line">
+                <router-link class="cart__name" :to="'/product/' + item.product.id">{{ item.product.title }}</router-link>
+                <button type="button" class="cart__remove" :aria-label="'移除' + item.product.title" @click="removeTarget = item">
+                  <IconSvg name="trash" :size="17" />
+                </button>
+              </div>
+              <button v-if="item.canChangeSpec" type="button" class="cart__spec cart__spec--edit"
+                @click="choiceTarget = item">{{ item.specLabel }} · 重新选择规格</button>
+              <p v-else class="cart__spec cart__spec--reason">{{ item.invalidReason }}</p>
+              <RouterLink v-if="item.invalidReason === '商品已售罄'" class="cart__watch"
+                :to="'/product/' + item.product.id">查看到货提醒 <IconSvg name="arrow-right" :size="13" /></RouterLink>
+            </div>
+          </article>
+        </section>
+      </div>
+      <CartEstimate v-if="validItems.length"
+        :disabled="pending || !!cartStore.error || !cartStore.selectedItems.length || !!stockAlerts.length" />
       <CartChoice v-if="choiceTarget" :item="choiceTarget" @close="choiceTarget = null" />
       <ConfirmDialog v-if="removeTarget" open danger title="移出购物车？"
         :desc="removeTarget.product.title + ' · ' + removeTarget.specLabel"
@@ -166,21 +171,7 @@ function setQuantity(item, value) {
       <ConfirmDialog v-if="confirmClear" open danger title="清空失效商品？"
         :desc="'将移除 ' + invalidItems.length + ' 项失效商品，包含可重新选择规格的商品。'"
         confirm-label="确认清空" @confirm="clearInvalid" @cancel="confirmClear = false" />
-      <StickyActionBar v-if="validItems.length">
-        <div class="cart__summary">
-          <span class="cart__summary-count">已选 {{ cartStore.summary.selectedCount }} 件</span>
-          <PriceText :value="cartStore.summary.total" size="lg" />
-        </div>
-        <button
-          type="button"
-          class="button-primary cart__checkout"
-          :disabled="pending || !!cartStore.error || !cartStore.selectedItems.length || !!stockAlerts.length"
-          @click="router.push('/order/confirm')"
-        >
-          去结算
-        </button>
-      </StickyActionBar>
-    </template>
+    </div>
 
     <EmptyState
       v-else
@@ -292,11 +283,9 @@ function setQuantity(item, value) {
 }
 
 .cart__name {
-  font-size: var(--text-md);
+  font-size: 16px;
   font-weight: var(--weight-semibold);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .cart__spec {
@@ -355,18 +344,22 @@ function setQuantity(item, value) {
   font-weight: var(--weight-semibold);
 }
 
-.cart__summary {
-  display: grid;
-  gap: 1px;
-  flex: 1;
-}
-
-.cart__summary-count {
-  color: var(--color-text-mute);
-  font-size: var(--text-2xs);
-}
-
-.cart__checkout {
-  min-width: 128px;
+.cart__body, .cart__products { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; align-content: start; }
+.cart { max-width: 1160px; margin-inline: auto; grid-template-columns: minmax(0,1fr); }
+.cart__item.chosen { border-color: #efc6ae; }
+.cart__item.chosen .cart__check { background: var(--color-primary); border-color: var(--color-primary); }
+.cart__check--on { color: white; }
+.cart__watch { display: flex; width: fit-content; gap: 3px; align-items: center; color: var(--color-primary); font-size: 13px; font-weight: 650; min-height: 34px; }
+.cart__item :deep(.stepper__btn) { width: 32px; height: 32px; }
+.cart__spec { overflow-wrap: anywhere; }
+.cart__products :is(button, a) { scroll-margin-block: 120px; }
+@media(min-width: 960px) {
+  .cart__body.split { grid-template-columns: minmax(0, 1fr) minmax(330px, 32%); gap: 24px; align-items: start; }
+  .cart__item { grid-template-columns: 28px 110px minmax(0,1fr); padding: 19px; gap: 16px; }
+  .cart__thumb { width: 110px; height: 110px; }
+  .cart__spec { font-size: 14px; }
+  .cart__bulk { font-size: 14px; }
+  .cart__name { font-size: 18px; }
+  .cart__head { padding-top: 0; }
 }
 </style>

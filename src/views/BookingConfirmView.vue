@@ -1,4 +1,6 @@
 <script setup>
+import CheckoutCoupons from '@/components/CheckoutCoupons.vue'
+import { bestSaving } from '@/lib/couponChoice'
 import { slotText } from '@/lib/storeTime'
 import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -7,7 +9,6 @@ import IconSvg from '@/components/IconSvg.vue'
 import PetCard from '@/components/PetCard.vue'
 import PriceText from '@/components/PriceText.vue'
 import StickyActionBar from '@/components/StickyActionBar.vue'
-import { formatCurrency } from '@/lib/pricing'
 import { useAuthStore } from '@/stores/auth'
 import { useCatalogStore } from '@/stores/catalog'
 import { useBookingStore } from '@/stores/booking'
@@ -17,6 +18,7 @@ import { useProfileStore } from '@/stores/profile'
 const router = useRouter()
 const bookingStore = useBookingStore()
 const couponStore = useCouponStore()
+const claiming = ref(false)
 const profileStore = useProfileStore()
 
 const route = useRoute()
@@ -84,11 +86,11 @@ async function prepare(reload = false) {
   if (bookingStore.serviceId) {
     await Promise.all([
       loadPets(), bookingStore.fetchSlots(),
-      couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service' })
+      couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service', offers: 1 })
     ])
     if (!selectedPet.value) bookingStore.setPet(null)
     if (reload || typeof pet === 'string') bookingStore.setSlot(null)
-    if (!selectedCoupon.value) bookingStore.selectedCouponId = reload ? '' : couponStore.bestCoupon?.id ?? ''
+    if (!selectedCoupon.value) bookingStore.selectedCouponId = reload ? '' : bestSaving(couponStore.availableCoupons, serviceSubtotal.value)?.id ?? ''
   }
   preparing.value = false
 }
@@ -113,7 +115,7 @@ const payableAmount = computed(() => Math.max(serviceSubtotal.value - discountAm
 
 async function submitBooking() {
   const slot = bookingStore.timeSlots.find(item => item.id === bookingStore.slotId)
-  if (stale.value || !selectedStore.value || !slot || !bookingStore.isReady || bookingStore.submitting || !selectedPet.value) return
+  if (claiming.value || stale.value || !selectedStore.value || !slot || !bookingStore.isReady || bookingStore.submitting || !selectedPet.value) return
   try {
     const booking = await bookingStore.submitBooking({
       service: currentService.value.title, price: serviceSubtotal.value, payable: payableAmount.value,
@@ -256,45 +258,8 @@ async function submitBooking() {
             <h2 class="booking__card-title">优惠券</h2>
             <span class="booking__coupon-count">{{ couponStore.availableCoupons.length }} 张可用</span>
           </header>
-          <p v-if="couponStore.error" role="alert">优惠券加载失败，当前按原价预约。</p>
-          <div v-if="couponStore.availableCoupons.length" class="booking__coupons">
-            <label class="booking__coupon" :class="{ 'booking__coupon--active': !bookingStore.selectedCouponId }">
-              <input v-model="bookingStore.selectedCouponId" name="coupon" type="radio" value="" class="sr-only" />
-              <span>本次不使用优惠券</span>
-            </label>
-            <label
-              v-for="coupon in couponStore.availableCoupons"
-              :key="coupon.id"
-              class="booking__coupon"
-              :class="{ 'booking__coupon--active': bookingStore.selectedCouponId === coupon.id }"
-            >
-              <input v-model="bookingStore.selectedCouponId" name="coupon" type="radio" :value="coupon.id" class="sr-only" />
-              <span class="booking__coupon-main">
-                <strong>{{ coupon.name }}</strong>
-                <small>{{ coupon.description || `满 ${coupon.minOrderAmount} 减 ${coupon.amount}` }}</small>
-              </span>
-              <span class="booking__coupon-amount">-{{ formatCurrency(coupon.amount) }}</span>
-            </label>
-          </div>
-          <div v-if="couponStore.checkoutUnavailableCoupons.length" class="booking__coupons booking__coupons--muted">
-            <article
-              v-for="coupon in couponStore.checkoutUnavailableCoupons"
-              :key="coupon.id"
-              class="booking__coupon booking__coupon--disabled"
-            >
-              <span class="booking__coupon-main">
-                <strong>{{ coupon.name }}</strong>
-                <small>{{ coupon.unavailableReason || `满 ${coupon.minOrderAmount} 可用` }}</small>
-              </span>
-              <span class="booking__coupon-amount">-{{ formatCurrency(coupon.amount) }}</span>
-            </article>
-          </div>
-          <p
-            v-if="!couponStore.error && !couponStore.availableCoupons.length && !couponStore.checkoutUnavailableCoupons.length"
-            class="booking__coupon-empty"
-          >
-            暂无可用优惠券
-          </p>
+          <CheckoutCoupons v-model="bookingStore.selectedCouponId" v-model:pending="claiming" target="service"
+            :subtotal="serviceSubtotal" :disabled="bookingStore.submitting || !!stale" />
         </section>
 
         <!-- 05 联系与备注 -->
@@ -335,7 +300,7 @@ async function submitBooking() {
         <button
           v-else type="button"
           class="button-primary booking__submit-btn"
-          :disabled="!!stale || !bookingStore.isReady || !selectedPet || bookingStore.submitting"
+          :disabled="claiming || !!stale || !bookingStore.isReady || !selectedPet || bookingStore.submitting"
           @click="submitBooking"
         >
           {{ bookingStore.submitting ? '提交中…' : '提交预约' }}
@@ -357,7 +322,6 @@ async function submitBooking() {
 <style scoped>
 .new-pet { margin-left: auto; min-height: 42px; color: var(--color-primary-deep); font-weight: 600; font-size: 14px; }
 .pet-guide { color: var(--color-text-soft); font-size: 14px; line-height: 1.75; }
-.booking__coupon:focus-within { outline: 2px solid var(--color-primary); }
 @media (min-width: 780px) {
   .booking .booking__stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .booking__stack > :first-child, .booking__stack > :nth-child(4) { grid-column: 1 / -1; }
@@ -432,13 +396,9 @@ async function submitBooking() {
   font-weight: var(--weight-semibold);
 }
 
-.booking__coupon-count,
-.booking__coupon-empty {
+.booking__coupon-count {
   color: var(--color-text-mute);
   font-size: var(--text-xs);
-}
-
-.booking__coupon-count {
   margin-left: auto;
 }
 
@@ -585,58 +545,6 @@ async function submitBooking() {
   font-size: var(--text-sm);
   text-align: center;
   padding: var(--space-2) 0;
-}
-
-.booking__coupons {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.booking__coupons--muted {
-  margin-top: calc(var(--space-2) * -1);
-}
-
-.booking__coupon {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1.5px solid var(--color-border-soft);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-}
-
-.booking__coupon--active {
-  border-color: var(--color-primary-deep);
-  background: var(--color-primary-tint);
-}
-
-.booking__coupon--disabled {
-  opacity: 0.58;
-}
-
-.booking__coupon-main {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.booking__coupon-main strong {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-.booking__coupon-main small {
-  color: var(--color-text-mute);
-  font-size: var(--text-xs);
-}
-
-.booking__coupon-amount {
-  flex-shrink: 0;
-  color: var(--color-coral);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
 }
 
 .booking__field {

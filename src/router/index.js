@@ -97,7 +97,7 @@ export const routes = [
     path: '/cart',
     name: 'cart',
     component: () => import('@/views/CartView.vue'),
-    meta: { title: '购物车' }
+    meta: { title: '购物车', wide: true }
   },
   {
     path: '/order/confirm',

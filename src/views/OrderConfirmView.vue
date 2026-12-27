@@ -1,4 +1,6 @@
 <script setup>
+import CheckoutCoupons from '@/components/CheckoutCoupons.vue'
+import { bestSaving } from '@/lib/couponChoice'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getStores } from '@/api/public'
@@ -27,6 +29,7 @@ const loadError = ref('')
 const selectedItems = ref([])
 const cartStore = useCartStore()
 const couponStore = useCouponStore()
+const claiming = ref(false)
 
 const loading = ref(false)
 const note = ref('')
@@ -157,12 +160,12 @@ async function loadPage() {
         addressError.value = error.message || '地址加载失败'
         return { list: [] }
       }),
-      couponStore.fetchCoupons({ subtotal, target: 'product' })
+      couponStore.fetchCoupons({ subtotal, target: 'product', offers: 1 })
     ])
 
     addresses.value = (addressData.list || []).map(adaptAddress)
     if (!loadedOnce || (selectedCouponId.value && !selectedCoupon.value)) {
-      selectedCouponId.value = couponStore.bestCoupon?.id ?? ''
+      selectedCouponId.value = bestSaving(couponStore.availableCoupons, subtotal)?.id ?? ''
     }
     loadedOnce = true
   } catch (requestError) {
@@ -173,7 +176,7 @@ async function loadPage() {
 }
 
 async function submitOrder() {
-  if (stale.value || submitting.value || !selectedItems.value.length || loadError.value) return
+  if (claiming.value || stale.value || submitting.value || !selectedItems.value.length || loadError.value) return
   const address = selectedAddress.value
   const store = branch.value
   const number = phone.value.replace(/[ ()-]/g, '')
@@ -356,48 +359,8 @@ onMounted(() => {
             <span class="oconfirm__coupon-count">{{ couponStore.availableCoupons.length }} 张可用</span>
           </header>
 
-          <p v-if="couponStore.error" class="oconfirm__coupon-empty">
-            优惠券加载失败，当前按原价结算。
-            <button type="button" @click="loadPage">重新加载</button>
-          </p>
-          <div v-if="couponStore.availableCoupons.length" class="oconfirm__coupons">
-            <label class="oconfirm__coupon" :class="{ 'oconfirm__coupon--active': !selectedCouponId }">
-              <input v-model="selectedCouponId" name="coupon" :disabled="submitting" type="radio" value="" class="sr-only" />
-              <span class="oconfirm__coupon-main"><strong>本次不使用优惠券</strong></span>
-            </label>
-            <label
-              v-for="coupon in couponStore.availableCoupons"
-              :key="coupon.id"
-              class="oconfirm__coupon"
-              :class="{ 'oconfirm__coupon--active': selectedCouponId === coupon.id }"
-            >
-              <input v-model="selectedCouponId" name="coupon" :disabled="submitting" type="radio" :value="coupon.id" class="sr-only" />
-              <span class="oconfirm__coupon-main">
-                <strong>{{ coupon.name }}</strong>
-                <small>{{ coupon.description || `满 ${coupon.minOrderAmount} 减 ${coupon.amount}` }}</small>
-              </span>
-              <span class="oconfirm__coupon-amount">-{{ formatCurrency(coupon.amount) }}</span>
-            </label>
-          </div>
-          <div v-if="couponStore.checkoutUnavailableCoupons.length" class="oconfirm__coupons oconfirm__coupons--muted">
-            <article
-              v-for="coupon in couponStore.checkoutUnavailableCoupons"
-              :key="coupon.id"
-              class="oconfirm__coupon oconfirm__coupon--disabled"
-            >
-              <span class="oconfirm__coupon-main">
-                <strong>{{ coupon.name }}</strong>
-                <small>{{ coupon.unavailableReason || `满 ${coupon.minOrderAmount} 可用` }}</small>
-              </span>
-              <span class="oconfirm__coupon-amount">-{{ formatCurrency(coupon.amount) }}</span>
-            </article>
-          </div>
-          <p
-            v-if="!couponStore.error && !couponStore.availableCoupons.length && !couponStore.checkoutUnavailableCoupons.length"
-            class="oconfirm__coupon-empty"
-          >
-            暂无可用优惠券
-          </p>
+          <CheckoutCoupons v-model="selectedCouponId" v-model:pending="claiming" target="product"
+            :subtotal="priceBreakdown.subtotal" :disabled="submitting || !!stale" />
         </section>
 
         <!-- 金额明细 -->
@@ -430,7 +393,7 @@ onMounted(() => {
           <button
             type="button"
             class="button-primary oconfirm__submit"
-            :disabled="submitting || stale || (pickup ? !stores.length : !!addressError)"
+            :disabled="claiming || submitting || stale || (pickup ? !stores.length : !!addressError)"
             @click="submitOrder"
           >
             {{ submitting ? '提交中…' : pickup ? '提交自提订单' : addressError ? '请重试地址' : selectedAddress ? '提交订单' : '新增收货地址' }}
@@ -460,8 +423,8 @@ onMounted(() => {
 @media (max-width: 380px) { .fulfillment button { font-size: 13px; gap: 3px; } }
 .oconfirm .oconfirm__bar-meta { font-size: 12px; }
 .oconfirm__direct { font-size: var(--text-xs); color: var(--color-primary); }
-.oconfirm__error button, .oconfirm__coupon-empty button { color: var(--color-primary-deep); text-decoration: underline; }
-.oconfirm__coupon:focus-within, .oconfirm__address:focus-within { outline: 2px solid var(--color-primary); }
+.oconfirm__error button { color: var(--color-primary-deep); text-decoration: underline; }
+.oconfirm__address:focus-within { outline: 2px solid var(--color-primary); }
 .checkout, .checkout__summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .checkout__summary { display: contents; }
 .checkout :deep(.sticky-bar) { margin: 0; }
@@ -510,7 +473,7 @@ onMounted(() => {
   font-weight: var(--weight-semibold);
 }
 
-:is(.oconfirm__address, .oconfirm__coupon):focus-within {
+.oconfirm__address:focus-within {
   outline: 2px solid var(--color-primary-deep);
   outline-offset: 2px;
 }
@@ -700,64 +663,9 @@ onMounted(() => {
   box-shadow: 0 0 0 3px var(--color-primary-tint);
 }
 
-.oconfirm__coupon-count,
-.oconfirm__coupon-empty {
+.oconfirm__coupon-count {
   color: var(--color-text-mute);
   font-size: var(--text-sm);
-}
-
-.oconfirm__coupons {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.oconfirm__coupons--muted {
-  margin-top: var(--space-2);
-}
-
-.oconfirm__coupon {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-soft);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-soft);
-  cursor: pointer;
-  transition: border-color var(--dur-base) var(--ease-out), background var(--dur-base) var(--ease-out);
-}
-
-.oconfirm__coupon--active {
-  border-color: var(--color-coral);
-  background: var(--color-coral-soft);
-}
-
-.oconfirm__coupon--disabled {
-  cursor: default;
-  opacity: 0.62;
-}
-
-.oconfirm__coupon-main {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.oconfirm__coupon-main strong {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-.oconfirm__coupon-main small {
-  color: var(--color-text-mute);
-  font-size: var(--text-xs);
-}
-
-.oconfirm__coupon-amount {
-  color: var(--color-coral);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
 }
 
 .oconfirm__breakdown {
