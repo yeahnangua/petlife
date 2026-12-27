@@ -15,10 +15,10 @@ const loading = ref(false)
 const error = ref('')
 const updated = ref('')
 const tasks = [
-  ['orders', '待发货', '/orders?status=pendingShipment', 'truck'],
-  ['preparing', '自提待备货', '/orders?status=pendingPreparation', 'box'],
-  ['bookings', '待服务预约', '/bookings?status=pendingService', 'calendar'],
-  ['soldOut', '在售缺货', '/products?stock=soldOut', 'category']
+  ['orders', '待发货', '/orders?status=pendingShipment', 'truck', '单'],
+  ['preparing', '自提待备货', '/orders?status=pendingPreparation', 'box', '单'],
+  ['bookings', '待服务预约', '/bookings?status=pendingService', 'calendar', '单'],
+  ['soldOut', '在售缺货', '/products?stock=soldOut', 'category', '款']
 ]
 const links = [
   ['ready', '待自提', '/orders?status=readyForPickup', '单'],
@@ -86,9 +86,9 @@ onBeforeUnmount(() => ++sequence)
     <div v-if="loading && !summary" class="skeleton" role="status">正在读取运营数据…</div>
     <template v-if="summary">
       <nav class="tasks" aria-label="运营待办">
-        <RouterLink v-for="[id, labelText, path, icon] in tasks" :key="id" :to="path" :data-test="'stat-' + id">
+        <RouterLink v-for="[id, labelText, path, icon, unit] in tasks" :key="id" :to="path" :data-test="'stat-' + id">
           <IconSvg :name="icon" :size="22" />
-          <span>{{ labelText }}</span><strong>{{ summary.counts[id] ?? 0 }}</strong>
+          <span>{{ labelText }}</span><strong>{{ summary.counts[id] ?? 0 }} {{ unit }}</strong>
           <IconSvg name="arrow-right" :size="17" />
         </RouterLink>
       </nav>
