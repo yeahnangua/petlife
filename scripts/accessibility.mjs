@@ -9,7 +9,7 @@ const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
 const storefront = [
   '/login', '/', '/category', '/products', '/products?minPrice=0&maxPrice=100', '/compare', '/product/p-001', '/service', '/service/s-001', '/service/s-001?gallery',
   '/search', '/collection', '/replenishment', '/replenishment?picked', '/cart', '/order/confirm', '/orders', '/orders/order_001', '/inbox', '/product/p-008',
-  '/bookings/booking_001', '/booking/confirm?service=s-001', '/profile', '/profile/edit', '/member', '/addresses',
+  '/bookings/booking_001', '/booking/confirm?service=s-001', '/openings', '/profile', '/profile/edit', '/member', '/addresses',
   '/support', '/support/order/order_001', '/support/booking/booking_001', '/addresses/new', '/pets', '/care', '/care?line=order_item_001', '/coupons', '/ai-consult'
 ]
 const operations = [

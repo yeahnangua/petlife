@@ -20,6 +20,10 @@ export function getServiceDetail(id) {
   return request(`/api/public/services/${id}`)
 }
 
+export function getOpenings(signal) {
+  return request('/api/public/openings', { cache: 'no-store', signal })
+}
+
 export function getStores() {
   return request('/api/public/stores')
 }

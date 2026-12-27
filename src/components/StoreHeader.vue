@@ -29,7 +29,7 @@ const links = [
 ]
 const active = computed(() => route.meta.tab || ({
   'product-list': 'category', compare: 'category', 'product-detail': 'category', search: 'category',
-  'service-detail': 'service', 'booking-confirm': 'service',
+  openings: 'service', 'service-detail': 'service', 'booking-confirm': 'service',
   'order-detail': 'orders', 'booking-detail': 'orders'
 })[route.name])
 const count = computed(() => auth.isAuthenticated ? cart.items.reduce((n, item) => n + (item.valid ? item.quantity : 0), 0) : 0)

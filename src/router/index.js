@@ -70,6 +70,12 @@ export const routes = [
     meta: { browse: true, wide: true, tab: 'service', title: '服务' }
   },
   {
+    path: '/openings',
+    name: 'openings',
+    component: () => import('@/views/OpeningsView.vue'),
+    meta: { browse: true, wide: true, title: '按时间找门店' }
+  },
+  {
     path: '/service/:id',
     name: 'service-detail',
     component: () => import('@/views/ServiceDetailView.vue'),

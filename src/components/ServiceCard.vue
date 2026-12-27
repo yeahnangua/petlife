@@ -1,16 +1,19 @@
 <script setup>
 import IconSvg from './IconSvg.vue'
 import PriceText from './PriceText.vue'
+import { useRoute } from 'vue-router'
 
 defineProps({
   service: { type: Object, required: true },
   layout: { type: String, default: 'row' }
 })
+const route = useRoute()
+const bookingSelection = { store: route.query.store, slot: route.query.slot, date: route.query.date }
 
 </script>
 
 <template>
-  <RouterLink v-if="layout === 'hero'" class="service-hero" :to="{ name: 'service-detail', params: { id: service.id } }">
+  <RouterLink v-if="layout === 'hero'" class="service-hero" :to="{ name: 'service-detail', params: { id: service.id }, query: bookingSelection }">
     <img :src="service.cover" alt="" loading="lazy" />
     <div class="service-hero__scrim" />
     <span v-if="service.badge" class="service-hero__badge">{{ service.badge }}</span>
@@ -30,7 +33,7 @@ defineProps({
     </div>
   </RouterLink>
 
-  <RouterLink v-else class="service-row" :to="{ name: 'service-detail', params: { id: service.id } }">
+  <RouterLink v-else class="service-row" :to="{ name: 'service-detail', params: { id: service.id }, query: bookingSelection }">
     <div class="service-row__media">
       <img :src="service.cover" alt="" loading="lazy" />
     </div>

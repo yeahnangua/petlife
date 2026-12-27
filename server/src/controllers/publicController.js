@@ -1,3 +1,4 @@
+import { openingCalendar } from '../services/storeSchedule.js'
 import {
   getCategories,
   getProductDetail,
@@ -74,4 +75,8 @@ export function listStoreSlots(req, res, next) {
   } catch (error) {
     next(error)
   }
+}
+
+export function listOpenings(req, res) {
+  res.json(success(openingCalendar(getDb(req))))
 }

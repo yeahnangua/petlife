@@ -60,15 +60,22 @@ const bookLabel = computed(() => {
   return earliest.value ? '请选择其他日期' : '暂无可约时段'
 })
 
-watch(
-  () => route.params.id,
-  (id) => {
-    if (id) {
-      catalogStore.fetchServiceDetail(id)
-    }
-  },
-  { immediate: true }
-)
+async function loadRequestedSlot(id) {
+  if (!id) return
+  await catalogStore.fetchServiceDetail(id)
+  if (route.params.id !== id) return
+  const requestedStore = typeof route.query.store === 'string' && catalogStore.serviceStores.some(item => item.id === route.query.store)
+    ? route.query.store : catalogStore.selectedStoreId
+  if (requestedStore !== catalogStore.selectedStoreId) await catalogStore.selectServiceStore(requestedStore)
+  const requestedDate = typeof route.query.date === 'string' && catalogStore.serviceDates.some(item => item.date === route.query.date)
+    ? route.query.date : catalogStore.selectedSlotDate
+  if (requestedDate !== catalogStore.selectedSlotDate) await catalogStore.selectServiceDate(requestedDate)
+  const requestedSlot = typeof route.query.slot === 'string' && catalogStore.serviceSlots.some(item => item.id === route.query.slot && item.available)
+    ? route.query.slot : ''
+  if (requestedSlot) preferredSlot.value = requestedSlot
+}
+
+watch(() => route.params.id, loadRequestedSlot, { immediate: true })
 
 function bookService() {
   if (!canBook.value) return
@@ -144,7 +151,12 @@ function bookService() {
 
       <!-- 预约门店 -->
       <section class="sdetail__panel surface-card anim-fade-up">
-        <h2 class="sdetail__panel-title">预约门店</h2>
+        <div class="branch-header">
+          <h2 class="sdetail__panel-title">预约门店</h2>
+          <RouterLink :to="{ path: '/openings', query: { service: service.id } }">
+            比较各店余量 <IconSvg name="arrow-right" :size="14" />
+          </RouterLink>
+        </div>
         <p v-if="catalogStore.loading.stores" role="status">正在查询门店…</p>
         <div v-else-if="catalogStore.error.stores" class="sdetail__slot-state" role="alert">
           <p>{{ catalogStore.error.stores }}</p>
@@ -266,6 +278,9 @@ function bookService() {
 </template>
 
 <style scoped>
+.branch-header, .branch-header a { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.branch-header { justify-content: space-between; }
+.branch-header a { min-height: 40px; color: var(--color-primary); font-size: 14px; font-weight: 600; }
 .sdetail {
   padding-bottom: calc(var(--shell-bottom-offset) + var(--action-bar-height) + var(--space-8));
 }

@@ -1,6 +1,6 @@
-import { loadSlotRange } from '../repositories/bookingRepository.js'
-import { listStores } from '../repositories/storeRepository.js'
-import { listTimeSlots } from '../repositories/timeSlotRepository.js'
+import { loadSlotRange, storeRanges } from '../repositories/bookingRepository.js'
+import { listStores, listActiveStores } from '../repositories/storeRepository.js'
+import { listTimeSlots, listEnabledTimeSlots } from '../repositories/timeSlotRepository.js'
 import { AppError } from '../utils/appError.js'
 import { requireDateString, requireString } from '../utils/validators.js'
 import { getStoreDateTime, isStoreSlotStarted } from '../utils/storeTime.js'
@@ -26,12 +26,34 @@ function daySlots(date, slots, { usedBySlot, limits }, now) {
   })
 }
 
+function storeWeek(now) {
+  const start = Date.parse(getStoreDateTime(now).date + 'T00:00:00Z')
+  return Array.from({ length: 7 }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10))
+}
+
+// Service types currently share each branch's appointment capacity. Return
+// only public information and open sessions, with time and date on one clock.
+export function openingCalendar(db, now = new Date()) {
+  return db.transaction(() => {
+    const dates = storeWeek(now)
+    const branches = listActiveStores(db)
+    const slots = listEnabledTimeSlots(db).sort((a, b) => a.start_time.localeCompare(b.start_time))
+    const range = storeRanges(db, dates[0], dates.at(-1))
+    const stores = branches.map(({ id, name, address, business_hours }) => ({
+      id, name, address, business_hours,
+      days: dates.map(date => daySlots(date, slots, range(id), now)
+        .filter(slot => slot.isAvailable)
+        .map(({ id, label, start_time, remaining }) => ({ id, label, start: start_time, remaining })))
+    }))
+    return { dates, stores, time: getStoreDateTime(now).time }
+  })()
+}
+
 // The dates start at the store's midnight. Share both reads and the clock
 // across all seven days, even when the selected day is later in the week.
 export function weekAvailability(db, storeId, selected, slots, now = new Date()) {
-  const first = getStoreDateTime(now).date
-  const start = Date.parse(first + 'T00:00:00Z')
-  const dates = Array.from({ length: 7 }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10))
+  const dates = storeWeek(now)
+  const first = dates[0]
   const range = loadSlotRange(db, storeId, first, dates.at(-1))
   let list
   const week = dates.map(date => {

@@ -9,6 +9,7 @@ import {
   getService,
   listCategories,
   listProducts,
+  listOpenings,
   listServices,
   listStoreSlots,
   listStores
@@ -24,6 +25,7 @@ export function createPublicRouter() {
   router.get('/products/:id', getProduct)
   router.get('/services', listServices)
   router.get('/services/:id', getService)
+  router.get('/openings', listOpenings)
   router.get('/stores', listStores)
   router.get('/stores/:id/slots', listStoreSlots)
   router.post('/ai-consult', createRateLimiter({ max: 20 }), createAiConsult)

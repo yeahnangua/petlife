@@ -1,19 +1,35 @@
-export function loadSlotRange(db, storeId, first, last) {
+// Both views read the same counters. A single pair of range queries serves
+// the cross-store calendar, regardless of the number of branches.
+function readRanges(db, first, last, storeId) {
+  const scope = storeId === undefined ? '' : 'store_id = @storeId AND '
+  const params = { first, last, storeId }
   const bookings = db.prepare(`
-    SELECT booking_date, time_slot_id, COUNT(*) AS used
+    SELECT store_id, booking_date, time_slot_id, COUNT(*) AS used
     FROM bookings
-    WHERE store_id=? AND booking_date BETWEEN ? AND ? AND status!='cancelled'
-    GROUP BY booking_date, time_slot_id
-  `).all(storeId, first, last)
+    WHERE ${scope}booking_date BETWEEN @first AND @last AND status!='cancelled'
+    GROUP BY booking_date, store_id, time_slot_id
+  `).all(params)
   const overrides = db.prepare(`
-    SELECT booking_date, time_slot_id, capacity FROM store_slot_limits
-    WHERE store_id=? AND booking_date BETWEEN ? AND ?
-  `).all(storeId, first, last)
-  const key = row => row.booking_date + '/' + row.time_slot_id
-  return {
-    usedBySlot: new Map(bookings.map(row => [key(row), row.used])),
-    limits: new Map(overrides.map(row => [key(row), row.capacity]))
+    SELECT store_id, booking_date, time_slot_id, capacity FROM store_slot_limits
+    WHERE ${scope}booking_date BETWEEN @first AND @last
+  `).all(params)
+  const ranges = new Map()
+  function range(id) {
+    if (!ranges.has(id)) ranges.set(id, { usedBySlot: new Map(), limits: new Map() })
+    return ranges.get(id)
   }
+  const key = row => row.booking_date + '/' + row.time_slot_id
+  for (const row of bookings) range(row.store_id).usedBySlot.set(key(row), row.used)
+  for (const row of overrides) range(row.store_id).limits.set(key(row), row.capacity)
+  return range
+}
+
+export function loadSlotRange(db, storeId, first, last) {
+  return readRanges(db, first, last, storeId)(storeId)
+}
+
+export function storeRanges(db, first, last) {
+  return readRanges(db, first, last)
 }
 
 function buildBookingFilters(filters = {}) {

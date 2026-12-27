@@ -219,6 +219,11 @@ async function animateServiceResults() {
         </div>
         <ChipSwitch v-model="activePet" :options="petOptions" />
       </div>
+      <RouterLink class="find-time" :to="{ path: '/openings', query: { pet: activePet } }">
+        <IconSvg name="calendar" :size="24" />
+        <div><strong>按时间找门店</strong><span>查看未来 7 天各店可约时段</span></div>
+        <IconSvg name="arrow-right" :size="18" />
+      </RouterLink>
       <div class="service__guarantee">
         <span v-for="item in guarantees" :key="item.label" class="service__guarantee-item">
           <IconSvg :name="item.icon" :size="14" :stroke="1.9" />
@@ -343,6 +348,11 @@ async function animateServiceResults() {
 </template>
 
 <style scoped>
+.find-time { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #f9e5cd; padding: 14px 18px; border-radius: 18px; color: #61381d; margin: 15px 0; }
+.find-time div { flex: 1; display: flex; gap: 1px 16px; flex-wrap: wrap; align-items: center; }
+.find-time strong { font-size: 16px; }
+.find-time span { font-size: 13px; }
+.find-time:hover strong { text-decoration: underline; }
 .service {
   padding-bottom: var(--space-6);
 }
