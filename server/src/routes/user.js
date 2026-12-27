@@ -18,6 +18,8 @@ import {
   clearInvalidCartItems,
   createCartItem,
   getUserCart,
+  listReplenishment,
+  refillCart,
   removeCartItem,
   updateChoice,
   updateSelection,
@@ -62,6 +64,8 @@ export function createUserRouter() {
   router.put('/pets/:id/weight', writeWeight)
   router.put('/pets/:id/archive', setArchived)
   router.delete('/pets/:id', deletePet)
+  router.get('/replenishment', listReplenishment)
+  router.post('/replenishment', refillCart)
   router.get('/cart', getUserCart)
   router.put('/cart/selection', updateSelection)
   router.put('/cart/items/:id/choice', updateChoice)

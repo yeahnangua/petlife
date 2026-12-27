@@ -1,3 +1,4 @@
+import { getReplenishment, addReplenishment } from '../services/replenishment.js'
 import { success } from '../utils/apiResponse.js'
 import {
   addCartItemForUser,
@@ -60,4 +61,12 @@ export function updateSelection(req, res) {
 
 export function updateChoice(req, res) {
   res.json(success(replaceCartChoice(req.app.locals.db, req.user.id, req.params.id, req.body)))
+}
+
+export function listReplenishment(req, res) {
+  res.json(success(getReplenishment(req.app.locals.db, req.user.id)))
+}
+
+export function refillCart(req, res) {
+  res.json(success(addReplenishment(req.app.locals.db, req.user.id, req.body)))
 }

@@ -90,6 +90,11 @@ async function logout() {
             <RouterLink to="/orders">我的订单<IconSvg name="arrow-right" :size="14" /></RouterLink>
           </header>
           <AccountQueue :stats="profile.stats" />
+          <RouterLink class="action" to="/replenishment">
+            <IconSvg name="cart" />
+            <span>常购清单<small>按上次规格一起补货</small></span>
+            <IconSvg name="arrow-right" :size="15" />
+          </RouterLink>
           <RouterLink v-if="profile.pickup" class="action" :to="'/orders/' + profile.pickup.id">
             <IconSvg name="box" />
             <span>查看自提码<small>{{ profile.pickup.store }} · {{ profile.pickup.hours }}</small></span>

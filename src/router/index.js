@@ -88,6 +88,12 @@ export const routes = [
     meta: { browse: true, wide: true, title: '收藏与足迹' }
   },
   {
+    path: '/replenishment',
+    name: 'replenishment',
+    component: () => import('@/views/ReplenishmentView.vue'),
+    meta: { title: '常购清单', wide: true }
+  },
+  {
     path: '/cart',
     name: 'cart',
     component: () => import('@/views/CartView.vue'),

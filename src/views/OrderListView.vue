@@ -181,9 +181,10 @@ async function animateOrderResults() {
     class="orders page-pad" data-restore-list="orders" :aria-busy="accountStore.loading"
     :class="{ 'orders--intro-pending': orderIntroPending }"
   >
-    <header class="orders__head">
+    <header class="orders__head refill-entry">
       <p class="orders__eyebrow">ORDERS</p>
       <h1 class="orders__title font-display">我的订单</h1>
+      <RouterLink class="refill-link" to="/replenishment">常购清单 <span aria-hidden="true">→</span></RouterLink>
     </header>
 
     <!-- 类型切换 -->

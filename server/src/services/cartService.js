@@ -53,7 +53,7 @@ function mapProduct(row) {
   }
 }
 
-function validChoice(product, key, label) {
+export function validChoice(product, key, label) {
   const groups = JSON.parse(product.specs_json)
   if (!groups.length) return key === '默认规格' && label === key
   const options = key.split('|')

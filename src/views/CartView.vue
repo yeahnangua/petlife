@@ -65,9 +65,10 @@ function setQuantity(item, value) {
 
 <template>
   <div class="cart page-pad" :class="{ 'page-with-submit-bar': validItems.length }">
-    <header class="cart__head">
+    <header class="cart__head refill-entry">
       <p class="cart__eyebrow">CART</p>
       <h1 class="cart__title font-display">购物车</h1>
+      <RouterLink class="refill-link" to="/replenishment">常购清单 <span aria-hidden="true">→</span></RouterLink>
     </header>
 
     <div v-if="cartStore.loading && !cartStore.hydrated" class="cart__stack">

@@ -223,6 +223,22 @@ input, textarea, select {
   gap: var(--space-5);
 }
 
+.refill-entry {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.refill-link {
+  grid-area: 1 / 2 / 3;
+  padding: 10px 14px;
+  border-radius: 22px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary-deep);
+  font-size: 14px;
+  font-weight: 650;
+}
+.refill-link:hover { background: #ffd9c2; }
+
 .page-with-submit-bar {
   padding-bottom: calc(var(--shell-bottom-offset) + var(--action-bar-height) + var(--space-8));
 }
