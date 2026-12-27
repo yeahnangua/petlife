@@ -22,13 +22,7 @@ describe('catalog integration', () => {
     Object.values(publicApi).forEach((mock) => mock.mockReset())
   })
 
-  it('loads categories, featured products, and featured services for the home page', async () => {
-    publicApi.getCategories.mockResolvedValue({
-      list: [
-        { id: 'cat-food', name: '主粮', slug: 'food', pet_type: 'cat', cover_url: 'https://example.com/cat-food.jpg' },
-        { id: 'all-travel', name: '出行', slug: 'travel', pet_type: 'all', cover_url: 'https://example.com/travel.jpg' }
-      ]
-    })
+  it('loads featured products and services without requesting unused categories', async () => {
     publicApi.getProducts.mockResolvedValue({
       list: [
         {
@@ -83,7 +77,7 @@ describe('catalog integration', () => {
 
     expect(publicApi.getProducts).toHaveBeenCalledWith({ petType: 'cat', page: 1, pageSize: 8, sort: 'popular' })
     expect(publicApi.getServices).toHaveBeenCalledWith({ petType: 'cat', page: 1, pageSize: 4 })
-    expect(store.categories).toHaveLength(2)
+    expect(publicApi.getCategories).not.toHaveBeenCalled()
     expect(store.homeProducts[0]).toMatchObject({
       id: 'p-001',
       category: 'food',
@@ -96,8 +90,7 @@ describe('catalog integration', () => {
     })
   })
 
-  it('keeps home products visible during a service or category outage', async () => {
-    publicApi.getCategories.mockRejectedValue(new Error('offline'))
+  it('keeps home products visible during a service outage', async () => {
     publicApi.getServices.mockRejectedValue(new Error('offline'))
     publicApi.getProducts.mockResolvedValue({ list: [{ id: 'p-1' }] })
     const store = useCatalogStore()
@@ -108,10 +101,8 @@ describe('catalog integration', () => {
   })
 
   it('renders each home section independently and disregards slow replies for a previous pet', async () => {
-    const oldCategories = Promise.withResolvers()
     const oldServices = Promise.withResolvers()
     const newProducts = Promise.withResolvers()
-    publicApi.getCategories.mockReturnValue(oldCategories.promise)
     publicApi.getProducts.mockResolvedValueOnce({ list: [{ id: 'cat' }] }).mockReturnValueOnce(newProducts.promise)
     publicApi.getServices.mockReturnValueOnce(oldServices.promise).mockResolvedValueOnce({ list: [{ id: 'dog-bath' }] })
     const store = useCatalogStore()
@@ -123,8 +114,7 @@ describe('catalog integration', () => {
     await vi.waitFor(() => expect(store.homeServices[0]?.id).toBe('dog-bath'))
     expect(store.homeProducts).toEqual([])
     oldServices.reject(new Error('stale error'))
-    expect(publicApi.getCategories).toHaveBeenCalledTimes(1)
-    oldCategories.resolve({ list: [] })
+    expect(publicApi.getCategories).not.toHaveBeenCalled()
     await cat
     expect(store.error.homeServices).toBe('')
     expect(store.loading.home).toBe(true)
@@ -135,7 +125,6 @@ describe('catalog integration', () => {
   })
 
   it('can retry only the failed service section', async () => {
-    publicApi.getCategories.mockResolvedValue({ list: [] })
     publicApi.getProducts.mockResolvedValue({ list: [{ id: 'cat' }] })
     publicApi.getServices.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ list: [{ id: 'bath' }] })
     const store = useCatalogStore()
@@ -148,12 +137,8 @@ describe('catalog integration', () => {
   })
 
   it('supports product list filters and pagination', async () => {
-    publicApi.getCategories.mockResolvedValue({
-      list: [
-        { id: 'cat-snack', name: '零食', slug: 'snack', pet_type: 'cat', cover_url: 'https://example.com/snack-cover.jpg' }
-      ]
-    })
     publicApi.getProducts.mockResolvedValue({
+      categories: [{ id: 'cat-snack', name: '零食', slug: 'snack', pet_type: 'cat', count: 3 }],
       list: [
         {
           id: 'p-002',
@@ -189,7 +174,10 @@ describe('catalog integration', () => {
       pageSize: 1
     })
 
+    expect(store.categoryTotal).toBe(3)
+    expect(publicApi.getCategories).not.toHaveBeenCalled()
     expect(publicApi.getProducts).toHaveBeenCalledWith({
+      facets: '1',
       petType: 'cat',
       categoryId: 'cat-snack',
       keyword: '鸡肉',
@@ -434,13 +422,15 @@ describe('catalog request ordering', () => {
     store.categories = [{ id: 'food' }]
     let finish
     publicApi.getProducts.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
-      .mockResolvedValueOnce({ list: [{ id: 'dog-food' }] })
+      .mockResolvedValueOnce({ list: [{ id: 'dog-food' }], categories: [{ id: 'any', count: 2 }] })
     const old = store.fetchProductList({ petType: 'cat', keyword: '猫粮', sort: 'priceAsc' })
     await vi.waitFor(() => expect(publicApi.getProducts).toHaveBeenCalledOnce())
     await store.fetchProductList({ petType: 'dog' })
-    finish({ list: [{ id: 'cat-food' }] })
+    finish({ list: [{ id: 'cat-food' }], categories: [{ id: 'old', count: 47 }] })
     await old
     expect(store.productList[0].id).toBe('dog-food')
+    expect(store.categoryTotal).toBe(2)
+    expect(store.categories[0].id).toBe('any')
     expect(store.productFilters.keyword).toBe('')
     expect(store.productFilters.sort).toBeUndefined()
     expect(store.loading.products).toBe(false)

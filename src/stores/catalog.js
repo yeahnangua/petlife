@@ -1,7 +1,6 @@
 import { buildStoreDates } from '@/lib/storeTime'
 import { defineStore } from 'pinia'
 import {
-  getCategories,
   getVisualCatalog,
   getProductDetail,
   getProducts,
@@ -19,8 +18,6 @@ import {
   adaptStore,
   adaptStoreSlot
 } from '@/adapters/catalog'
-
-const pendingCategories = new WeakMap()
 
 function createPagination(overrides = {}) {
   return {
@@ -88,6 +85,7 @@ export const useCatalogStore = defineStore('catalog', {
     // Ignore late responses after a filter or route has changed.
     requests: { home: 0, homeServices: 0, products: 0, services: 0, productDetail: 0, serviceDetail: 0, slots: 0 },
     categories: [],
+    categoryName: '',
     homeProducts: [],
     homeServices: [],
     productList: [],
@@ -108,47 +106,12 @@ export const useCatalogStore = defineStore('catalog', {
     error: createErrorState()
   }),
   getters: {
-    categoriesByPetType: (state) => (petType = 'cat') =>
-      state.categories.filter((item) => item.petType === petType || item.petType === 'all'),
+    categoryTotal: state => state.categories.reduce((sum, item) => sum + (item.count || 0), 0),
     serviceHasBookableSlot: (state) => state.serviceSlots.some((slot) => slot.available)
   },
   actions: {
-    resolveCategoryId(value, petType = 'cat') {
-      if (!value) {
-        return ''
-      }
-
-      const matchedCategory = this.categories.find((item) => {
-        if (item.id === value) {
-          return true
-        }
-
-        return item.slug === value && (!petType || item.petType === petType || item.petType === 'all')
-      })
-
-      return matchedCategory?.id ?? ''
-    },
-
-    async ensureCategories() {
-      if (this.categories.length > 0) {
-        return this.categories
-      }
-
-      // A shopper can switch pet types or open a list before the warm-up finishes.
-      if (!pendingCategories.has(this)) {
-        const request = getCategories().then(data => {
-          this.categories = (data.list || []).map(adaptCategory)
-          return this.categories
-        }).finally(() => pendingCategories.delete(this))
-        pendingCategories.set(this, request)
-      }
-      return pendingCategories.get(this)
-    },
-
     async fetchHomeData(petType = 'cat') {
-      // Warm the filter list without delaying either visible section.
       await Promise.allSettled([
-        this.ensureCategories(),
         this.fetchHomeProducts(petType),
         this.fetchHomeServices(petType)
       ])
@@ -192,17 +155,18 @@ export const useCatalogStore = defineStore('catalog', {
       const nextFilters = createProductFilters(filters)
 
       try {
-        await this.ensureCategories()
+        const data = await getProducts({ ...nextFilters, facets: '1' })
         if (request !== this.requests.products) return
-
-        const data = await getProducts(nextFilters)
-        if (request !== this.requests.products) return
-        this.productFilters = nextFilters
+        this.categoryName = data.categoryName || ''
+        this.categories = (data.categories || []).map(item => ({ ...adaptCategory(item), count: item.count }))
+        this.productFilters = { ...nextFilters, categoryId: data.categoryId ?? nextFilters.categoryId }
         this.productList = (data.list || []).map(adaptProduct)
         this.productPagination = createPagination(data.pagination || { pageSize: nextFilters.pageSize })
       } catch (error) {
         if (request !== this.requests.products) return
         this.error.products = getErrorMessage(error)
+        this.categoryName = ''
+        this.categories = []
         this.productList = []
         this.productPagination = createPagination({ pageSize: nextFilters.pageSize })
       } finally {

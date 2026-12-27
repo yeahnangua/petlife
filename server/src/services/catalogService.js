@@ -2,9 +2,10 @@ import { parsePositiveInt, parsePagination, formatPagination } from '../utils/pa
 import { serviceCategories } from '../utils/serviceCategory.js'
 import { slotAvailability, weekAvailability } from './storeSchedule.js'
 import { AppError } from '../utils/appError.js'
-import { listEnabledCategories } from '../repositories/categoryRepository.js'
+import { listEnabledCategories, resolveCategory } from '../repositories/categoryRepository.js'
 import {
   countProducts,
+  productFacets,
   findProductById,
   listProductImages,
   listActiveProductsByIds,
@@ -102,11 +103,25 @@ export function getProducts(db, query = {}) {
   }
 
   if (filters.minPrice > filters.maxPrice) throw new AppError(400, 40000, '最低价不能高于最高价')
-  const total = countProducts(db, filters)
+  if (filters.petType && !['cat', 'dog', 'all'].includes(filters.petType)) {
+    throw new AppError(400, 40000, '无效的宠物类型')
+  }
+  const category = filters.categoryId && resolveCategory(db, filters.categoryId)
+  if (category) filters.categoryId = category.id
+  const categories = query.facets === '1' ? productFacets(db, filters) : null
+  let total
+  if (!categories) total = countProducts(db, filters)
+  else if (filters.categoryId) total = categories.find(row => row.id === filters.categoryId)?.count ?? 0
+  else total = categories.reduce((sum, row) => sum + row.count, 0)
   const list = listProducts(db, filters, pagination).map(mapProduct)
 
   return {
     list,
+    ...(categories && {
+      categories,
+      categoryId: filters.categoryId,
+      categoryName: category?.is_enabled ? category.name : ''
+    }),
     pagination: formatPagination(pagination.page, pagination.pageSize, total)
   }
 }

@@ -88,6 +88,7 @@ function submitForm() {
           <input v-model="form.is_enabled" type="checkbox" />
           <span>启用分类</span>
         </label>
+        <p v-if="!form.is_enabled">停用后，分类下的商品将从商城列表、搜索和导购中隐藏。已收藏或加购的商品仍可购买。如需停售，请在商品管理中下架。</p>
         <UploadImageField v-model="form.cover_url" label="分类封面" />
       </div>
       <footer class="dialog-card__footer">

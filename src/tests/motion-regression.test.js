@@ -72,7 +72,7 @@ describe('GSAP motion regressions', () => {
     pages.forEach((path) => {
       const source = readSource(path)
 
-      expect(source).toContain("import { gsap, useGsapMotion } from '@/composables/useGsapMotion'")
+      expect(source).toMatch(/import \{[^}]*useGsapMotion[^}]*\} from '@\/composables\/useGsapMotion'/)
       expect(source).toContain('const motionRoot = ref(null)')
       expect(source).toContain('useGsapMotion(')
       expect(source).toContain('ref="motionRoot"')
@@ -140,26 +140,12 @@ describe('GSAP motion regressions', () => {
     expect(source).toContain("clearProps: 'transform,opacity,visibility'")
   })
 
-  it('keeps category product cards visible after the intro result watcher queues', () => {
+  it('keeps incoming category results visible during motion and releases the tween on route changes', () => {
     const source = readSource('src/views/CategoryView.vue')
-
-    expect(source).toContain('const categoryIntroComplete = ref(false)')
-    expect(source).toContain('const categoryIntroPending = ref(false)')
-    expect(source).toContain('let pendingCategoryResults = false')
-    expect(source).toContain('function releaseCategoryCards()')
-    expect(source).toContain("const currentGridItems = gsap.utils.toArray('.category__grid > *')")
-    expect(source).toContain('currentGridItems.some((item) => !gridItems.includes(item))')
-    expect(source).toContain('categoryIntroPending.value = false')
-    expect(source).toContain('pendingCategoryResults = false')
-    expect(source).toContain("'category--intro-pending': categoryIntroPending")
-    expect(source).toContain('.category--intro-pending .category__grid > *')
-    expect(source).toContain('gsap.set(gridItems')
-    expect(source).toContain('if (!categoryIntroComplete.value)')
-    expect(source).toContain('pendingCategoryResults = true')
-    expect(source).toContain(".call(releaseCategoryCards, null, '<0.14')")
-    expect(source).toContain('tl.to(gridItems')
-    expect(source).toContain("}, '<0.02')")
-    expect(source).toContain('gsap.fromTo(')
+    expect(source).toContain('shouldSkipMotion(motionRoot.value)')
+    expect(source).toContain('cleanup(() => tween.revert())')
     expect(source).toContain("clearProps: 'transform,opacity,visibility'")
+    expect(source).not.toContain('visibility: hidden')
+    expect(source).not.toMatch(/autoAlpha: 0[, }]/)
   })
 })

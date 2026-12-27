@@ -1,7 +1,8 @@
-export const primaryCategories = [
-  { id: 'cat', label: '猫', emoji: '🐈', color: '#6A8572' },
-  { id: 'dog', label: '狗', emoji: '🐕', color: '#B58463' },
-  { id: 'all', label: '通用', emoji: '✦', color: '#8AA3B4' }
+export const productPets = [
+  { value: '', label: '全部' },
+  { value: 'cat', label: '猫咪' },
+  { value: 'dog', label: '狗狗' },
+  { value: 'all', label: '通用' }
 ]
 
 export const quickEntries = [

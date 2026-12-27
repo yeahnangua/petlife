@@ -1,3 +1,11 @@
+// Old shared links use both slugs and IDs. Prefer the ID when they conflict.
+export function resolveCategory(db, key) {
+  return db.prepare(`
+    SELECT id, name, is_enabled FROM categories WHERE id = @key OR slug = @key
+    ORDER BY (id = @key) DESC LIMIT 1
+  `).get({ key })
+}
+
 export function listEnabledCategories(db) {
   return db
     .prepare(

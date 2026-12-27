@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCatalogStore } from '@/stores/catalog'
+import { productFilters } from '@/composables/useProductBrowser'
 import CategoryView from '@/views/CategoryView.vue'
 
 const categories = [
@@ -82,6 +83,14 @@ async function mountCategoryView({ loadingProducts = false, productList = produc
 describe('CategoryView', () => {
   beforeEach(() => {
     document.body.innerHTML = ''
+  })
+
+  it('uses a single pet and price convention for search and browsing', () => {
+    expect(productFilters({})).toMatchObject({ petType: '', categoryId: '', page: 1 })
+    expect(productFilters({ pet: 'all', category: 'food', q: ' 鸡肉 ', maxPrice: '009', page: '2' }))
+      .toMatchObject({ petType: 'all', categoryId: 'food', keyword: '鸡肉', maxPrice: '9', page: 2 })
+    expect(productFilters({ pet: ['cat','dog'], q: ['a'], category: ['toy'], minPrice: '100', maxPrice: '4', page: 'bad' }))
+      .toMatchObject({ petType: '', categoryId: '', keyword: '', minPrice: '', maxPrice: '', page: 1 })
   })
 
   it('keeps product cards visible without showing refresh text while a category refresh is loading', async () => {

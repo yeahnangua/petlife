@@ -2,7 +2,7 @@ import { LOW_STOCK } from '../utils/inventory.js'
 import { ratingColumns } from './reviewStats.js'
 
 function buildProductFilters(filters = {}) {
-  const clauses = [`p.status = 'active'`]
+  const clauses = [`p.status = 'active'`, 'c.is_enabled = 1']
   const params = {}
 
   if (filters.categoryId) {
@@ -165,14 +165,14 @@ export function listActiveProductsForAi(db) {
           c.slug AS category_slug
         FROM products p
         JOIN categories c ON c.id = p.category_id
-        WHERE p.status = 'active'
+        WHERE p.status = 'active' AND c.is_enabled = 1
         ORDER BY p.id ASC
       `
     )
     .all()
 }
 
-export function listActiveProductsByIds(db, productIds = []) {
+export function listActiveProductsByIds(db, productIds = [], { discoverable = false } = {}) {
   const uniqueIds = [...new Set(productIds.filter(Boolean))]
   if (uniqueIds.length === 0) {
     return []
@@ -187,10 +187,32 @@ export function listActiveProductsByIds(db, productIds = []) {
           c.slug AS category_slug
         FROM products p
         JOIN categories c ON c.id = p.category_id
-        WHERE p.status = 'active' AND p.id IN (${placeholders})
+        WHERE p.status = 'active' ${discoverable ? 'AND c.is_enabled = 1' : ''} AND p.id IN (${placeholders})
       `
     )
     .all(...uniqueIds)
+}
+
+// Count the entire matching set once, retaining sibling categories while
+// narrowing the grid to one category. Pet compatibility comes from the item.
+export function productFacets(db, filters) {
+  const { clauses, params } = buildProductFilters({ ...filters, categoryId: '' })
+  return db.prepare(`
+    WITH matches AS (
+      SELECT p.category_id, p.cover_url,
+        COUNT(*) OVER (PARTITION BY p.category_id) AS count,
+        ROW_NUMBER() OVER (
+          PARTITION BY p.category_id
+          ORDER BY (p.stock > 0 AND p.stock_status <> 'soldOut') DESC, p.sold_count DESC, p.id
+        ) AS position
+      FROM products p JOIN categories c ON c.id = p.category_id
+      WHERE ${clauses.join(' AND ')}
+    )
+    SELECT c.id, c.slug, c.name, c.pet_type, COALESCE(NULLIF(m.cover_url,''), c.cover_url) AS cover_url, m.count
+    FROM matches m JOIN categories c ON c.id = m.category_id
+    WHERE m.position = 1
+    ORDER BY c.sort_order, c.id
+  `).all(params)
 }
 
 export function countProducts(db, filters = {}) {

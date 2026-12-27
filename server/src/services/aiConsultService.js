@@ -239,7 +239,7 @@ function resolveRecommendations(db, structured) {
   }
 
   const requestedIds = [...new Set(structured.recommendedProductIds)].slice(0, MAX_RECOMMENDATIONS * 3)
-  const rowsById = new Map(listActiveProductsByIds(db, requestedIds).map((row) => [row.id, row]))
+  const rowsById = new Map(listActiveProductsByIds(db, requestedIds, { discoverable: true }).map((row) => [row.id, row]))
 
   return requestedIds
     .map((id) => rowsById.get(id))

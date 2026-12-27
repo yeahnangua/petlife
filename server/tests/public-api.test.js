@@ -1,6 +1,7 @@
 import { storeDay } from './helpers/dates.js'
 import request from 'supertest'
 import { afterEach, describe, expect, it } from 'vitest'
+import { listActiveProductsByIds, listActiveProductsForAi } from '../src/repositories/productRepository.js'
 import { createApp } from '../src/app.js'
 import { createDatabase } from '../src/db/index.js'
 import { migrate } from '../src/db/migrate.js'
@@ -74,6 +75,41 @@ describe('public catalog apis', () => {
       'all-care',
       'all-home'
     ])
+  })
+
+  it('uses the full result set for sibling counts and chooses a relevant, available cover', async () => {
+    const { app, db } = createSeededApp(cleanups)
+    const products = query => request(app).get('/api/public/products').query({ facets: '1', ...query })
+      .expect(200).then(res => res.body.data)
+    const dog = await products({ categoryId: 'food', petType: 'dog', pageSize: 1 })
+    expect(dog).toMatchObject({ categoryId: 'cat-food', categoryName: '主粮', pagination: { total: 1 } })
+    expect(dog.list[0].id).toBe('p-005')
+    expect(dog.categories.find(c => c.slug === 'food')).toMatchObject({ count: 1, cover_url: '/images/products/dog-food.svg' })
+    expect(dog.categories.find(c => c.slug === 'travel')).toMatchObject({ count: 2, cover_url: '/images/products/harness.svg' })
+    expect(dog.categories.some(c => c.slug === 'litter')).toBe(false)
+    const toys = await products({ categoryId: 'all-toy', pageSize: 1, page: 2 })
+    expect(toys.pagination.total).toBe(3)
+    expect(toys.categories.reduce((sum, row) => sum + row.count, 0)).toBe(14)
+    const neutral = await products({ petType: 'all', available: '1', minPrice: 68, maxPrice: 118 })
+    expect(neutral.list.every(item => item.pet_type === 'all')).toBe(true)
+    expect(neutral.categories.map(c => [c.slug, c.count])).toEqual([['clean', 2], ['care', 1]])
+    const mismatch = await products({ categoryId: 'food', keyword: '鸡肉', maxPrice: 52 })
+    expect(mismatch).toMatchObject({ categoryName: '主粮', list: [], pagination: { total: 0 } })
+    expect(mismatch.categories.map(c => c.slug)).toEqual(['snack'])
+    const missing = await products({ categoryId: 'unknown' })
+    expect(missing).toMatchObject({ categoryName: '', list: [], pagination: { total: 0 } })
+    db.exec("UPDATE categories SET is_enabled=0 WHERE slug='food'")
+    const hidden = await products({ categoryId: 'cat-food' })
+    expect(hidden.categories.some(c => c.slug === 'food')).toBe(false)
+    expect(hidden.list).toEqual([])
+    expect(listActiveProductsForAi(db).some(item => item.id === 'p-005')).toBe(false)
+    expect(listActiveProductsByIds(db, ['p-005'], { discoverable: true })).toEqual([])
+    // A hidden category does not retire an item a shopper saved earlier.
+    expect(listActiveProductsByIds(db, ['p-005'])).toHaveLength(1)
+    const legacy = await request(app).get('/api/public/products?categoryId=toy').expect(200)
+    expect(legacy.body.data).not.toHaveProperty('categories')
+    expect(legacy.body.data.pagination.total).toBe(3)
+    await request(app).get('/api/public/products?petType=invalid').expect(400)
   })
 
   it('filters and paginates products by categoryId, keyword, and petType', async () => {

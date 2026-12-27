@@ -15,7 +15,7 @@ const comparison = useComparison()
 
 <style scoped>
 .compare-tray {
-  position: sticky; bottom: calc(12px + var(--safe-bottom)); z-index: 5; justify-self: center;
+  position: sticky; bottom: calc(12px + var(--shell-bottom-offset, var(--safe-bottom))); z-index: 5; justify-self: center;
   width: min(100%, 380px); border-radius: 28px; display: flex; align-items: center; gap: 8px;
   background: var(--color-primary-deep); color: white; font-weight: 650; font-size: 14px;
   padding: 7px 7px 7px 18px; box-shadow: 0 6px 18px #35251933;
