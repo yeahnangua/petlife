@@ -12,7 +12,7 @@ const props = defineProps({
 
 
 const isService = computed(() => props.order.kind === 'service')
-const kindLabel = computed(() => (isService.value ? '服务预约' : '商品订单'))
+const kindLabel = computed(() => (isService.value ? '服务预约' : props.order.pickupStore ? '到店自提' : '商品订单'))
 const firstItem = computed(() => props.order.items?.[0] ?? null)
 
 </script>
@@ -54,6 +54,7 @@ const firstItem = computed(() => props.order.items?.[0] ?? null)
       </div>
     </div>
 
+    <p v-if="order.pickupStore" class="order-card__carrier"><IconSvg name="location" :size="14" /> {{ order.pickupStore }}</p>
     <p v-if="order.trackingNo" class="order-card__carrier">{{ order.carrier }} · {{ order.trackingNo }}</p>
     <footer class="order-card__foot">
       <span class="order-card__date">{{ formatStoreTime(order.createdAt).slice(0, 16) }}</span>

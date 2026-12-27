@@ -1,4 +1,5 @@
 <script setup>
+import PickupPass from '@/components/PickupPass.vue'
 import MyReview from '@/components/MyReview.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -25,12 +26,17 @@ const confirmOpen = ref(false)
 const saving = ref(false)
 const account = useAccountStore()
 const { toast, success } = useToast()
+const cancellable = computed(() => ['pendingShipment', 'pendingPreparation', 'readyForPickup'].includes(order.value?.status))
 const receiving = computed(() => order.value?.status === 'pendingReceipt')
 
 function setOrder(row) {
   order.value = adaptOrder(row)
   const index = account.productOrders.findIndex(item => item.id === row.id)
-  if (index !== -1) account.productOrders[index] = order.value
+  if (index !== -1) {
+    // A collection code belongs to this detail view only.
+    const { pickup, ...summary } = order.value
+    account.productOrders[index] = summary
+  }
 }
 
 async function copyTracking() {
@@ -43,13 +49,15 @@ async function copyTracking() {
 }
 
 async function submitAction() {
-  if (saving.value || !confirmOpen.value || !['pendingShipment', 'pendingReceipt'].includes(order.value?.status)) return
+  if (saving.value || !confirmOpen.value || (!cancellable.value && !receiving.value)) return
   const receive = receiving.value
   confirmOpen.value = false
   saving.value = true
   error.value = ''
   try {
-    const data = await (receive ? confirmReceipt : cancelOrder)(order.value.id)
+    const data = receive
+      ? await confirmReceipt(order.value.id)
+      : await cancelOrder(order.value.id, order.value.status)
     setOrder(data.order)
     success(receive ? '已确认收货' : '订单已取消')
   } catch (err) {
@@ -74,6 +82,7 @@ async function loadOrder() {
     const data = await getOrderDetail(route.params.id)
     setOrder(data.order)
   } catch (requestError) {
+    if (order.value?.pickup?.code) order.value = null
     error.value = requestError instanceof Error ? requestError.message : '订单加载失败'
   } finally {
     loading.value = false
@@ -123,8 +132,8 @@ onMounted(() => {
         </section>
         <p v-if="error" role="alert">{{ error }}</p>
 
-        <!-- 收货信息 -->
-        <section class="odetail__card surface-card">
+        <PickupPass v-if="order.pickup" :order="order" />
+        <section v-else class="odetail__card surface-card">
           <h3 class="odetail__card-title">收货信息</h3>
           <strong v-if="order.receiver">{{ order.receiver }} · {{ order.receiverPhone }}</strong>
           <p class="odetail__address">
@@ -167,7 +176,7 @@ onMounted(() => {
           </div>
         </section>
         <router-link class="button-secondary" :to="'/support/order/' + order.id">联系商家 · 订单售后</router-link>
-        <button v-if="order.status === 'pendingShipment'" type="button" class="button-secondary"
+        <button v-if="cancellable" type="button" class="button-secondary"
           :disabled="saving" @click="confirmOpen = true">{{ saving ? '取消中…' : '取消订单' }}</button>
         <button type="button" class="button-primary" @click="router.replace('/orders')">查看全部订单</button>
       </div>
@@ -184,8 +193,8 @@ onMounted(() => {
       icon="order"
       title="订单暂时找不到了"
       :description="error || '可能已经被取消，先回订单列表看看。'"
-      action-label="返回订单页"
-      @action="router.push('/orders')"
+      :action-label="error ? '重新加载' : '返回订单页'"
+      @action="error ? loadOrder() : router.push('/orders')"
     />
   </div>
 </template>

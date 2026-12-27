@@ -90,7 +90,7 @@ export function listOrdersByUserId(db, userId) {
   return db
     .prepare(
       `
-        SELECT *
+        SELECT orders.*, (SELECT store_name FROM order_pickups WHERE order_id=orders.id) AS pickup_store
         FROM orders
         WHERE user_id = ?
         ORDER BY created_at DESC, id DESC
@@ -105,7 +105,7 @@ export function listOrders(db, filters = {}) {
   return db
     .prepare(
       `
-        SELECT *
+        SELECT orders.*, (SELECT store_name FROM order_pickups WHERE order_id=orders.id) AS pickup_store
         FROM orders
         WHERE ${clauses.join(' AND ')}
         ORDER BY created_at DESC, id DESC
@@ -118,7 +118,7 @@ export function findOrderById(db, userId, orderId) {
   return db
     .prepare(
       `
-        SELECT *
+        SELECT orders.*, (SELECT store_name FROM order_pickups WHERE order_id=orders.id) AS pickup_store
         FROM orders
         WHERE user_id = ? AND id = ?
         LIMIT 1
@@ -131,7 +131,7 @@ export function findOrderByIdForAdmin(db, orderId) {
   return db
     .prepare(
       `
-        SELECT *
+        SELECT orders.*, (SELECT store_name FROM order_pickups WHERE order_id=orders.id) AS pickup_store
         FROM orders
         WHERE id = ?
         LIMIT 1

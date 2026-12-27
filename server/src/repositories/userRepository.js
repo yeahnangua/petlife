@@ -62,6 +62,8 @@ export function memberActivity(db, userId) {
     SELECT COUNT(*) AS order_count,
       COUNT(*) FILTER (WHERE status='pendingShipment') AS pending_shipment,
       COUNT(*) FILTER (WHERE status='pendingReceipt') AS pending_receipt,
+      COUNT(*) FILTER (WHERE status='pendingPreparation') AS pending_preparation,
+      COUNT(*) FILTER (WHERE status='readyForPickup') AS ready_for_pickup,
       COALESCE(SUM(discount_amount) FILTER (WHERE status='completed'), 0) AS product_savings
     FROM orders WHERE user_id=? AND status!='cancelled'
   `).get(userId)

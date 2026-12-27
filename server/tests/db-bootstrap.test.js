@@ -17,6 +17,7 @@ const expectedTables = [
   'favorites',
   'inbox',
   'order_items',
+  'order_pickups',
   'order_requests',
   'orders',
   'pet_weights',

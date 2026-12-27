@@ -2,7 +2,7 @@ export function listActiveStores(db) {
   return db
     .prepare(
       `
-        SELECT id, name, phone, address, business_hours, cover_url, status
+        SELECT id, name, phone, address, business_hours, cover_url, status, pickup_enabled
         FROM stores
         WHERE status = 'active'
         ORDER BY id ASC
@@ -27,7 +27,7 @@ export function findActiveStoreById(db, storeId) {
   return db
     .prepare(
       `
-        SELECT id, name, phone, address, business_hours, cover_url, status
+        SELECT id, name, phone, address, business_hours, cover_url, status, pickup_enabled
         FROM stores
         WHERE id = ? AND status = 'active'
         LIMIT 1
@@ -58,6 +58,7 @@ export function createStore(db, store) {
         phone,
         address,
         business_hours,
+        pickup_enabled,
         cover_url,
         status,
         created_at,
@@ -68,6 +69,7 @@ export function createStore(db, store) {
         @phone,
         @address,
         @business_hours,
+        @pickup_enabled,
         @cover_url,
         @status,
         @created_at,
@@ -86,8 +88,10 @@ export function updateStore(db, store) {
         phone = @phone,
         address = @address,
         business_hours = @business_hours,
+        pickup_enabled = @pickup_enabled,
         cover_url = @cover_url,
         status = @status,
+        revision = revision + 1,
         updated_at = @updated_at
       WHERE id = @id
     `
@@ -100,6 +104,7 @@ export function updateStoreStatus(db, store) {
       UPDATE stores
       SET
         status = @status,
+        revision = revision + 1,
         updated_at = @updated_at
       WHERE id = @id
     `

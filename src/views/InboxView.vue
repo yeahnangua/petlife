@@ -13,6 +13,7 @@ const route = useRoute()
 const router = useRouter()
 const choices = { all: '全部', unread: '未读', watches: '到货提醒' }
 const labels = {
+  'order.readyForPickup': '备货完成，凭自提码到店取货',
   'order.pendingReceipt': '订单已发货', 'order.completed': '订单已完成', 'order.cancelled': '订单已取消',
   'booking.pendingService': '到店时间已更改', 'booking.completed': '服务已完成', 'booking.cancelled': '预约已取消',
   'coupon.issued': '商家送你一张优惠券', 'product.restock': '等候的商品已到货'

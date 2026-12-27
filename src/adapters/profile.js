@@ -53,6 +53,8 @@ export function adaptProfile(profile = {}) {
       savedAmount: profile.stats?.saved_amount ?? 0,
       productSavings: profile.stats?.product_savings ?? 0,
       serviceSavings: profile.stats?.service_savings ?? 0,
+      pendingPreparation: profile.stats?.pending_preparation ?? 0,
+      readyForPickup: profile.stats?.ready_for_pickup ?? 0,
       pendingShipment: profile.stats?.pending_shipment ?? 0,
       pendingReceipt: profile.stats?.pending_receipt ?? 0,
       pendingService: profile.stats?.pending_service ?? 0

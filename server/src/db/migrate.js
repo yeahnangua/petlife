@@ -32,6 +32,8 @@ export function migrate(db) {
   addColumnIfMissing(db, 'pets', 'archived', 'INTEGER NOT NULL DEFAULT 0')
   addColumnIfMissing(db, 'pets', 'revision', 'INTEGER NOT NULL DEFAULT 0')
   addColumnIfMissing(db, 'pets', 'weight_date', "TEXT NOT NULL DEFAULT ''")
+  addColumnIfMissing(db, 'stores', 'pickup_enabled', 'INTEGER NOT NULL DEFAULT 0 CHECK(pickup_enabled IN (0,1))')
+  addColumnIfMissing(db, 'stores', 'revision', 'INTEGER NOT NULL DEFAULT 0')
   ensureOrderPricingColumns(db)
   for (const column of ['carrier', 'tracking_no', 'shipped_at', 'received_at']) {
     addColumnIfMissing(db, 'orders', column, "TEXT NOT NULL DEFAULT ''")

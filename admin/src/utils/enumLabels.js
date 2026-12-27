@@ -27,6 +27,8 @@ export const stockStatusOptions = [
 export const orderStatusOptions = [
   { value: 'pendingShipment', label: '待发货' },
   { value: 'pendingReceipt', label: '待收货' },
+  { value: 'pendingPreparation', label: '待备货' },
+  { value: 'readyForPickup', label: '待自提' },
   { value: 'completed', label: '已完成' },
   { value: 'cancelled', label: '已取消' }
 ]
@@ -82,7 +84,7 @@ export function getDisplayStatusLabel(status, label = '') {
     return label
   }
 
-  if (status === 'pendingShipment' || status === 'pendingReceipt' || status === 'completed' || status === 'cancelled') {
+  if (orderStatusOptions.some(option => option.value === status)) {
     return getOrderStatusLabel(status)
   }
 

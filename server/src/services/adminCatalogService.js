@@ -2,6 +2,7 @@ import { parsePagination, formatPagination } from '../utils/pagination.js'
 import { legacyCategory, serviceCategories } from '../utils/serviceCategory.js'
 import { recordMovement } from './inventory.js'
 import { isLowStock } from '../utils/inventory.js'
+import { checkStoreChange } from './storePickup.js'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../utils/appError.js'
 import {
@@ -200,6 +201,8 @@ function mapStore(row) {
     phone: row.phone,
     address: row.address,
     business_hours: row.business_hours,
+    pickup_enabled: Boolean(row.pickup_enabled),
+    revision: row.revision ?? 0,
     cover_url: row.cover_url,
     status: row.status,
     created_at: row.created_at,
@@ -274,8 +277,12 @@ function validateServicePayload(payload) {
   }
 }
 
-function validateStorePayload(payload) {
+function validateStorePayload(payload, current) {
+  if (payload.pickup_enabled !== undefined && typeof payload.pickup_enabled !== 'boolean') {
+    throw new AppError(400, 40000, '请选择是否开通自提')
+  }
   return {
+    pickup_enabled: Number(payload.pickup_enabled ?? current?.pickup_enabled ?? false),
     name: requireString(payload.name, 'name'),
     phone: requireString(payload.phone, 'phone'),
     address: requireString(payload.address, 'address'),
@@ -595,35 +602,29 @@ export function createAdminStore(db, payload) {
 }
 
 export function updateAdminStore(db, storeId, payload) {
-  const currentStore = ensureStoreExists(db, storeId)
-  const store = validateStorePayload(payload)
-  const record = {
-    id: storeId,
-    ...store,
-    updated_at: now()
-  }
-
-  updateStore(db, record)
-  return mapStore({
-    ...currentStore,
-    ...record
-  })
+  return db.transaction(() => {
+    const current = ensureStoreExists(db, storeId)
+    if (payload.revision !== undefined && payload.revision !== current.revision) {
+      throw new AppError(409, 40912, '门店资料已更新，请刷新列表后重新编辑')
+    }
+    const store = validateStorePayload(payload, current)
+    checkStoreChange(db, current, store)
+    updateStore(db, { id: storeId, ...store, updated_at: now() })
+    return mapStore(ensureStoreExists(db, storeId))
+  }).immediate()
 }
 
 export function deleteAdminStore(db, storeId) {
-  ensureStoreExists(db, storeId)
-
-  if (countBookingsByStoreId(db, storeId) > 0) {
-    updateStoreStatus(db, {
-      id: storeId,
-      status: 'inactive',
-      updated_at: now()
-    })
-    return mapStore(ensureStoreExists(db, storeId))
-  }
-
-  deleteStore(db, storeId)
-  return { id: storeId }
+  return db.transaction(() => {
+    const current = ensureStoreExists(db, storeId)
+    checkStoreChange(db, current)
+    if (countBookingsByStoreId(db, storeId) > 0 || db.prepare('SELECT 1 FROM order_pickups WHERE store_id=? LIMIT 1').get(storeId)) {
+      updateStoreStatus(db, { id: storeId, status: 'inactive', updated_at: now() })
+      return mapStore(ensureStoreExists(db, storeId))
+    }
+    deleteStore(db, storeId)
+    return { id: storeId }
+  }).immediate()
 }
 
 export function getAdminTimeSlots(db) {

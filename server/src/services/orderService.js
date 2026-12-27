@@ -1,3 +1,4 @@
+import { pickupDestination, createPickup, pickupStates } from './storePickup.js'
 import { checkConfirmation } from '../utils/confirmation.js'
 import { withOrderReviews } from './reviews.js'
 import { ORDER_STATUS_LABELS, orderSummaries, orderSummary } from './orderSummary.js'
@@ -152,7 +153,8 @@ function quantitiesByProduct(items) {
 }
 
 export function createUserOrder(db, userId, payload) {
-  const addressId = requireString(payload.address_id, 'address_id')
+  const pickup = payload.pickup !== undefined
+  const addressId = pickup ? null : requireString(payload.address_id, 'address_id')
   const remark = payload.remark == null ? '' : String(payload.remark).trim()
   const requestId = payload.request_id === undefined ? '' : requireString(payload.request_id, 'request_id')
   if (requestId.length > 100) throw new AppError(400, 40000, 'invalid request_id')
@@ -163,7 +165,7 @@ export function createUserOrder(db, userId, payload) {
       const previous = findSubmittedOrderId(db, userId, requestId)
       if (previous) return previous
     }
-    const address = getAddressSnapshot(db, userId, addressId)
+    const address = pickup ? pickupDestination(db, payload) : getAddressSnapshot(db, userId, addressId)
     const selectedCartItems = getCheckoutItems(db, userId, payload)
     const timestamp = now()
     const { lines, reservations } = buildOrderItems(db, selectedCartItems)
@@ -171,13 +173,14 @@ export function createUserOrder(db, userId, payload) {
     const coupon = getRedeemableCoupon(db, userId, payload.coupon_id, subtotalAmount, 'product')
     const discountAmount = coupon ? Math.min(coupon.discount_amount, subtotalAmount) : 0
     const productPayableAmount = Math.max(subtotalAmount - discountAmount, 0)
-    const shippingFee = subtotalAmount > 0 ? PRODUCT_ORDER_SHIPPING_FEE : 0
+    const shippingFee = !pickup && subtotalAmount > 0 ? PRODUCT_ORDER_SHIPPING_FEE : 0
+    const status = pickup ? 'pendingPreparation' : 'pendingShipment'
     const order = {
       id: `order_${randomUUID().slice(0, 8)}`,
       order_no: formatOrderNumber(),
       user_id: userId,
-      status: 'pendingShipment',
-      status_label: ORDER_STATUS_LABELS.pendingShipment,
+      status,
+      status_label: ORDER_STATUS_LABELS[status],
       total_amount: productPayableAmount,
       subtotal_amount: subtotalAmount,
       shipping_fee: shippingFee,
@@ -195,15 +198,18 @@ export function createUserOrder(db, userId, payload) {
     }
 
     checkConfirmation(payload.confirmation, {
-      receiver_name: address.receiver_name,
-      receiver_phone: address.receiver_phone,
-      region: address.region,
-      detail_address: address.detail_address,
+      ...(pickup ? address.snapshot : {
+        receiver_name: address.receiver_name,
+        receiver_phone: address.receiver_phone,
+        region: address.region,
+        detail_address: address.detail_address
+      }),
       shipping: shippingFee,
       discount: discountAmount,
       payable: order.payable_amount
     }, '收货信息或应付金额已变化，请刷新后重新确认')
     createOrder(db, order)
+    if (pickup) createPickup(db, order.id, address.snapshot)
     if (coupon) {
       markCouponUsed(db, coupon.id, order.id, timestamp)
     }
@@ -232,10 +238,13 @@ export function getUserOrderDetail(db, userId, orderId) {
   return withOrderReviews(db, orderSummary(db, loadOwnedOrder(db, userId, orderId)))
 }
 
-export function cancelUserOrder(db, userId, orderId) {
+export function cancelUserOrder(db, userId, orderId, expectedStatus) {
   const transaction = db.transaction(() => {
     const currentOrder = loadOwnedOrder(db, userId, orderId)
-    if (currentOrder.status !== 'pendingShipment') {
+    if (pickupStates.includes(currentOrder.status) && currentOrder.status !== expectedStatus) {
+      throw new AppError(409, 40900, '自提订单状态已变化，请刷新核对后再取消')
+    }
+    if (currentOrder.status !== 'pendingShipment' && !pickupStates.includes(currentOrder.status)) {
       throw new AppError(409, 40900, 'order cannot be cancelled')
     }
     const timestamp = now()

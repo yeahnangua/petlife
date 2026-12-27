@@ -1,6 +1,9 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { getStores } from '@/api/public'
+import { useAuthStore } from '@/stores/auth'
+import PickupChoice from '@/components/PickupChoice.vue'
 import AddressEditor from '@/components/AddressEditor.vue'
 import BottomSheet from '@/components/BottomSheet.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -28,10 +31,56 @@ const couponStore = useCouponStore()
 const loading = ref(false)
 const note = ref('')
 const addresses = ref([])
+const addressError = ref('')
 const selectedAddressId = ref('')
 const editing = ref(null)
 const savingAddress = ref(false)
 const selectedCouponId = ref('')
+const auth = useAuthStore()
+const pickup = ref(false)
+const pickupForm = ref(null)
+const stores = ref([])
+const storeError = ref(false)
+const storeLoading = ref(false)
+const storeId = ref('')
+const branch = computed(() => stores.value.find(row => row.id === storeId.value))
+const receiver = ref('')
+const phone = ref('')
+const phoneError = ref('')
+const destinationLabel = computed(() => {
+  if (pickup.value) return branch.value?.name.replace(/^PetLife.*?·\s*/, '') || '请选择自提门店'
+  if (addressError.value) return '收货地址未加载'
+  const address = selectedAddress.value
+  return address ? (address.tag || '寄送') + ' · ' + address.phone : '请先选择地址'
+})
+let storeRequest = 0
+
+async function loadStores() {
+  const ticket = ++storeRequest
+  storeError.value = false
+  storeLoading.value = true
+  stores.value = []
+  try {
+    const data = await getStores()
+    if (ticket !== storeRequest) return
+    stores.value = data.list.filter(item => item.pickup_enabled)
+    if (!storeId.value && stores.value.length === 1) storeId.value = stores.value[0].id
+  } catch {
+    if (ticket === storeRequest) storeError.value = true
+  } finally {
+    if (ticket === storeRequest) storeLoading.value = false
+  }
+}
+
+function chooseMethod(collect) {
+  pickup.value = collect
+  phoneError.value = ''
+  if (!stale.value) submitError.value = ''
+  if (collect && !receiver.value && !phone.value) {
+    receiver.value = selectedAddress.value?.name || auth.user?.nickname || ''
+    phone.value = selectedAddress.value?.phone || auth.user?.phone || ''
+  }
+}
 
 function chooseAddress(saved, latest) {
   addresses.value = latest ?? [saved, ...addresses.value.filter(item => item.id !== saved.id)]
@@ -45,9 +94,10 @@ async function reloadAddresses() {
   try {
     const data = await getAddresses()
     addresses.value = data.list.map(adaptAddress)
+    addressError.value = ''
     editing.value = null
   } catch (error) {
-    submitError.value = error.message || '地址加载失败'
+    addressError.value = error.message || '地址加载失败'
     editing.value = null
   } finally {
     savingAddress.value = false
@@ -64,7 +114,7 @@ const selectedAddress = computed(
 const selectedCoupon = computed(
   () => couponStore.items.find((item) => item.id === selectedCouponId.value && item.available) ?? null
 )
-const priceBreakdown = computed(() => getOrderPriceBreakdown(selectedItems.value, selectedCoupon.value))
+const priceBreakdown = computed(() => getOrderPriceBreakdown(selectedItems.value, selectedCoupon.value, pickup.value))
 
 watch(
   addresses,
@@ -83,6 +133,7 @@ watch(
   { immediate: true }
 )
 
+let loadedOnce = false
 async function loadPage() {
   loading.value = true
   stale.value = false
@@ -98,14 +149,22 @@ async function loadPage() {
       selectedItems.value = [...cartStore.selectedItems]
     }
     if (!selectedItems.value.length) return
+    loadStores()
+    addressError.value = ''
     const subtotal = getOrderPriceBreakdown(selectedItems.value).subtotal
     const [addressData] = await Promise.all([
-      getAddresses(),
+      getAddresses().catch(error => {
+        addressError.value = error.message || '地址加载失败'
+        return { list: [] }
+      }),
       couponStore.fetchCoupons({ subtotal, target: 'product' })
     ])
 
     addresses.value = (addressData.list || []).map(adaptAddress)
-    selectedCouponId.value = couponStore.bestCoupon?.id ?? ''
+    if (!loadedOnce || (selectedCouponId.value && !selectedCoupon.value)) {
+      selectedCouponId.value = couponStore.bestCoupon?.id ?? ''
+    }
+    loadedOnce = true
   } catch (requestError) {
     loadError.value = checkoutError(requestError)
   } finally {
@@ -116,7 +175,17 @@ async function loadPage() {
 async function submitOrder() {
   if (stale.value || submitting.value || !selectedItems.value.length || loadError.value) return
   const address = selectedAddress.value
-  if (!address) {
+  const store = branch.value
+  const number = phone.value.replace(/[ ()-]/g, '')
+  if (pickup.value) {
+    if (!pickupForm.value?.validate() || !store) return
+    if (!/^\+?\d{7,15}$/.test(number)) {
+      phoneError.value = '请填写可联系的手机号或座机号'
+      return
+    }
+  } else if (addressError.value) {
+    return
+  } else if (!address) {
     submitError.value = '下单前需要先添加收货地址'
     editing.value = {}
     return
@@ -129,10 +198,18 @@ async function submitOrder() {
     const data = await createOrder({
       request_id: requestId,
       ...checkoutPayload(selectedItems.value, direct),
-      address_id: address.id,
+      ...(pickup.value
+        ? { pickup: { store_id: store.id, name: receiver.value, phone: number } }
+        : { address_id: address.id }),
       confirmation: {
-        receiver_name: address.name, receiver_phone: address.phone, region: address.region,
-        detail_address: address.detail, shipping: priceBreakdown.value.shipping,
+        ...(pickup.value ? {
+          store_id: store.id, store_name: store.name, address: store.address,
+          phone: store.phone, business_hours: store.business_hours
+        } : {
+          receiver_name: address.name, receiver_phone: address.phone, region: address.region,
+          detail_address: address.detail
+        }),
+        shipping: priceBreakdown.value.shipping,
         discount: priceBreakdown.value.discount, payable: priceBreakdown.value.payable
       },
       ...(selectedCoupon.value ? { coupon_id: selectedCoupon.value.id } : {}),
@@ -167,10 +244,31 @@ onMounted(() => {
 
     <EmptyState v-else-if="loadError" title="暂时无法确认订单" :description="loadError"
       action-label="重新加载" @action="loadPage" />
-    <template v-else-if="selectedItems.length">
+    <div v-else-if="selectedItems.length" class="checkout">
       <div class="oconfirm__stack">
-        <!-- 收货地址 -->
-        <section class="oconfirm__card surface-card">
+        <div v-if="stores.length || pickup || storeError" class="fulfillment" role="group" aria-label="收货方式">
+          <button type="button" :aria-pressed="!pickup" :disabled="submitting" @click="chooseMethod(false)">
+            <IconSvg name="truck" :size="19" />快递配送
+          </button>
+          <button type="button" :aria-pressed="pickup" :disabled="submitting" @click="chooseMethod(true)">
+            <IconSvg name="location" :size="19" />到店自提 <small v-if="stores.length">免运费</small>
+          </button>
+        </div>
+        <section v-if="pickup" class="oconfirm__card surface-card">
+          <p v-if="storeLoading" role="status">正在查询可自提门店…</p>
+          <div v-else-if="!stores.length" class="no-stores" role="status">
+            {{ storeError ? '未能查询自提门店' : '暂无门店接受自提，可改用快递配送' }}
+            <button type="button" class="button-secondary" @click="loadStores">重新查询门店</button>
+          </div>
+          <PickupChoice v-else ref="pickupForm" v-model:store-id="storeId" v-model:name="receiver" v-model:phone="phone"
+            :disabled="submitting" :stores="stores" @update:phone="phoneError = ''" />
+          <p v-if="phoneError" class="oconfirm__error" role="alert">{{ phoneError }}</p>
+        </section>
+        <section v-else-if="addressError" class="oconfirm__card surface-card">
+          <p role="alert">{{ addressError }}</p>
+          <button type="button" :disabled="savingAddress" class="button-secondary" @click="reloadAddresses">重新加载收货地址</button>
+        </section>
+        <section v-else class="oconfirm__card surface-card">
           <header class="oconfirm__card-head">
             <h2 class="oconfirm__card-title">收货地址</h2>
             <button v-if="addresses.length" type="button" class="oconfirm__manage" :disabled="submitting" @click="editing = {}">
@@ -238,10 +336,10 @@ onMounted(() => {
           <h2 class="oconfirm__card-title">配送与备注</h2>
           <div class="oconfirm__row">
             <span class="oconfirm__row-label">
-              <IconSvg name="truck" :size="15" :stroke="1.8" />
+              <IconSvg :name="pickup ? 'location' : 'truck'" :size="15" :stroke="1.8" />
               配送方式
             </span>
-            <strong class="oconfirm__row-value">标准配送</strong>
+            <strong class="oconfirm__row-value">{{ pickup ? '门店自提 · 免运费' : '标准配送' }}</strong>
           </div>
           <label class="oconfirm__note">
             <span>订单备注</span>
@@ -249,6 +347,8 @@ onMounted(() => {
           </label>
         </section>
 
+      </div>
+      <div class="checkout__summary">
         <!-- 优惠券 -->
         <section class="oconfirm__card surface-card">
           <header class="oconfirm__card-head">
@@ -305,7 +405,7 @@ onMounted(() => {
           <h2 class="oconfirm__card-title">金额明细</h2>
           <div class="oconfirm__breakdown">
             <div><span>商品小计</span><strong>{{ formatCurrency(priceBreakdown.subtotal) }}</strong></div>
-            <div><span>配送费</span><strong>{{ formatCurrency(priceBreakdown.shipping) }}</strong></div>
+            <div><span>{{ pickup ? '自提免运费' : '配送费' }}</span><strong>{{ formatCurrency(priceBreakdown.shipping) }}</strong></div>
             <div v-if="priceBreakdown.discount > 0">
               <span>优惠抵扣</span><strong>-{{ formatCurrency(priceBreakdown.discount) }}</strong>
             </div>
@@ -315,29 +415,29 @@ onMounted(() => {
             </div>
           </div>
         </section>
-      </div>
 
-      <p v-if="submitError" class="oconfirm__error" role="alert">
-        {{ submitError }}
-        <button ref="refreshButton" type="button" @click="loadPage">刷新订单信息</button>
-      </p>
-      <StickyActionBar>
-        <div class="oconfirm__bar-info">
-          <span class="oconfirm__bar-meta">
-            {{ selectedAddress ? `${selectedAddress.tag || '寄送'} · ${selectedAddress.phone}` : '请先选择地址' }}
-          </span>
-          <PriceText :value="priceBreakdown.payable" size="lg" />
-        </div>
-        <button
-          type="button"
-          class="button-primary oconfirm__submit"
-          :disabled="submitting || stale"
-          @click="submitOrder"
-        >
-          {{ submitting ? '提交中…' : selectedAddress ? '提交订单' : '新增收货地址' }}
-        </button>
-      </StickyActionBar>
-    </template>
+        <p v-if="submitError" class="oconfirm__error" role="alert">
+          {{ submitError }}
+          <button ref="refreshButton" type="button" @click="loadPage">刷新订单信息</button>
+        </p>
+        <StickyActionBar>
+          <div class="oconfirm__bar-info">
+            <span class="oconfirm__bar-meta" aria-live="polite">
+              {{ destinationLabel }}
+            </span>
+            <PriceText :value="priceBreakdown.payable" size="lg" />
+          </div>
+          <button
+            type="button"
+            class="button-primary oconfirm__submit"
+            :disabled="submitting || stale || (pickup ? !stores.length : !!addressError)"
+            @click="submitOrder"
+          >
+            {{ submitting ? '提交中…' : pickup ? '提交自提订单' : addressError ? '请重试地址' : selectedAddress ? '提交订单' : '新增收货地址' }}
+          </button>
+        </StickyActionBar>
+      </div>
+    </div>
 
     <EmptyState
       v-else
@@ -351,12 +451,36 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.fulfillment { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); grid-column: 1/-1; border-radius: 20px; padding: 5px; background: var(--color-surface-warm); gap: 4px; }
+.fulfillment button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; color: var(--color-text-soft); border-radius: 16px; font-weight: 650; font-size: 15px; }
+.fulfillment button[aria-pressed=true] { color: var(--color-text); box-shadow: var(--shadow-sm); background: white; }
+.fulfillment [aria-pressed=true] svg { color: var(--color-primary); }
+.fulfillment small { border-radius: 8px; padding: 2px 5px; background: var(--color-success-soft); color: var(--color-success); font-size: 11px; }
+.no-stores { display: grid; gap: 14px; }
+@media (max-width: 380px) { .fulfillment button { font-size: 13px; gap: 3px; } }
+.oconfirm .oconfirm__bar-meta { font-size: 12px; }
 .oconfirm__direct { font-size: var(--text-xs); color: var(--color-primary); }
 .oconfirm__error button, .oconfirm__coupon-empty button { color: var(--color-primary-deep); text-decoration: underline; }
 .oconfirm__coupon:focus-within, .oconfirm__address:focus-within { outline: 2px solid var(--color-primary); }
-@media (min-width: 780px) {
-  .oconfirm .oconfirm__stack { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .oconfirm__card:last-child { grid-column: 1 / -1; }
+.checkout, .checkout__summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.checkout__summary { display: contents; }
+.checkout :deep(.sticky-bar) { margin: 0; }
+.oconfirm { max-width: 1160px; margin: 0 auto; }
+@media (min-width: 880px) {
+  .checkout { grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr); align-items: start; gap: 24px; }
+  .checkout .oconfirm__stack { gap: 16px; }
+  .checkout__summary { display: grid; position: sticky; top: 72px; }
+  .checkout__summary :deep(.page-submit-bar) { position: static; }
+  .checkout__summary :deep(.sticky-bar) { background: var(--color-primary-deep); color: white; box-shadow: none; border: 0; }
+  .checkout__summary .oconfirm__bar-meta, .checkout__summary .oconfirm__bar-info :deep(.price) { color: white; }
+  .checkout__summary .oconfirm__submit { background: #ffdb92; color: var(--color-primary-deep); box-shadow: none; }
+  .checkout .oconfirm__card { padding: 24px; gap: 18px; }
+  .checkout .oconfirm__card-title { font-size: 19px; }
+  .checkout .oconfirm__item-info strong, .checkout .oconfirm__breakdown :is(span, strong) { font-size: 15px; }
+}
+@media (max-width: 360px) {
+  .checkout :deep(.sticky-bar) { padding: 8px 10px; }
+  .checkout .oconfirm__submit { min-width: 0; padding-inline: 16px; }
 }
 .oconfirm {
   padding-top: var(--space-2);

@@ -36,6 +36,8 @@ export function adaptOrder(order = {}) {
     status: order.status,
     statusLabel: order.status_label,
     createdAt: order.created_at,
+    pickupStore: order.pickup_store,
+    pickup: order.pickup,
     carrier: order.carrier,
     trackingNo: order.tracking_no,
     shippedAt: order.shipped_at,

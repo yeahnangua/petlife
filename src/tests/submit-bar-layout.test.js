@@ -17,6 +17,7 @@ const userApi = vi.hoisted(() => ({
 }))
 
 const publicApi = vi.hoisted(() => ({
+  getStores: vi.fn(),
   getStoreSlots: vi.fn()
 }))
 
@@ -121,6 +122,7 @@ describe('bottom submit bar layout', () => {
     userApi.getAddresses.mockResolvedValue({ list: [] })
     userApi.createOrder.mockResolvedValue({ order: { id: 'order_001' } })
     userApi.getPets.mockResolvedValue(makePetResponse())
+    publicApi.getStores.mockResolvedValue({ list: [] })
     publicApi.getStoreSlots.mockResolvedValue({ list: [] })
   })
 

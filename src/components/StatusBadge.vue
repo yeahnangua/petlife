@@ -8,6 +8,8 @@ const props = defineProps({
 
 const TONE_MAP = {
   pendingPayment: 'warning',
+  pendingPreparation: 'warning',
+  readyForPickup: 'success',
   pendingShipment: 'warning',
   pendingService: 'warning',
   pendingReceipt: 'info',

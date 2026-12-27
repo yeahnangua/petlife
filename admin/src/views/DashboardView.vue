@@ -65,6 +65,8 @@ onMounted(() => refresh())
     <div v-if="summary" class="shortcuts">
       <RouterLink to="/support">待回复 {{ summary.counts.support ?? 0 }} 条 <IconSvg name="arrow-right" :size="15" /></RouterLink>
       <RouterLink to="/reviews">待审核评价 {{ summary.counts.reviews ?? 0 }} 条 <IconSvg name="arrow-right" :size="15" /></RouterLink>
+      <RouterLink to="/orders?status=pendingPreparation">待备货 {{ summary.counts.preparing ?? 0 }} 单 <IconSvg name="arrow-right" :size="15" /></RouterLink>
+      <RouterLink to="/orders?status=readyForPickup">待自提 {{ summary.counts.ready ?? 0 }} 单 <IconSvg name="arrow-right" :size="15" /></RouterLink>
       <RouterLink to="/orders?status=pendingReceipt">待收货 {{ summary.counts.inTransit ?? 0 }} 单 <IconSvg name="arrow-right" :size="15" /></RouterLink>
       <RouterLink to="/products?stock=low" data-test="stat-lowStock">
         低库存 {{ summary.counts.lowStock ?? 0 }} 款（剩余 1–{{ summary.lowStockThreshold || 10 }} 件）<IconSvg name="arrow-right" :size="15" />

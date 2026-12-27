@@ -624,6 +624,7 @@ export function seed(db) {
     insertRows(db, 'services', ['id', 'category', 'title', 'subtitle', 'pet_type', 'price', 'member_price', 'original_price', 'duration_minutes', 'badge', 'highlights_json', 'summary_json', 'notice_json', 'cover_url', 'status', 'rating', 'review_count', 'created_at', 'updated_at'], services)
     insertRows(db, 'service_images', ['id', 'service_id', 'image_url', 'sort_order'], serviceImages)
     insertRows(db, 'stores', ['id', 'name', 'phone', 'address', 'business_hours', 'cover_url', 'status', 'created_at', 'updated_at'], stores)
+    db.exec('UPDATE stores SET pickup_enabled = 1')
     insertRows(db, 'time_slots', ['id', 'label', 'start_time', 'end_time', 'capacity', 'sort_order', 'is_enabled', 'created_at', 'updated_at'], timeSlots)
     insertRows(db, 'cart_items', ['id', 'user_id', 'product_id', 'spec_key', 'spec_label', 'quantity', 'selected', 'created_at', 'updated_at'], cartItems)
     insertRows(db, 'orders', ['id', 'order_no', 'user_id', 'status', 'status_label', 'total_amount', 'remark', 'receiver_name_snapshot', 'receiver_phone_snapshot', 'receiver_region_snapshot', 'receiver_address_snapshot', 'created_at', 'updated_at'], orders)

@@ -1,7 +1,10 @@
+import { pickupDetail } from './storePickup.js'
 import { pricingSnapshot } from '../utils/pricingSnapshot.js'
 import { groupOrderItems, listOrderItemsByOrderId } from '../repositories/orderRepository.js'
 
 export const ORDER_STATUS_LABELS = {
+  pendingPreparation: '待备货',
+  readyForPickup: '待自提',
   pendingShipment: '待发货',
   pendingReceipt: '待收货',
   completed: '已完成',
@@ -28,6 +31,7 @@ function mapOrder(row, rows, admin) {
     id: row.id,
     order_no: row.order_no,
     ...(admin ? { user_id: row.user_id } : {}),
+    ...(row.pickup_store && { pickup_store: row.pickup_store }),
     carrier: row.carrier,
     tracking_no: row.tracking_no,
     shipped_at: row.shipped_at,
@@ -52,7 +56,9 @@ function mapOrder(row, rows, admin) {
 }
 
 export function orderSummary(db, row, { admin = false } = {}) {
-  return mapOrder(row, listOrderItemsByOrderId(db, row.id), admin)
+  const result = mapOrder(row, listOrderItemsByOrderId(db, row.id), admin)
+  if (row.pickup_store) result.pickup = pickupDetail(db, row, admin)
+  return result
 }
 
 export function orderSummaries(db, rows, { admin = false } = {}) {

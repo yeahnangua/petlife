@@ -97,7 +97,7 @@ export const routes = [
     path: '/order/confirm',
     name: 'order-confirm',
     component: () => import('@/views/OrderConfirmView.vue'),
-    meta: { title: '确认订单' }
+    meta: { title: '确认订单', wide: true }
   },
   {
     path: '/addresses',

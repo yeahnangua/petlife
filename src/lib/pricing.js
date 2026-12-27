@@ -21,13 +21,13 @@ export function getCartSummary(items = []) {
   }
 }
 
-export function getOrderPriceBreakdown(items = [], coupon = null) {
+export function getOrderPriceBreakdown(items = [], coupon = null, pickup = false) {
   const subtotal = items.reduce(
     (sum, item) => sum + item.quantity * (item.product.memberPrice ?? item.product.price),
     0
   )
   const discount = Math.min(subtotal, coupon?.amount ?? 0)
-  const shipping = subtotal > 0 ? PRODUCT_ORDER_SHIPPING_FEE : 0
+  const shipping = !pickup && subtotal > 0 ? PRODUCT_ORDER_SHIPPING_FEE : 0
 
   return {
     subtotal,

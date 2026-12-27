@@ -30,7 +30,7 @@ export function getUserOrder(req, res, next) {
 
 export function cancelOrder(req, res, next) {
   try {
-    const order = cancelUserOrder(req.app.locals.db, req.user.id, req.params.id)
+    const order = cancelUserOrder(req.app.locals.db, req.user.id, req.params.id, req.body?.expected_status)
     res.json(success({ order }))
   } catch (error) {
     next(error)

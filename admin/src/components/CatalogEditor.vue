@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
         <div v-if="problem || saveError" ref="message" class="error" role="alert" tabindex="-1">
           {{ problem || saveError }}
           <button v-if="conflict" type="button" :disabled="busy" @click="$emit('reload')">
-            {{ kind === '商品' ? '载入最新商品' : '重新载入服务' }}
+            {{ kind === '商品' ? '载入最新商品' : '重新载入' + kind }}
           </button>
         </div>
         <footer class="dialog-card__footer">

@@ -21,9 +21,9 @@ const userApi = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api/user', () => userApi)
-vi.mock('@/api/public', () => ({ getProductDetail: vi.fn() }))
+vi.mock('@/api/public', () => ({ getProductDetail: vi.fn(), getStores: vi.fn() }))
 
-import { getProductDetail } from '@/api/public'
+import { getProductDetail, getStores } from '@/api/public'
 
 import { useCartStore } from '@/stores/cart'
 import CartView from '@/views/CartView.vue'
@@ -139,6 +139,7 @@ describe('cart and order flow', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     Object.values(userApi).forEach((mock) => mock.mockReset())
+    getStores.mockResolvedValue({ list: [] })
     userApi.getCoupons.mockResolvedValue({ list: [] })
   })
 
@@ -298,6 +299,35 @@ describe('cart and order flow', () => {
 
     expect(userApi.createOrder).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('下单前需要先添加收货地址')
+  })
+
+  it('supports store pickup even when the address service is unavailable and only offers participating stores', async () => {
+    const store = { id: 'one', name: '南京店', address: '示例路', phone: '1234567', business_hours: '9-18', pickup_enabled: 1 }
+    getStores.mockResolvedValue({ list: [store, { id: 'closed', name: '未开通', pickup_enabled: 0 }] })
+    userApi.getCart.mockResolvedValue(makeCartResponse({ list: [makeCartResponse().list[0]] }))
+    userApi.getAddresses.mockRejectedValue(new Error('地址请求失败'))
+    userApi.createOrder.mockResolvedValue({ order: { id: 'order_pickup' } })
+    const router = createTestRouter([
+      { path: '/order/confirm', component: OrderConfirmView },
+      { path: '/orders/:id', component: { template: '<div />' } }
+    ])
+    await router.push('/order/confirm')
+    const wrapper = mount(OrderConfirmView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.get('.oconfirm__submit').element.disabled).toBe(true)
+    await wrapper.get('.fulfillment button:last-child').trigger('click')
+    expect(wrapper.findAll('.branch')).toHaveLength(1)
+    await wrapper.get('[autocomplete=name]').setValue('阿蓝')
+    await wrapper.get('[type=tel]').setValue('1234567')
+    await wrapper.get('.oconfirm__submit').trigger('click')
+    await flushPromises()
+    const payload = userApi.createOrder.mock.calls[0][0]
+    expect(payload).not.toHaveProperty('address_id')
+    expect(payload).toMatchObject({
+      pickup: { store_id: store.id, name: '阿蓝', phone: '1234567' },
+      confirmation: { store_name: store.name, address: store.address, shipping: 0, payable: 248 }
+    })
+    wrapper.unmount()
   })
 
   it('submits orders through the real api, refreshes cart, and routes to the detail page', async () => {

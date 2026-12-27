@@ -592,7 +592,7 @@ describe('frontend api client', () => {
       supportAnswers: 0,
       recentSavings: [],
       stats: {
-        productSavings: 0, serviceSavings: 0, pendingService: 0, pendingReceipt: 0, pendingShipment: 0,
+        productSavings: 0, serviceSavings: 0, pendingPreparation: 0, readyForPickup: 0, pendingService: 0, pendingReceipt: 0, pendingShipment: 0,
         orderCount: 18,
         serviceCount: 7,
         savedAmount: 386

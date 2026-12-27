@@ -1,3 +1,4 @@
+import { pickupStates, processPickup } from './storePickup.js'
 import { checkConfirmation } from '../utils/confirmation.js'
 import { bookingStart, scheduledAt } from '../utils/storeTime.js'
 import { pricingSnapshot } from '../utils/pricingSnapshot.js'
@@ -95,10 +96,10 @@ function shipmentDetails(payload) {
 }
 
 export function updateAdminOrderStatus(db, orderId, payload) {
-  const status = requireEnum(payload?.status, ['pendingReceipt', 'completed', 'cancelled'], 'status')
+  const status = requireEnum(payload?.status, ['pendingReceipt', 'readyForPickup', 'completed', 'cancelled'], 'status')
   const shipment = status === 'pendingReceipt' ? shipmentDetails(payload) : null
 
-  return db.transaction(() => {
+  const result = db.transaction(() => {
     const current = loadOrder(db, orderId)
     if (current.status === status) {
       if (shipment && (current.carrier !== shipment.carrier || current.tracking_no !== shipment.tracking)) {
@@ -106,14 +107,19 @@ export function updateAdminOrderStatus(db, orderId, payload) {
       }
       return orderSummary(db, current, { admin: true })
     }
-    if (current.status !== 'pendingShipment' && !(current.status === 'pendingReceipt' && status === 'completed')) {
+    const pickup = pickupStates.includes(current.status)
+    if (!pickup && (status === 'readyForPickup' || (current.status !== 'pendingShipment' &&
+        !(current.status === 'pendingReceipt' && status === 'completed')))) {
       throw new AppError(409, 40900, 'order status cannot be changed')
     }
     if (status === 'cancelled') {
-      cancelUserOrder(db, current.user_id, orderId)
+      cancelUserOrder(db, current.user_id, orderId, payload.expected_status)
     } else {
       const timestamp = now()
-      if (shipment) recordShipment(db, orderId, shipment.carrier, shipment.tracking, timestamp)
+      if (pickup) {
+        const mismatch = processPickup(db, current, status, payload.pickup_code, timestamp)
+        if (mismatch) return mismatch
+      } else if (shipment) recordShipment(db, orderId, shipment.carrier, shipment.tracking, timestamp)
       updateOrderStatus(db, {
         id: orderId, user_id: current.user_id, status,
         status_label: ORDER_STATUS_LABELS[status], updated_at: timestamp
@@ -121,6 +127,8 @@ export function updateAdminOrderStatus(db, orderId, payload) {
     }
     return getAdminOrderDetail(db, orderId)
   }).immediate()
+  if (result instanceof AppError) throw result
+  return result
 }
 
 export function getAdminBookings(db, query = {}) {

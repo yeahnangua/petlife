@@ -26,6 +26,8 @@ const productStatusTabs = [
   { id: 'all', label: '全部' },
   { id: 'pendingShipment', label: '待发货' },
   { id: 'pendingReceipt', label: '待收货' },
+  { id: 'pendingPreparation', label: '待备货' },
+  { id: 'readyForPickup', label: '待自提' },
   { id: 'completed', label: '已完成' },
   { id: 'cancelled', label: '已取消' }
 ]
@@ -80,7 +82,7 @@ const visibleOrders = computed(() => {
   return source.filter(order => {
     if (activeStatus.value !== 'all' && order.status !== activeStatus.value) return false
     if (!query) return true
-    const fields = [order.orderNo, order.carrier, order.trackingNo, order.service?.title, order.store,
+    const fields = [order.orderNo, order.carrier, order.trackingNo, order.pickupStore, order.service?.title, order.store,
       order.pet?.name, order.scheduledAt, ...(order.items?.map(item => item.title) || [])]
     return fields.some(value => value?.toLowerCase().includes(query))
   })
@@ -215,7 +217,7 @@ async function animateOrderResults() {
     </section>
 
     <input v-model="search" class="orders__search" type="search" autocomplete="off" aria-label="搜索当前记录"
-      :placeholder="activeKind === 'service' ? '搜索预约号、门店、服务或宠物' : '搜索商品、订单号或运单号'" />
+      :placeholder="activeKind === 'service' ? '搜索预约号、门店、服务或宠物' : '搜索商品、门店、订单号或运单号'" />
     <div v-if="accountStore.loading" class="orders__stack">
       <SkeletonBlock variant="card" />
       <SkeletonBlock variant="card" />

@@ -1,6 +1,7 @@
 <script setup>
 import OperationPages from '@/components/OperationPages.vue'
 import { formatStoreTime } from '../../../src/lib/storeTime.js'
+import PickupHandoff from '@/components/PickupHandoff.vue'
 import ShipmentForm from '@/components/ShipmentForm.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useOperationPage } from '@/composables/useOperationPage'
@@ -17,7 +18,7 @@ const { query, records, searching, pages, goPage, selected, statusFilter, pendin
     <div class="operations-page__toolbar">
       <div>
         <p class="operations-page__meta">订单管理</p>
-        <h2>订单与发货</h2>
+        <h2>订单履约</h2>
       </div>
       <div class="operations-page__filters">
         <select v-model="statusFilter" aria-label="订单状态" :disabled="operationsStore.submitting">
@@ -27,12 +28,12 @@ const { query, records, searching, pages, goPage, selected, statusFilter, pendin
       </div>
     </div>
     <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="operationsStore.error" role="alert" class="operations-page__error">{{ operationsStore.error }}</p>
+    <p v-if="operationsStore.error && !operationsStore.currentOrder?.pickup" role="alert" class="operations-page__error">{{ operationsStore.error }}</p>
     <div class="operations-page__layout">
       <aside class="operations-panel">
         <header class="operations-panel__head">订单列表 · {{ pages?.total ?? records.length }}</header>
         <input v-model="query" maxlength="80" class="operations-search" @keydown.enter="goPage(1)" type="search" aria-label="搜索订单"
-          placeholder="订单号、收货人、商品或运单号" autocomplete="off" :disabled="operationsStore.submitting" />
+          placeholder="订单号、收货人、门店、商品或运单号" autocomplete="off" :disabled="operationsStore.submitting" />
         <div v-if="searching || operationsStore.loading.orders" class="operations-panel__state">正在加载订单...</div>
         <div v-else-if="!records.length && !operationsStore.error" class="operations-panel__state">
           当前没有符合条件的订单
@@ -50,6 +51,7 @@ const { query, records, searching, pages, goPage, selected, statusFilter, pendin
           <div>
             <strong>{{ item.order_no }}</strong>
             <p>{{ item.receiver_name_snapshot }} · {{ item.item_count }} 件</p>
+            <p v-if="item.pickup_store">{{ item.pickup_store }}</p>
           </div>
           <StatusTag :status="item.status" :label="item.status_label" />
         </button>
@@ -72,14 +74,18 @@ const { query, records, searching, pages, goPage, selected, statusFilter, pendin
           </div>
           <div class="operations-detail__grid">
             <div>
-              <span>收货人</span>
+              <span>{{ operationsStore.currentOrder.pickup ? '提货人' : '收货人' }}</span>
               <strong>{{ operationsStore.currentOrder.receiver_name_snapshot }}</strong>
             </div>
             <div>
               <span>联系电话</span>
               <strong>{{ operationsStore.currentOrder.receiver_phone_snapshot }}</strong>
             </div>
-            <div class="operations-detail__full">
+            <div v-if="operationsStore.currentOrder.pickup" class="operations-detail__full">
+              <span>自提门店</span>
+              <strong>{{ operationsStore.currentOrder.pickup.address }}</strong>
+            </div>
+            <div v-else class="operations-detail__full">
               <span>收货地址</span>
               <strong>
                 {{ operationsStore.currentOrder.receiver_region_snapshot }}
@@ -109,7 +115,10 @@ const { query, records, searching, pages, goPage, selected, statusFilter, pendin
               <span>¥{{ item.line_total }}</span>
             </article>
           </div>
-          <ShipmentForm v-if="operationsStore.currentOrder.status === 'pendingShipment'"
+          <PickupHandoff v-if="operationsStore.currentOrder.pickup" :key="operationsStore.currentOrder.id"
+            :order="operationsStore.currentOrder" :error="operationsStore.error" :disabled="operationsStore.submitting"
+            @action="confirmStatus" />
+          <ShipmentForm v-else-if="operationsStore.currentOrder.status === 'pendingShipment'"
             :key="operationsStore.currentOrder.id" :disabled="operationsStore.submitting"
             @ship="confirmStatus('pendingReceipt', $event)" />
           <section v-if="operationsStore.currentOrder.tracking_no" class="shipment-info">

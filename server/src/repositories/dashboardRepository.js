@@ -8,6 +8,8 @@ export function getDashboardSummary(db, period = '7') {
     SELECT
       (SELECT COUNT(*) FROM orders WHERE status = 'pendingShipment') AS orders,
       (SELECT COUNT(*) FROM orders WHERE status = 'pendingReceipt') AS inTransit,
+      (SELECT COUNT(*) FROM orders WHERE status = 'pendingPreparation') AS preparing,
+      (SELECT COUNT(*) FROM orders WHERE status = 'readyForPickup') AS ready,
       (SELECT COUNT(*) FROM bookings WHERE status = 'pendingService') AS bookings,
       (SELECT COUNT(*) FROM support_threads WHERE status='waiting') AS support,
       (SELECT COUNT(*) FROM reviews WHERE status='pending') AS reviews,

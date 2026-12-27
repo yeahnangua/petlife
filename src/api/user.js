@@ -138,9 +138,10 @@ export function confirmReceipt(id) {
   return request(`/api/user/orders/${id}/receipt`, { method: 'POST' })
 }
 
-export function cancelOrder(id) {
+export function cancelOrder(id, expectedStatus) {
   return request(`/api/user/orders/${id}/cancel`, {
-    method: 'POST'
+    method: 'POST',
+    ...(expectedStatus && { body: { expected_status: expectedStatus } })
   })
 }
 

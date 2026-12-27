@@ -51,22 +51,26 @@ export function useOperationPage(kind) {
     return select(id).catch(() => {})
   }
 
-  function confirmStatus(status, shipment) {
+  function confirmStatus(status, details) {
     const item = current.value
     if (!item || store.submitting) return
     const number = isOrder ? item.order_no : item.booking_no
-    const label = shipment ? '确认发货' : status === 'completed' ? '标记完成' : (isOrder ? '取消订单' : '取消预约')
+    const pickup = isOrder && item.pickup
+    const shipment = isOrder && !pickup ? details : undefined
+    const label = pickup && status === 'readyForPickup' ? '通知顾客取货'
+      : pickup && status === 'completed' ? '核销并完成'
+      : shipment ? '确认发货' : status === 'completed' ? '标记完成' : (isOrder ? '取消订单' : '取消预约')
     const confirmation = isOrder ? undefined : {
       date: item.booking_date, slot: item.time_slot_id, start: item.start_time
     }
-    pending.value = { id: item.id, status, label, number, shipment, confirmation, time: item.scheduled_at }
+    pending.value = { id: item.id, status, label, number, details, shipment, confirmation, time: item.scheduled_at }
   }
 
   async function applyStatus() {
     const target = pending.value
     pending.value = null
     if (!target || current.value?.id !== target.id || store.submitting) return
-    const extra = target.shipment || target.confirmation
+    const extra = target.details || target.confirmation
     const item = await (extra
       ? change(target.id, target.status, extra)
       : change(target.id, target.status)).catch(async error => {

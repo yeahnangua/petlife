@@ -6,8 +6,10 @@ import { scheduledAt } from '../utils/storeTime.js'
 const orders = {
   table: 'orders',
   columns: `order_no, receiver_name_snapshot,
+    (SELECT store_name FROM order_pickups WHERE order_id=orders.id) AS pickup_store,
     (SELECT COALESCE(SUM(quantity), 0) FROM order_items WHERE order_id=orders.id) AS item_count`,
-  search: ['order_no', 'receiver_name_snapshot', 'carrier', 'tracking_no'],
+  search: ['order_no', 'receiver_name_snapshot', 'carrier', 'tracking_no',
+    '(SELECT store_name FROM order_pickups WHERE order_id=orders.id)'],
   product: 'EXISTS(SELECT 1 FROM order_items WHERE order_id=orders.id AND instr(lower(product_title_snapshot), lower(@q)) > 0)'
 }
 const bookings = {
