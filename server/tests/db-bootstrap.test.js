@@ -28,6 +28,7 @@ const expectedTables = [
   'pets',
   'price_watches',
   'product_images',
+  'product_search',
   'products',
   'restock_watches',
   'reviews',

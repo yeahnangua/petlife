@@ -26,7 +26,7 @@ describe('returning to lists', () => {
     expect(done).toHaveBeenCalledWith(saved)
   })
 
-  it.each(['wheel', 'touchstart', 'pointerdown', 'keydown'])('respects %s before the response arrives', async type => {
+  it.each(['wheel', 'touchstart', 'pointerdown', 'keydown', 'input'])('respects %s before the response arrives', async type => {
     const pending = createScrollBehavior()(list, detail, saved)
     window.dispatchEvent(new Event(type))
     await expect(pending).resolves.toBe(false)

@@ -5,6 +5,7 @@ import { AppError } from '../utils/appError.js'
 import { listEnabledCategories, resolveCategory } from '../repositories/categoryRepository.js'
 import {
   countProducts,
+  suggestProducts,
   productFacets,
   findProductById,
   listProductImages,
@@ -90,6 +91,36 @@ function priceBound(value) {
   return Number(value)
 }
 
+// Only offer changes that actually return products. Never silently drop
+// a customer's choice of pet or rewrite an exact search.
+function searchAlternatives(db, filters, categories) {
+  const choices = []
+  function add(kind, change) {
+    const count = countProducts(db, { ...filters, ...change })
+    if (count) choices.push({ kind, count, ...(change.keyword && { keyword: change.keyword }) })
+    return count
+  }
+
+  // Try a bounded set of two-word splits for short Chinese queries such as
+  // 无谷猫粮 or 三文鱼猫粮. Keep both terms, including applicable filters.
+  if (/^\p{Script=Han}{4,8}$/u.test(filters.keyword)) {
+    const chars = Array.from(filters.keyword)
+    for (let i = chars.length - 2; i >= 2; i--) {
+      const keyword = chars.slice(0, i).join('') + ' ' + chars.slice(i).join('')
+      if (add('split', { keyword })) break
+    }
+  }
+  if (filters.categoryId) {
+    const count = categories.reduce((n, row) => n + row.count, 0)
+    if (count) choices.push({ kind: 'category', count })
+  }
+  if (filters.minPrice != null || filters.maxPrice != null) add('price', { minPrice: null, maxPrice: null })
+  if (filters.available) add('stock', { available: false })
+  if (filters.drops) add('drops', { drops: false })
+  if (!choices.length && filters.keyword) add('keyword', { keyword: '' })
+  return choices
+}
+
 export function getProducts(db, query = {}) {
   const pagination = parsePagination(query)
   const text = (value) => typeof value === 'string' ? value.trim() : ''
@@ -110,15 +141,18 @@ export function getProducts(db, query = {}) {
   }
   const category = filters.categoryId && resolveCategory(db, filters.categoryId)
   if (category) filters.categoryId = category.id
+  if (query.suggest === '1') return { list: filters.keyword ? suggestProducts(db, filters) : [] }
   const categories = query.facets === '1' ? productFacets(db, filters) : null
   let total
   if (!categories) total = countProducts(db, filters)
   else if (filters.categoryId) total = categories.find(row => row.id === filters.categoryId)?.count ?? 0
   else total = categories.reduce((sum, row) => sum + row.count, 0)
-  const list = listProducts(db, filters, pagination).map(mapProduct)
+  const list = total ? listProducts(db, filters, pagination).map(mapProduct) : []
+  const alternatives = !total && categories ? searchAlternatives(db, filters, categories) : []
 
   return {
     list,
+    ...(alternatives.length && { alternatives }),
     ...(categories && {
       categories,
       categoryId: filters.categoryId,

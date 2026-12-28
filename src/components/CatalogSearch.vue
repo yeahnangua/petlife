@@ -20,6 +20,7 @@ const input = ref(null)
 const typing = ref(false)
 const opened = ref(false)
 const results = ref([])
+const noMatch = ref(false)
 const current = ref(-1)
 const options = computed(() => query.value.trim() ? results.value : history.value.map(title => ({ title })))
 const visible = computed(() => opened.value && options.value.length > 0)
@@ -27,14 +28,17 @@ const active = computed(() => visible.value && current.value >= 0 ? listId + '-'
 
 watch([query, opened, () => props.filters, typing], ([value, open, filters, composing], _, cleanup) => {
   results.value = []
+  noMatch.value = false
   current.value = -1
   const keyword = value.trim()
   if (!open || !keyword || composing) return
   const controller = new AbortController()
   const timer = setTimeout(async () => {
     try {
-      const data = await getProducts({ ...filters, keyword, page: 1, pageSize: 5 }, { signal: controller.signal })
-      if (!controller.signal.aborted) results.value = data.list.map(adaptProduct)
+      const data = await getProducts({ ...filters, keyword, suggest: '1', page: 1, pageSize: 5 }, { signal: controller.signal })
+      if (controller.signal.aborted) return
+      results.value = data.list.map(adaptProduct)
+      noMatch.value = !results.value.length
     } catch {
       // A failed suggestion request never prevents a regular full search.
     }
@@ -102,6 +106,9 @@ onUnmounted(() => document.removeEventListener('keydown', shortcut))
       <IconSvg name="camera" :size="21" :stroke="1.8" />
     </button>
     <button v-if="expanded" class="button-primary" type="submit">搜索</button>
+    <div v-if="opened && noMatch" class="suggest no-match" role="status">
+      暂无匹配商品，提交搜索可查看其他选择
+    </div>
     <div v-if="visible" class="suggest">
       <header v-if="!query.trim()">最近搜索<button type="button" @mousedown.prevent @click="remember('')">清空</button></header>
       <ul :id="listId" role="listbox" aria-label="搜索建议">
@@ -128,6 +135,7 @@ onUnmounted(() => document.removeEventListener('keydown', shortcut))
 .search-box--wide { background: #fff; border-color: var(--color-border); padding: 4px; }
 .search-box--wide .button-primary { flex: none; min-height: 40px; padding-inline: 19px; }
 .suggest { position: absolute; top: calc(100% + 8px); left: 0; width: 100%; background: white; border-radius: 20px; border: 1px solid var(--color-border-soft); box-shadow: 0 14px 32px #3120121c; padding: 6px; font-size: 14px; }
+.suggest.no-match { color: var(--color-text-soft); padding: 16px; }
 .suggest ul { max-height: min(340px, 43dvh); overflow-y: auto; }
 .suggest header, .suggest li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; min-height: 42px; }
 .suggest header { justify-content: space-between; font-size: 12px; color: var(--color-text-mute); }

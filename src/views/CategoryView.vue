@@ -4,6 +4,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import CompareTray from '@/components/CompareTray.vue'
 import ProductPager from '@/components/ProductPager.vue'
+import ProductRecovery from '@/components/ProductRecovery.vue'
 import ProductTools from '@/components/ProductTools.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import ChipSwitch from '@/components/ChipSwitch.vue'
@@ -81,10 +82,7 @@ function animateCategoryResults(items, _, cleanup) {
     </div>
     <EmptyState v-else-if="store.error.products" title="分类加载失败" :description="store.error.products"
       action-label="重试" @action="load" />
-    <EmptyState v-else-if="!store.productList.length" icon="box"
-      :title="activeId && !store.categoryName ? '这个分类已失效' : '暂时没有符合筛选的商品'"
-      description="换个分类看看，或者尝试放宽筛选条件。" :action-label="activeId ? '清除分类' : '清空筛选'"
-      @action="activeId ? update({ category: '' }) : clear()" />
+    <ProductRecovery v-else-if="!store.productList.length" :active-id="activeId" @update="update" @reset="clear" />
     <div v-else class="category__grid" :inert="store.loading.products">
       <ProductCard v-for="product in store.productList" :key="product.id" :product="product" comparable />
     </div>

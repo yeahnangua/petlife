@@ -6,6 +6,7 @@ import ProductCard from '@/components/ProductCard.vue'
 import ChipSwitch from '@/components/ChipSwitch.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import CatalogSearch from '@/components/CatalogSearch.vue'
+import ProductRecovery from '@/components/ProductRecovery.vue'
 import ProductTools from '@/components/ProductTools.vue'
 import ProductPager from '@/components/ProductPager.vue'
 import { productPets } from '@/content/catalog'
@@ -47,10 +48,7 @@ function reset() {
     </div>
     <EmptyState v-else-if="store.error.products" title="商品列表加载失败" :description="store.error.products"
       action-label="重试" @action="load" />
-    <EmptyState v-else-if="!store.productList.length" icon="box"
-      :title="activeId && !store.categoryName ? '这个分类已失效' : '暂时没有符合筛选的商品'"
-      description="换个分类或者宠物类型试试看。" :action-label="activeId ? '清除分类' : '清空筛选'"
-      @action="activeId ? update({ category: '' }) : reset()" />
+    <ProductRecovery v-else-if="!store.productList.length" :active-id="activeId" @update="update" @reset="reset" />
     <div v-else class="plist__grid">
       <ProductCard v-for="product in store.productList" :key="product.id" :product="product" comparable />
     </div>

@@ -86,6 +86,7 @@ export const useCatalogStore = defineStore('catalog', {
     requests: { home: 0, homeServices: 0, products: 0, services: 0, productDetail: 0, serviceDetail: 0, slots: 0 },
     categories: [],
     categoryName: '',
+    productAlternatives: [],
     homeProducts: [],
     homeServices: [],
     productList: [],
@@ -158,6 +159,7 @@ export const useCatalogStore = defineStore('catalog', {
         const data = await getProducts({ ...nextFilters, facets: '1' })
         if (request !== this.requests.products) return
         this.categoryName = data.categoryName || ''
+        this.productAlternatives = data.alternatives || []
         this.categories = (data.categories || []).map(item => ({ ...adaptCategory(item), count: item.count }))
         this.productFilters = { ...nextFilters, categoryId: data.categoryId ?? nextFilters.categoryId }
         this.productList = (data.list || []).map(adaptProduct)
@@ -166,6 +168,7 @@ export const useCatalogStore = defineStore('catalog', {
         if (request !== this.requests.products) return
         this.error.products = getErrorMessage(error)
         this.categoryName = ''
+        this.productAlternatives = []
         this.categories = []
         this.productList = []
         this.productPagination = createPagination({ pageSize: nextFilters.pageSize })

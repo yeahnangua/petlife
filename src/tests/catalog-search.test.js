@@ -57,7 +57,7 @@ describe('CatalogSearch', () => {
     await flushPromises()
 
     expect(getProducts).toHaveBeenCalledWith(
-      expect.objectContaining({ keyword: '猫粮', page: 1, pageSize: 5 }),
+      expect.objectContaining({ keyword: '猫粮', suggest: '1', page: 1, pageSize: 5 }),
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     )
     expect(wrapper.text()).toContain('鲜肉全价猫粮')

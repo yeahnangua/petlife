@@ -15,7 +15,7 @@ const priceLabel = computed(() => {
 })
 const selected = computed(() => {
   const { petType, categoryId, sort, available, keyword } = props.filters
-  return props.filters.drops || categoryId || priceLabel.value || keyword || [petType, sort, available].filter(Boolean).length > 1
+  return props.filters.drops || categoryId || priceLabel.value || keyword || petType || sort || available
 })
 </script>
 

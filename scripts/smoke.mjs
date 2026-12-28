@@ -106,7 +106,7 @@ try {
   await category.getByRole('button', { name: '仅看有货', pressed: true }).waitFor()
   await category.locator('.compare-tray a').waitFor()
   await category.goto(shop + '/category?category=missing&maxPrice=52')
-  await category.getByRole('button', { name: '清除分类' }).click()
+  await category.getByRole('button', { name: /^清除分类/ }).click()
   await category.waitForURL('**/#/category?maxPrice=52')
   await category.getByText('冻干鸡肉小食', { exact: true }).waitFor()
   await category.goto(shop + '/category')

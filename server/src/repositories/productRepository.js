@@ -16,12 +16,9 @@ function buildProductFilters(filters = {}) {
 
   if (filters.keyword) {
     const terms = [...new Set(filters.keyword.split(/\s+/).filter(Boolean))]
-    // Bind every word as literal text. Search option labels, not JSON property names.
-    const searchable = `lower(p.title || ' ' || COALESCE(p.subtitle, '') || ' ' ||
-      c.name || ' ' || COALESCE(p.tags_json, '') || ' ' || COALESCE(p.suitable_text, '') || ' ' ||
-      COALESCE((SELECT group_concat(atom, ' ') FROM json_tree(p.specs_json) WHERE type = 'text'), ''))`
+    // Search only human-readable text. No wildcard or query-language expansion.
     terms.forEach((term, index) => {
-      clauses.push(`instr(${searchable}, lower(@term${index})) > 0`)
+      clauses.push(`(instr(search.body, lower(@term${index})) > 0 OR instr(lower(c.name), lower(@term${index})) > 0)`)
       params['term' + index] = term
     })
   }
@@ -48,7 +45,8 @@ function buildProductFilters(filters = {}) {
     params.petType = filters.petType
   }
 
-  return { clauses, params }
+  const join = filters.keyword ? 'JOIN product_search search ON search.product_id=p.id' : ''
+  return { clauses, params, join }
 }
 
 function buildAdminProductFilters(filters = {}) {
@@ -93,8 +91,24 @@ const productSorts = new Map([
   ['rating', 'display_rating DESC, verified_count DESC, p.review_count DESC, ']
 ])
 
+// Typeahead needs neither totals nor product detail fields. Respect explicit
+// ordering, and evaluate review aggregates only for the rating sort.
+export function suggestProducts(db, filters) {
+  const { clauses, params, join } = buildProductFilters(filters)
+  const stats = filters.sort === 'rating' ? ', ' + ratingColumns('product', 'p') : ''
+  const order = productSorts.get(filters.sort) || ''
+  return db.prepare(`
+    SELECT p.id, p.title, p.cover_url, p.member_price,
+      CASE WHEN p.stock <= 0 THEN 'soldOut' ELSE p.stock_status END AS stock_status ${stats}
+    FROM products p JOIN categories c ON c.id=p.category_id ${join}
+    WHERE ${clauses.join(' AND ')}
+    ORDER BY ${order}p.id ASC LIMIT 5
+  `).all(params).map(({ id, title, cover_url, member_price, stock_status }) =>
+    ({ id, title, cover_url, member_price, stock_status }))
+}
+
 export function listProducts(db, filters = {}, pagination = {}) {
-  const { clauses, params } = buildProductFilters(filters)
+  const { clauses, params, join } = buildProductFilters(filters)
 
   return db
     .prepare(
@@ -104,7 +118,7 @@ export function listProducts(db, filters = {}, pagination = {}) {
           ${filters.drops ? previousPrice + ' - p.member_price AS price_drop,' : ''}
           c.slug AS category_slug
         FROM products p
-        JOIN categories c ON c.id = p.category_id
+        JOIN categories c ON c.id = p.category_id ${join}
         WHERE ${clauses.join(' AND ')}
         ORDER BY ${productSorts.get(filters.sort) || ''}p.id ASC
         LIMIT @limit OFFSET @offset
@@ -205,7 +219,7 @@ export function listActiveProductsByIds(db, productIds = [], { discoverable = fa
 // Count the entire matching set once, retaining sibling categories while
 // narrowing the grid to one category. Pet compatibility comes from the item.
 export function productFacets(db, filters) {
-  const { clauses, params } = buildProductFilters({ ...filters, categoryId: '' })
+  const { clauses, params, join } = buildProductFilters({ ...filters, categoryId: '' })
   return db.prepare(`
     WITH matches AS (
       SELECT p.category_id, p.cover_url,
@@ -214,7 +228,7 @@ export function productFacets(db, filters) {
           PARTITION BY p.category_id
           ORDER BY (p.stock > 0 AND p.stock_status <> 'soldOut') DESC, p.sold_count DESC, p.id
         ) AS position
-      FROM products p JOIN categories c ON c.id = p.category_id
+      FROM products p JOIN categories c ON c.id = p.category_id ${join}
       WHERE ${clauses.join(' AND ')}
     )
     SELECT c.id, c.slug, c.name, c.pet_type, COALESCE(NULLIF(m.cover_url,''), c.cover_url) AS cover_url, m.count
@@ -225,14 +239,14 @@ export function productFacets(db, filters) {
 }
 
 export function countProducts(db, filters = {}) {
-  const { clauses, params } = buildProductFilters(filters)
+  const { clauses, params, join } = buildProductFilters(filters)
 
   return db
     .prepare(
       `
         SELECT COUNT(*) AS count
         FROM products p
-        JOIN categories c ON c.id = p.category_id
+        JOIN categories c ON c.id = p.category_id ${join}
         WHERE ${clauses.join(' AND ')}
       `
     )

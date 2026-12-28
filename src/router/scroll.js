@@ -48,7 +48,7 @@ export function createScrollBehavior() {
         finish(saved)
       }
       cancel = () => finish(false)
-      for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
+      for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown', 'input']) {
         window.addEventListener(type, cancel, { capture: true, passive: true, signal: input.signal })
       }
       function observe() {

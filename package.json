@@ -25,6 +25,7 @@
     "test:coupons": "npm run build:all && node scripts/checkout-coupons.mjs",
     "test:openings": "npm run build:all && node scripts/openings.mjs",
     "test:schedule": "npm run build:all && node scripts/schedule.mjs",
+    "test:discovery": "npm run build:all && node scripts/discovery.mjs",
     "test:home": "npm run build:all && node scripts/home.mjs",
     "test:prices": "npm run build:all && node scripts/prices.mjs",
     "test:stock": "npm run build:all && node scripts/stock-plan.mjs",
@@ -32,7 +33,7 @@
     "test:loading": "npm run build:all && node scripts/loading.mjs",
     "test:resilience": "npm run build:all && node scripts/resilience.mjs",
     "test:accessibility": "npm run build:all && node scripts/accessibility.mjs",
-    "verify": "npm run test:all && npm run test:smoke && node scripts/pickup.mjs && node scripts/replenishment.mjs && node scripts/stock-plan.mjs && node scripts/checkout-coupons.mjs && node scripts/openings.mjs && node scripts/schedule.mjs && node scripts/prices.mjs && node scripts/home.mjs && node scripts/care.mjs && node scripts/loading.mjs && node scripts/resilience.mjs && node scripts/accessibility.mjs",
+    "verify": "npm run test:all && npm run test:smoke && node scripts/pickup.mjs && node scripts/replenishment.mjs && node scripts/stock-plan.mjs && node scripts/checkout-coupons.mjs && node scripts/openings.mjs && node scripts/schedule.mjs && node scripts/prices.mjs && node scripts/home.mjs && node scripts/discovery.mjs && node scripts/care.mjs && node scripts/loading.mjs && node scripts/resilience.mjs && node scripts/accessibility.mjs",
     "db:backup": "node server/src/db/snapshot.js backup",
     "db:restore": "node server/src/db/snapshot.js restore"
   },
