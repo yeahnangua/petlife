@@ -7,7 +7,7 @@ import { chromium } from 'playwright'
 import { preview } from './local-preview.mjs'
 
 const output = resolve(process.argv[2] || 'docs/readme-assets')
-const { shop, admin, db, ctx, close } = await preview()
+const { shop, admin, ctx, close } = await preview({ samplePrices: true })
 const pictures = new Map()
 const errors = []
 let browser
@@ -36,9 +36,6 @@ try {
     assert.equal(await page.locator('input[type=password]').count(), 0)
     pictures.set(name, await page.screenshot({ animations: 'disabled', caret: 'hide' }))
   }
-  // Sample price observations are confined to this process's disposable data.
-  const setPrice = db.prepare("UPDATE products SET member_price=? WHERE id='p-001'")
-  for (const amount of [228, 235, 225, 242, 229, 219]) setPrice.run(amount)
   await page.goto(shop + '/login')
   await page.locator('[data-test=wechat-demo-login]').click()
   await page.locator('.agenda').getByText('照护待办').waitFor()
@@ -55,6 +52,8 @@ try {
   await capture('mobile-discovery')
   await page.goto(shop + '/product/p-001?watch=price')
   await page.locator('.plot').waitFor()
+  assert.equal(await page.getByRole('slider').inputValue(), '6')
+  assert.equal(await page.locator('.readout strong').innerText(), '¥219')
   await capture('mobile-prices')
   await click('设置降价提醒')
   await page.getByRole('dialog').waitFor({ state: 'hidden' })

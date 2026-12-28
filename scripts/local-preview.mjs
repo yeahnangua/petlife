@@ -10,7 +10,26 @@ import { createTestContext } from '../server/tests/helpers/createTestContext.js'
 
 const express = createRequire(new URL('../server/package.json', import.meta.url))('express')
 
-export async function preview() {
+// Opt into simulated changes for the demo, screenshots and chart audit.
+// The default test fixture starts with only the initial published price.
+function samplePriceHistory(db) {
+  const change = db.prepare('UPDATE products SET member_price=? WHERE id=?')
+  const date = db.prepare(`UPDATE member_prices SET observed_at=datetime('now', ?)
+    WHERE id=(SELECT max(id) FROM member_prices WHERE product_id=?)`)
+  for (const [id, amounts] of [
+    ['p-001', [228, 235, 225, 242, 229, 219]],
+    ['p-005', [289, 279, 285, 268]],
+    ['p-007', [109, 115, 99]]
+  ]) {
+    date.run('-' + amounts.length + ' days', id)
+    amounts.forEach((value, i) => {
+      change.run(value, id)
+      date.run('-' + (amounts.length - 1 - i) + ' days', id)
+    })
+  }
+}
+
+export async function preview({ samplePrices = false } = {}) {
   const ctx = createTestContext()
   ctx.adminKey = randomUUID()
   const servers = []
@@ -30,6 +49,7 @@ export async function preview() {
       wechatOfficialAccountAppId: '', wechatOfficialAccountAppSecret: '', wechatOfficialAccountToken: ''
     })
     db = api.locals.db
+    if (samplePrices) db.transaction(samplePriceHistory)(db)
 
     // Keep the interactive example current without touching existing accounts.
     const today = getStoreDateTime().date
@@ -58,9 +78,9 @@ export async function preview() {
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const { shop, admin, ctx, close } = await preview()
+  const { shop, admin, ctx, close } = await preview({ samplePrices: true })
   console.log('商城', shop + '/', '\n后台', admin + '/', '\n临时后台口令', ctx.adminKey)
-  console.log('已启用独立演示数据，按 Ctrl+C 退出并清理。')
+  console.log('已启用独立演示数据，含模拟调价记录。按 Ctrl+C 退出并清理。')
   process.once('SIGINT', close)
   process.once('SIGTERM', close)
 }

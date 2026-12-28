@@ -18,7 +18,7 @@ const operations = [
 ]
 const widths = [320, 390, 768, 1024, 1360]
 const failures = []
-const { shop, admin, ctx, db, close } = await preview()
+const { shop, admin, ctx, db, close } = await preview({ samplePrices: true })
 let browser
 
 // axe can skip text with identical foreground and background colors.
@@ -103,6 +103,7 @@ async function audit(base, paths) {
       await page.getByRole('button', { name: '记体重' }).click()
     }
     if (path.startsWith('/booking/confirm')) await page.locator('.booking__slot').first().waitFor()
+    if (path.endsWith('?watch=price')) await page.getByRole('slider', { name: '逐次查看会员价' }).waitFor()
     await page.addScriptTag({ path: axePath })
     for (const width of widths) {
       await page.setViewportSize({ width, height: 844 })

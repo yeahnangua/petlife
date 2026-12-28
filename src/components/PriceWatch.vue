@@ -6,6 +6,7 @@ import { getPriceHistory } from '@/api/public'
 import { useAuthStore } from '@/stores/auth'
 import { useToast } from '@/composables/useToast'
 import { formatStoreTime } from '@/lib/storeTime'
+import PriceHistory from './PriceHistory.vue'
 import BottomSheet from './BottomSheet.vue'
 import IconSvg from './IconSvg.vue'
 
@@ -22,15 +23,7 @@ const history = ref(null)
 const target = ref(null)
 const field = ref('')
 const amount = computed(() => history.value?.amount ?? 0)
-const prices = computed(() => history.value?.list.map(row => row.amount).reverse() || [])
-const low = computed(() => Math.min(...prices.value))
-const high = computed(() => Math.max(...prices.value))
-const points = computed(() => prices.value.map((price, i, all) => ({
-  x: 8 + 304 * i / (all.length - 1 || 1),
-  y: 72 - 60 * (price - low.value) / (high.value - low.value || 1)
-})))
-const path = computed(() => points.value.map(({ x, y }, i) => (i ? 'L' : 'M') + x + ' ' + y).join(' '))
-const choices = computed(() => [...new Set([.95, .9, .8].map(n => Math.floor(n * amount.value)))].filter(Boolean))
+const choices = computed(() => [...new Set([95, 90, 80].map(n => Math.floor(n * amount.value / 100)))].filter(Boolean))
 const valid = computed(() => /^\d+$/.test(field.value) && +field.value >= 1 && +field.value < amount.value)
 let version = 0
 
@@ -81,6 +74,8 @@ async function save(next) {
 
 watch([() => props.product.id, () => auth.user?.id], () => {
   version++
+  busy.value = false
+  history.value = null
   target.value = null
   open.value = false
   if (route.query.watch === 'price' && route.params.id === props.product.id) show()
@@ -100,21 +95,7 @@ onBeforeUnmount(() => version++)
       <template v-if="history">
         <div class="summary">
           <p>{{ product.title }}</p>
-          <div class="numbers">
-            <span>当前会员价<b>¥{{ amount }}</b></span>
-            <span>记录内最低<b>¥{{ low }}</b></span>
-            <span>记录内最高<b>¥{{ high }}</b></span>
-          </div>
-          <template v-if="prices.length > 1">
-            <svg class="plot" viewBox="0 0 320 88" aria-hidden="true">
-              <path d="M8 12H312M8 42H312M8 72H312" fill="none" stroke="#eed6c7" stroke-dasharray="3 4" />
-              <path :d="path + ' V86 H8Z'" fill="#f7803921" />
-              <path :d="path" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linejoin="round" />
-              <circle v-for="({ x,y }, i) in points" :key="i" :cx="x" :cy="y" r="3.5" stroke="white" fill="currentColor" />
-            </svg>
-            <small>最近 {{ prices.length }} 次记录，按先后排列 · 不含券和运费</small>
-          </template>
-          <small v-else>从 {{ formatStoreTime(history.list[0].observed_at).slice(0,10) }} 开始记录，暂无调价。</small>
+          <PriceHistory :history="history" />
         </div>
         <form v-if="auth.isAuthenticated" @submit.prevent="save(+field)">
           <template v-if="amount > 1">
@@ -138,7 +119,7 @@ onBeforeUnmount(() => version++)
           @click="router.push({ path: '/login', query: { redirect: '/product/' + encodeURIComponent(product.id) + '?watch=price' } })">
           登录后设置降价提醒
         </button>
-        <ol v-if="prices.length > 1" aria-label="会员价记录">
+        <ol v-if="history.list.length > 1" aria-label="会员价记录">
           <li v-for="(row, i) in history.list" :key="i"><time>{{ formatStoreTime(row.observed_at) }}</time> <b>¥{{ row.amount }}</b></li>
         </ol>
       </template>
@@ -148,17 +129,14 @@ onBeforeUnmount(() => version++)
 </template>
 
 <style scoped>
-.trigger, .choices, label, .numbers, li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.trigger, .choices, label, li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .trigger { color: var(--color-primary); font-weight: 650; min-height: 38px; }
 .panel, form { display: grid; gap: 15px; font-size: 14px; color: var(--color-text-soft); }
 .panel { padding: 4px; }
 .summary { padding: 16px; border-radius: 20px; background: var(--color-primary-tint); overflow-wrap: anywhere; }
 .summary p, label { font-weight: 650; color: var(--color-text); }
-.numbers, li, label { justify-content: space-between; }
-.numbers { margin: 14px 0 6px; font-size: 12px; }
-.numbers b { display: block; font: 800 clamp(18px, 4vw, 24px) var(--font-display); color: var(--color-primary-deep); }
-.numbers span:first-child b, .plot, .cancel { color: var(--color-primary); }
-.plot { display: block; width: 100%; margin-bottom: 4px; }
+li, label { justify-content: space-between; }
+.cancel { color: var(--color-primary); }
 input { width: 44%; border: 1px solid var(--color-border); border-radius: 12px; text-align: center; padding: 9px; font-size: 17px; }
 .choices button { flex: 1; background: var(--color-bg-deep); border-radius: 14px; min-height: 40px; }
 .choices [aria-pressed=true] { background: var(--color-primary-soft); color: var(--color-primary); font-weight: 700; }

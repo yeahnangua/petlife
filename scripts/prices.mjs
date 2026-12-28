@@ -9,7 +9,7 @@ const errors = []
 try {
   browser = await ({ chromium, firefox, webkit })[engine].launch(engine === 'chromium'
     ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {})
-  const buyer = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
+  const buyer = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true })
   const staff = await browser.newPage({ viewport: { width: 1340, height: 900 }, reducedMotion: 'reduce' })
   for (const page of [buyer, staff]) {
     page.setDefaultTimeout(9000)
@@ -62,6 +62,19 @@ try {
   await button(buyer, '价格记录与降价提醒').click()
   await sheet.getByText(/最近 2 次记录/).waitFor()
   assert.deepEqual(await sheet.locator('li b').allTextContents(), ['¥219', '¥248'])
+  const slider = sheet.getByRole('slider', { name: '逐次查看会员价' })
+  const value = sheet.locator('.readout strong')
+  assert.equal(await value.innerText(), '¥219')
+  assert.match(await slider.getAttribute('aria-valuetext'), /降 ¥29/)
+  const before = await target.inputValue()
+  await slider.press('ArrowLeft')
+  assert.equal(await value.innerText(), '¥248')
+  assert.match(await slider.getAttribute('aria-valuetext'), /首条记录/)
+  await slider.press('ArrowRight')
+  assert.equal(await value.innerText(), '¥219')
+  await slider.tap({ position: { x: 10, y: 20 } })
+  await value.filter({ hasText: '¥248' }).waitFor()
+  assert.equal(await target.inputValue(), before)
   await button(sheet, '设置降价提醒').click()
   await sheet.waitFor({ state: 'hidden' })
   await buyer.goto(shop + '/inbox?filter=prices')
