@@ -35,6 +35,7 @@ function mapProduct(row) {
     title: row.title,
     subtitle: row.subtitle,
     pet_type: row.pet_type,
+    ...(row.price_drop && { price_drop: row.price_drop }),
     price: row.price,
     member_price: row.member_price,
     original_price: row.original_price,
@@ -99,6 +100,7 @@ export function getProducts(db, query = {}) {
     maxPrice: priceBound(query.maxPrice),
     petType: text(query.petType),
     available: query.available === '1',
+    drops: query.drops === '1',
     sort: query.sort
   }
 

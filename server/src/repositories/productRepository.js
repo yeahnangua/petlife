@@ -1,6 +1,10 @@
 import { LOW_STOCK } from '../utils/inventory.js'
 import { ratingColumns } from './reviewStats.js'
 
+// A real change in the last seven days, measured from the preceding
+// published price. A crossed-out retail price alone never qualifies.
+const previousPrice = `(SELECT amount FROM member_prices WHERE product_id=p.id ORDER BY id DESC LIMIT 1 OFFSET 1)`
+
 function buildProductFilters(filters = {}) {
   const clauses = [`p.status = 'active'`, 'c.is_enabled = 1']
   const params = {}
@@ -31,6 +35,10 @@ function buildProductFilters(filters = {}) {
     params.maxPrice = filters.maxPrice
   }
 
+  if (filters.drops) {
+    clauses.push(`p.member_price < ${previousPrice} AND
+      (SELECT observed_at FROM member_prices WHERE product_id=p.id ORDER BY id DESC LIMIT 1) >= datetime('now','-7 days')`)
+  }
   if (filters.available) {
     clauses.push("p.stock > 0 AND p.stock_status <> 'soldOut'")
   }
@@ -93,6 +101,7 @@ export function listProducts(db, filters = {}, pagination = {}) {
       `
         SELECT
           p.*, ${ratingColumns('product', 'p')},
+          ${filters.drops ? previousPrice + ' - p.member_price AS price_drop,' : ''}
           c.slug AS category_slug
         FROM products p
         JOIN categories c ON c.id = p.category_id

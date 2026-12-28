@@ -108,3 +108,18 @@ it('rejects invalid batches, increases, duplicates and unavailable products', as
   await post([{ ...items[0], id: 'p-008' }]).expect(409)
   expect(await amounts()).toEqual([248])
 })
+
+it('filters recent reductions across the whole catalog and excludes old, reversed and list-price discounts', async () => {
+  const filter = '/api/public/products?facets=1&drops=1&pageSize=1'
+  expect((await read(filter)).pagination.total).toBe(0)
+  await post(items).expect(200)
+  const first = await read(filter)
+  expect(first.pagination.total).toBe(2)
+  expect(first.categories.reduce((n, row) => n + row.count, 0)).toBe(2)
+  expect(first.list).toMatchObject([{ id: 'p-001', price_drop: 33 }])
+  expect((await read(filter + '&page=2')).list).toMatchObject([{ id: 'p-002', price_drop: 8 }])
+  expect((await read(filter + '&maxPrice=60')).pagination.total).toBe(1)
+  db.exec("UPDATE member_prices SET observed_at=datetime('now','-8 days') WHERE product_id='p-002'")
+  db.exec("UPDATE products SET member_price=226 WHERE id='p-001'")
+  expect((await read(filter)).pagination.total).toBe(0)
+})

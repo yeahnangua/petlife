@@ -1,6 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import HomeAgenda from '@/components/HomeAgenda.vue'
+import { shelves } from '@/lib/home'
+import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import ServiceCard from '@/components/ServiceCard.vue'
@@ -12,6 +14,11 @@ import { useCatalogStore } from '@/stores/catalog'
 import { useProfileStore } from '@/stores/profile'
 
 const router = useRouter()
+const route = useRoute()
+const shelf = computed(() => shelves.find(item => item.id === route.query.shelf) || shelves[0])
+function selectShelf(id) {
+  router.replace({ path: '/', query: { ...route.query, shelf: id === 'popular' ? undefined : id } })
+}
 const catalog = useCatalogStore()
 const profile = useProfileStore()
 const petOptions = [
@@ -30,9 +37,12 @@ const banners = [
 ]
 const banner = computed(() => banners[slide.value])
 const featured = computed(() => [...catalog.homeProducts]
-  .sort((a, b) => Number(a.stockStatus === 'soldOut') - Number(b.stockStatus === 'soldOut') || (b.sold || 0) - (a.sold || 0))
+  .sort((a, b) => Number(a.stockStatus === 'soldOut') - Number(b.stockStatus === 'soldOut'))
   .slice(0, 4))
-const pick = computed(() => !catalog.loading.home && catalog.homeProducts.find(p => p.stockStatus !== 'soldOut'))
+const pick = computed(() => {
+  const available = catalog.homeProducts.filter(p => p.stockStatus !== 'soldOut' && p.stock !== 0)
+  return available[4] || available[0]
+})
 function advance(delta) {
   slide.value = (slide.value + delta + banners.length) % banners.length
 }
@@ -50,50 +60,57 @@ function browse(path, category) {
   router.push({ path, query: { pet: pet.value, category } })
 }
 
-watch(pet, value => catalog.fetchHomeData(value), { immediate: true })
+watch([pet, shelf], ([value, next], [last]) => {
+  if (route.path !== '/') return
+  if (value !== last) catalog.fetchHomeData(value, next.filters)
+  else catalog.fetchHomeProducts(value, next.filters)
+}, { immediate: true })
 
 </script>
 
 <template>
   <div class="home page-pad" data-restore-list="home" :aria-busy="catalog.loading.home || catalog.loading.homeServices">
-    <section
-      class="campaign" :data-image="banner.image" aria-label="本期精选"
-      @touchstart.passive="touchStart = $event.touches[0]" @touchend.passive="swipe"
-      @keydown.left.prevent="advance(-1)" @keydown.right.prevent="advance(1)"
-    >
-      <picture :key="banner.image">
-        <source media="(max-width: 720px)" :srcset="`/images/studio/${banner.image}-sm.webp`" />
-        <img class="campaign__photo" :src="`/images/studio/${banner.image}.webp`" alt="" fetchpriority="high" width="1920" height="640" />
-      </picture>
-      <svg aria-hidden="true" viewBox="0 0 90 76" class="campaign__doodle" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round">
-        <path d="M10 35 17 9M32 47 58 17M44 68 80 56"/>
-      </svg>
-      <svg class="campaign__heart" viewBox="0 0 76 66" fill="none" aria-hidden="true">
-        <path d="M36 58C20 52 1 33 7 19C13 5 28 11 34 26C39 10 51 1 62 9C77 20 55 48 36 58Z" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
-      </svg>
-      <div class="campaign__text" :key="slide" aria-live="polite">
-        <p><IconSvg name="paw" :size="17" :stroke="2.2" /> PETLIFE <i></i> {{ banner.label }}</p>
-        <h1>{{ banner.title }}<br /><strong>{{ banner.accent }}
-          <svg aria-hidden="true" viewBox="0 0 210 16" preserveAspectRatio="none">
-            <path d="M4 11Q104 -3 204 7M28 14Q110 3 190 12" stroke="currentColor" stroke-width="5" stroke-linecap="round" fill="none" />
-          </svg>
-        </strong></h1>
-        <button type="button" @click="browse(banner.to, banner.category)" >
-          {{ banner.action }}
-          <svg width="21" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M3 12h17m-7-7 7 7-7 7" /></svg>
-        </button>
-      </div>
-      <div class="campaign__switch" role="group" aria-label="切换推荐">
-        <button
-          v-for="(item, index) in banners" :key="item.image" type="button"
-          :aria-pressed="index === slide" :aria-label="item.label" @click="slide = index"
-        ><span /></button>
-      </div>
-      <div class="campaign__arrows">
-        <button type="button" aria-label="上一张推荐" @click="advance(-1)"><IconSvg name="back" :size="18" /></button>
-        <button type="button" aria-label="下一张推荐" @click="advance(1)"><IconSvg name="arrow-right" :size="18" /></button>
-      </div>
-    </section>
+    <div class="welcome">
+      <section
+        class="campaign" :data-image="banner.image" aria-label="本期精选"
+        @touchstart.passive="touchStart = $event.touches[0]" @touchend.passive="swipe"
+        @keydown.left.prevent="advance(-1)" @keydown.right.prevent="advance(1)"
+      >
+        <picture :key="banner.image">
+          <source media="(max-width: 720px)" :srcset="`/images/studio/${banner.image}-sm.webp`" />
+          <img class="campaign__photo" :src="`/images/studio/${banner.image}.webp`" alt="" fetchpriority="high" width="1920" height="640" />
+        </picture>
+        <svg aria-hidden="true" viewBox="0 0 90 76" class="campaign__doodle" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round">
+          <path d="M10 35 17 9M32 47 58 17M44 68 80 56"/>
+        </svg>
+        <svg class="campaign__heart" viewBox="0 0 76 66" fill="none" aria-hidden="true">
+          <path d="M36 58C20 52 1 33 7 19C13 5 28 11 34 26C39 10 51 1 62 9C77 20 55 48 36 58Z" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+        </svg>
+        <div class="campaign__text" :key="slide" aria-live="polite">
+          <p><IconSvg name="paw" :size="17" :stroke="2.2" /> PETLIFE <i></i> {{ banner.label }}</p>
+          <h1>{{ banner.title }}<br /><strong>{{ banner.accent }}
+            <svg aria-hidden="true" viewBox="0 0 210 16" preserveAspectRatio="none">
+              <path d="M4 11Q104 -3 204 7M28 14Q110 3 190 12" stroke="currentColor" stroke-width="5" stroke-linecap="round" fill="none" />
+            </svg>
+          </strong></h1>
+          <button type="button" @click="browse(banner.to, banner.category)" >
+            {{ banner.action }}
+            <svg width="21" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M3 12h17m-7-7 7 7-7 7" /></svg>
+          </button>
+        </div>
+        <div class="campaign__switch" role="group" aria-label="切换推荐">
+          <button
+            v-for="(item, index) in banners" :key="item.image" type="button"
+            :aria-pressed="index === slide" :aria-label="item.label" @click="slide = index"
+          ><span /></button>
+        </div>
+        <div class="campaign__arrows">
+          <button type="button" aria-label="上一张推荐" @click="advance(-1)"><IconSvg name="back" :size="18" /></button>
+          <button type="button" aria-label="下一张推荐" @click="advance(1)"><IconSvg name="arrow-right" :size="18" /></button>
+        </div>
+      </section>
+      <HomeAgenda />
+    </div>
 
     <nav class="home__quick" aria-label="快捷入口">
       <button v-for="(entry, index) in quickEntries" :key="entry.id" type="button" class="home__quick-item"
@@ -104,20 +121,26 @@ watch(pet, value => catalog.fetchHomeData(value), { immediate: true })
     </nav>
 
     <section class="home__section" aria-labelledby="trending">
-      <header>
-        <h2 id="trending">热卖商品<svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true">
+      <header class="products-head">
+        <h2 id="trending">{{ shelf.id === 'popular' ? '热卖商品' : '精选商品' }}<svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true">
           <path d="M2 12 5 3M8 15 16 7M10 20 19 17" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/>
         </svg></h2>
         <ChipSwitch v-model="pet" :options="petOptions" />
-        <button type="button" class="more" @click="browse('/products')">查看全部 <IconSvg name="arrow-right" :size="15" /></button>
+        <div class="shelves" role="group" aria-label="选购偏好">
+          <button v-for="option in shelves" :key="option.id" type="button" :aria-pressed="shelf.id === option.id"
+            @click="selectShelf(option.id)">{{ option.name }}</button>
+        </div>
+        <button type="button" class="more" @click="router.push({ path: '/products', query: { pet, ...shelf.filters } })">查看全部 <IconSvg name="arrow-right" :size="15" /></button>
       </header>
       <div v-if="catalog.loading.home" class="product-grid" aria-label="正在加载商品" aria-busy="true">
         <SkeletonBlock v-for="n in 4" :key="n" variant="card" />
       </div>
-      <EmptyState v-else-if="catalog.error.home" title="暂时无法加载商品" :description="catalog.error.home" action-label="重新加载" @action="catalog.fetchHomeProducts(pet)" />
+      <EmptyState v-else-if="catalog.error.home" title="暂时无法加载商品" :description="catalog.error.home" action-label="重新加载" @action="catalog.fetchHomeProducts(pet, shelf.filters)" />
       <div v-else-if="featured.length" class="product-grid">
         <ProductCard v-for="item in featured" :key="item.id" :product="item" />
       </div>
+      <EmptyState v-else-if="shelf.id === 'drops'" icon="price" title="最近 7 天暂无有货的降价商品"
+        description="可在商品详情页设置目标价，降价时收到站内提醒。" action-label="去挑选商品" @action="browse('/products')" />
       <EmptyState v-else title="暂时没有适合的商品" action-label="浏览全部商品" @action="router.push('/products')" />
     </section>
 
@@ -127,9 +150,14 @@ watch(pet, value => catalog.fetchHomeData(value), { immediate: true })
         <span><b>AI 售前咨询</b><small>不知道怎么选？说说它的喜好</small></span>
         <IconSvg name="arrow-right" :size="18" />
       </button>
+      <button type="button" class="assist__time" @click="router.push('/openings')">
+        <span class="assist__icon"><IconSvg name="calendar" :size="25" /></span>
+        <span><b>按时间找门店</b><small>看看未来 7 天还有哪些空位</small></span>
+        <IconSvg name="arrow-right" :size="18" />
+      </button>
       <button v-if="pick" type="button" class="home__ai-pick" @click="router.push('/product/' + pick.id)">
         <img :src="pick.cover" width="62" height="62" alt="" loading="lazy" />
-        <span><small>{{ pet === 'cat' ? '猫咪' : '狗狗' }}今日精选</small><b>{{ pick.title }}</b></span>
+        <span><small>{{ pet === 'cat' ? '猫咪' : '狗狗' }}好物推荐</small><b>{{ pick.title }}</b></span>
         <IconSvg name="arrow-right" :size="18" />
       </button>
     </section>
@@ -161,6 +189,30 @@ watch(pet, value => catalog.fetchHomeData(value), { immediate: true })
 
 <style scoped>
 .home { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(18px, 2.3vw, 32px); }
+.welcome { display: grid; grid-template-columns: minmax(0, 1fr) 26%; gap: clamp(14px, 1.6vw, 24px); }
+.shelves { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 18px; }
+.shelves button { background: var(--color-surface-warm); color: var(--color-text-soft); font-weight: 600;
+  font-size: 14px; min-height: 38px; border-radius: 30px; padding: 0 18px; }
+.shelves button[aria-pressed=true], .shelves button:hover { background: #ffe2cc; color: #883412; }
+@media (min-width: 1000px) {
+  .home .campaign { min-height: 264px; aspect-ratio: 2.98; width: 100%; }
+  .home .campaign h1 { font-size: 6.1cqw; }
+  .home .campaign__heart { left: 44%; top: 15%; }
+  .home .campaign__text button { margin-top: 2.6cqw; }
+  .home .home__quick { background: white; padding: 20px 0; border-radius: 24px; border: 1px solid #f1e9df; }
+  .shelves { margin: 0 0 0 auto; }
+  .products-head .more { margin-left: 0; }
+}
+@media (max-width: 999px) {
+  .welcome { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .products-head { flex-wrap: wrap; }
+  .shelves { order: 3; width: 100%; margin: 0; }
+}
+@media (max-width: 650px) {
+  .shelves { flex-wrap: nowrap; gap: 5px; }
+  .shelves button { font-size: 12px; flex: auto; padding: 0 4px; min-height: 34px; }
+  .home .home__ai-pick { display: none; }
+}
 .campaign {
   position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center;
   aspect-ratio: 3.15; padding-inline: 6.5%; container-type: inline-size;
@@ -271,6 +323,8 @@ watch(pet, value => catalog.fetchHomeData(value), { immediate: true })
 .assist small { font-size: 14px; margin-block: 2px; }
 .assist__icon { background: white; flex: none; }
 .assist button > svg { margin-left: auto; flex: none; }
+.assist .assist__time { background: #deefe4; color: #1c503d; }
+.assist__time .assist__icon { color: #245344; }
 .assist .home__ai-pick { background: #F5ECDB; color: #613e1f; }
 footer { gap: clamp(12px, 2vw, 26px); padding: 24px 0; color: var(--color-text-soft); font-size: 13px; border-top: 1px solid var(--color-border); flex-wrap: wrap; }
 footer .wordmark { font-size: 22px; margin-right: auto; }
@@ -286,7 +340,8 @@ footer .wordmark { font-size: 22px; margin-right: auto; }
 }
 @media (max-width: 370px) {
   .home__section :deep(.chip-switch__chip) { padding-inline: 8px; }
-  .home__section h2 { font-size: 18px; }
+  .home__section h2 { font-size: 17px; }
+  .home__section header { gap: 6px; flex-wrap: wrap; }
 
 }
 </style>

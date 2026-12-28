@@ -51,7 +51,8 @@ async function confirm() {
   <article class="product-card" :class="{ 'product-card--soldout': soldOut }">
     <div class="product-card__media">
       <img :src="product.cover" alt="" width="440" height="410" loading="lazy" decoding="async" />
-      <span v-if="product.badge" class="product-card__badge">{{ product.badge }}</span>
+      <span v-if="product.priceDrop" class="product-card__badge drop">已降 ¥{{ product.priceDrop }}</span>
+      <span v-else-if="product.badge" class="product-card__badge">{{ product.badge }}</span>
       <span v-if="soldOut" class="product-card__soldout">已售罄</span>
       <CompareToggle v-if="comparable" :product="product" />
     </div>
@@ -95,6 +96,7 @@ async function confirm() {
   position: absolute; top: 12px; left: 12px; max-width: calc(100% - 65px); border-radius: 8px;
   padding: 4px 9px; font-size: 12px; font-weight: 650; background: #fffaf1f5; color: #8b3c14;
 }
+.product-card__badge.drop { background: #a93412; color: white; }
 .product-card__soldout {
   position: absolute; inset: 0; display: grid; place-items: center; background: #fffc;
   font-weight: 700; letter-spacing: .1em;

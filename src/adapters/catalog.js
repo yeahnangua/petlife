@@ -86,6 +86,7 @@ export function adaptProduct(item = {}) {
     title: item.title,
     subtitle: item.subtitle,
     petType: item.pet_type,
+    priceDrop: item.price_drop || 0,
     price: item.price,
     memberPrice: item.member_price ?? item.price,
     originalPrice: item.original_price,

@@ -110,20 +110,20 @@ export const useCatalogStore = defineStore('catalog', {
     serviceHasBookableSlot: (state) => state.serviceSlots.some((slot) => slot.available)
   },
   actions: {
-    async fetchHomeData(petType = 'cat') {
+    async fetchHomeData(petType = 'cat', options) {
       await Promise.allSettled([
-        this.fetchHomeProducts(petType),
+        this.fetchHomeProducts(petType, options),
         this.fetchHomeServices(petType)
       ])
     },
 
-    async fetchHomeProducts(petType) {
+    async fetchHomeProducts(petType, options = {}) {
       const request = ++this.requests.home
       this.loading.home = true
       this.error.home = ''
       this.homeProducts = []
       try {
-        const data = await getProducts({ petType, page: 1, pageSize: 8, sort: 'popular' })
+        const data = await getProducts({ petType, page: 1, pageSize: 8, sort: 'popular', ...options })
         if (request === this.requests.home) this.homeProducts = (data.list || []).map(adaptProduct)
       } catch (error) {
         if (request === this.requests.home) this.error.home = getErrorMessage(error)

@@ -15,7 +15,7 @@ const priceLabel = computed(() => {
 })
 const selected = computed(() => {
   const { petType, categoryId, sort, available, keyword } = props.filters
-  return categoryId || priceLabel.value || keyword || [petType, sort, available].filter(Boolean).length > 1
+  return props.filters.drops || categoryId || priceLabel.value || keyword || [petType, sort, available].filter(Boolean).length > 1
 })
 </script>
 
@@ -25,6 +25,9 @@ const selected = computed(() => {
     <PriceFilter :min-price="filters.minPrice" :max-price="filters.maxPrice" @apply="emit('update', $event)" />
     <button type="button" class="stock" :aria-pressed="!!filters.available" @click="emit('update', { available: filters.available ? '' : '1' })">
       <IconSvg v-if="filters.available" name="check" :size="14" />仅看有货
+    </button>
+    <button type="button" class="stock" :aria-pressed="!!filters.drops" @click="emit('update', { drops: filters.drops ? '' : '1' })">
+      <IconSvg v-if="filters.drops" name="check" :size="14" />近 7 天降价
     </button>
     <label>
       <select :value="filters.sort" aria-label="商品排序" @change="emit('update', { sort: $event.target.value })">
@@ -79,7 +82,7 @@ const selected = computed(() => {
   .tools select { width: 92px; padding: 0 20px 0 8px; }
   .stock, .tools :deep(.filter) { padding-inline: 8px; }
 }
-@media (max-width: 368px) {
+@media (max-width: 470px) {
   .tools > span { width: 100%; }
   .tools label { margin-left: auto; }
   .tools select { width: auto; padding-right: 26px; }

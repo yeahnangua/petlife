@@ -18,6 +18,7 @@ export function productFilters(query) {
     petType: productPets.find(item => item.value === query.pet)?.value || '',
     categoryId: text(query.category),
     keyword: text(query.q).slice(0, 80),
+    drops: query.drops === '1' ? '1' : '',
     available: query.available === '1' ? '1' : '',
     sort: ['popular', 'priceAsc', 'priceDesc', 'rating'].includes(query.sort) ? query.sort : '',
     minPrice: invalid ? '' : min,
