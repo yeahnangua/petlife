@@ -1,4 +1,4 @@
-import { buildStoreDates } from '@/lib/storeTime'
+import { buildStoreDates, withStoreWeek } from '@/lib/storeTime'
 import { defineStore } from 'pinia'
 import {
   getVisualCatalog,
@@ -290,7 +290,8 @@ export const useCatalogStore = defineStore('catalog', {
       } finally {
         if (request === this.requests.serviceDetail) this.loading.stores = false
       }
-      if (this.selectedStoreId) await this.fetchServiceSlots()
+      // Checkout reads the week alongside pets and coupons using its own store.
+      if (this.selectedStoreId && !selection.deferSlots) await this.fetchServiceSlots()
     },
 
     async fetchServiceSlots({ serviceId, storeId, date } = {}) {
@@ -323,10 +324,8 @@ export const useCatalogStore = defineStore('catalog', {
         if (request !== this.requests.slots) return []
         const slots = (data.list || []).map(adaptStoreSlot)
         if (Array.isArray(data.week) && data.week.length) {
-          // The server owns the shop calendar, even if the device clock is off.
           const first = data.week[0].date
-          const base = buildStoreDates(data.week.length, Date.parse(first + 'T00:00:00+08:00'))
-          this.serviceDates = data.week.map((day, index) => ({ ...base[index], ...day }))
+          this.serviceDates = withStoreWeek(data.week)
           if (!data.week.some(day => day.date === targetDate)) {
             return await this.fetchServiceSlots({ date: first })
           }

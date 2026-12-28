@@ -22,6 +22,12 @@ export function buildStoreDates(count = 7, now = Date.now()) {
   })
 }
 
+// Use the shop's calendar even if the device clock is off or midnight passed.
+export function withStoreWeek(week) {
+  const dates = buildStoreDates(week.length, Date.parse(week[0].date + 'T00:00:00+08:00'))
+  return week.map((day, index) => ({ ...dates[index], ...day }))
+}
+
 // Operators can give a slot a name. Always show its actual start as well.
 export function slotText(slot) {
   const start = slot.start || slot.start_time

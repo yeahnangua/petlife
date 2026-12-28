@@ -1,4 +1,4 @@
-import { buildStoreDates } from '@/lib/storeTime'
+import { buildStoreDates, withStoreWeek } from '@/lib/storeTime'
 import { checkoutError, newCheckoutId } from '@/lib/checkout'
 import { defineStore } from 'pinia'
 import { createBooking as createBookingRequest, cancelBooking as cancelBookingRequest, getBookingDetail } from '@/api/user'
@@ -82,16 +82,21 @@ export const useBookingStore = defineStore('booking', {
       this.petId = id
     },
     async setDate(date) {
+      if (this.date !== date) this.slotId = null
       this.date = date
-      await this.fetchSlots()
+      await this.fetchSlots({ autoSelect: false })
     },
     setSlot(slotId) {
       this.error = ''
       this.slotId = slotId
     },
     async setStore(storeId) {
+      if (this.storeId !== storeId) {
+        this.slotId = null
+        this.dateOptions = this.dateOptions.map(({ date, label, weekday }) => ({ date, label, weekday }))
+      }
       this.storeId = storeId
-      await this.fetchSlots()
+      await this.fetchSlots({ autoSelect: false })
     },
     hydrate(payload) {
       this.serviceId = payload.serviceId ?? this.serviceId
@@ -121,16 +126,32 @@ export const useBookingStore = defineStore('booking', {
 
       this.loading = true
       this.error = ''
+      const previous = this.timeSlots.find(slot => slot.id === this.slotId)
 
       try {
         const data = await getStoreSlots(this.storeId, {
           date: this.date,
-          serviceId: this.serviceId
+          serviceId: this.serviceId,
+          week: 1
         })
         if (request !== this.slotsRequest) return []
+        if (data.week?.length) {
+          this.dateOptions = withStoreWeek(data.week)
+          if (!this.dateOptions.some(day => day.date === this.date)) {
+            this.slotId = null
+            this.timeSlots = []
+            this.date = null
+            this.error = '原日期已过期，请重新选择日期和时段'
+            return []
+          }
+        }
         this.timeSlots = (data.list || []).map(adaptStoreSlot)
 
-        if (!this.timeSlots.find((item) => item.id === this.slotId && item.available)) {
+        const current = this.timeSlots.find(item => item.id === this.slotId && item.available)
+        if (current && previous?.start && previous.start !== current.start) {
+          this.slotId = null
+          this.error = '原门店、日期或时段已变化，请重新选择到店时间'
+        } else if (!current) {
           if (this.slotId) {
             this.slotId = null
             this.error = '原时段已不可约，请重新选择'

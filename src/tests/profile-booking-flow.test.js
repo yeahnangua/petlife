@@ -416,10 +416,52 @@ describe('profile and booking flow', () => {
     await store.setStore('b')
     slow.resolve({ list: [{ id: 'old', label: '10:00', isAvailable: true }] })
     await oldRequest
-    expect(store.slotId).toBe('new')
+    expect(store.timeSlots.map(slot => slot.id)).toEqual(['new'])
+    expect(store.slotId).toBeNull()
     expect(store.storeId).toBe('b')
     expect(store.loading).toBe(false)
     expect(store.phone).toBe('')
+  })
+
+  it('checks the current week and requires a new time after switching days or branches', async () => {
+    const store = useBookingStore()
+    store.prepareFromService({ id: 's-001', storeOptions: [{ id: 'a' }, { id: 'b' }] }, {
+      date: '2027-01-01', slotId: 't-1'
+    })
+    publicApi.getStoreSlots.mockResolvedValue({
+      list: [{ id: 't-1', start_time: '10:00', isAvailable: true }],
+      week: [{ date: '2027-01-01', remaining: 3 }, { date: '2027-01-02', remaining: 1 }]
+    })
+    await store.fetchSlots()
+    expect(store.dateOptions[1]).toMatchObject({ label: '明天', remaining: 1 })
+    expect(store.slotId).toBe('t-1')
+    await store.setDate('2027-01-02')
+    expect(store.slotId).toBeNull()
+    store.setSlot('t-1')
+    await store.setStore('b')
+    expect(store.slotId).toBeNull()
+    expect(publicApi.getStoreSlots).toHaveBeenLastCalledWith('b', { serviceId: 's-001', date: '2027-01-02', week: 1 })
+  })
+
+  it('rejects a shifted start after a pet edit and drops expired dates at midnight', async () => {
+    const store = useBookingStore()
+    store.prepareFromService({
+      id: 's-001', storeOptions: [{ id: 'a' }], timeSlots: [{ id: 't-1', start: '10:00', available: true }]
+    }, { date: '2027-01-01' })
+    const list = [{ id: 't-1', start_time: '10:15', isAvailable: true }]
+    publicApi.getStoreSlots.mockResolvedValueOnce({ list }).mockResolvedValueOnce({
+      list, week: [{ date: '2027-01-02', remaining: 2 }]
+    })
+    await store.fetchSlots({ autoSelect: false })
+    expect(store.slotId).toBeNull()
+    expect(store.error).toContain('已变化')
+    store.setSlot('t-1')
+    await store.fetchSlots()
+    expect(store.date).toBeNull()
+    expect(store.slotId).toBeNull()
+    expect(store.timeSlots).toEqual([])
+    expect(store.error).toContain('过期')
+    expect(store.dateOptions[0]).toMatchObject({ label: '今天', date: '2027-01-02' })
   })
 
   it('refreshes slots and clears the selection when a slot starts during submission', async () => {

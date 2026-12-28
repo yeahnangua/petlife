@@ -22,10 +22,10 @@ const { shop, admin, ctx, db, close } = await preview()
 let browser
 
 // axe can skip text with identical foreground and background colors.
-async function checkDates(page) {
-  const days = page.locator('.sdetail__date')
+async function checkDates(page, selector) {
+  const days = page.locator(selector)
   assert.equal(await days.count(), 7)
-  assert.equal(await page.locator('.sdetail__date[aria-pressed=true]').count(), 1)
+  assert.equal(await page.locator(selector + '[aria-pressed=true]').count(), 1)
   const ratios = await days.evaluateAll(buttons => {
     function luminance(color) {
       const rgb = color.match(/[0-9.]+/g).slice(0, 3).map(c => c / 255)
@@ -111,14 +111,15 @@ async function audit(base, paths) {
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
         return {
           width: document.documentElement.scrollWidth,
-          clipping: [...document.querySelectorAll('dialog[open], .dialog-card fieldset, .specs')]
+          clipping: [...document.querySelectorAll('dialog[open], .dialog-card fieldset, .specs, .booking__date, .booking__time, .booking__bar-info')]
             .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className),
           broken: [...document.images].filter(img => img.complete && !img.naturalWidth).map(img => img.alt)
         }
       })
       if (state.width > width + 1 || state.broken.length || state.clipping.length) failures.push([site, path, width, state])
       if (width !== 390 && width !== 1360) continue
-      if (path === '/service/s-001') await checkDates(page)
+      if (path === '/service/s-001') await checkDates(page, '.sdetail__date')
+      if (path.startsWith('/booking/confirm')) await checkDates(page, '.booking__date')
       const issues = await page.evaluate(async () => {
         const { violations } = await window.axe.run({
           runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }

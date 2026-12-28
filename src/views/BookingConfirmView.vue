@@ -3,7 +3,7 @@ import CheckoutCoupons from '@/components/CheckoutCoupons.vue'
 import { bestSaving } from '@/lib/couponChoice'
 import { sameOpening, selection } from '@/lib/openings'
 import { slotText } from '@/lib/storeTime'
-import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
@@ -29,11 +29,34 @@ const preparing = ref(true)
 const PetEditor = defineAsyncComponent(() => import('@/components/PetEditor.vue'))
 const addingPet = ref(false)
 const petsError = ref('')
+const selectedSlot = computed(() => bookingStore.timeSlots.find(row => row.id === bookingStore.slotId && row.available))
+const entry = route.fullPath
+const saved = window.history.state?.bookingSelection
+const draft = saved && saved.entry === entry && saved.owner === auth.user?.id ? saved : null
+
+// Keep changes on this history entry. Contact details and notes stay in memory.
+function rememberSelection() {
+  if (route.fullPath !== entry || !auth.user?.id || !bookingStore.serviceId) return
+  const { requestId, storeId, date, petId } = bookingStore
+  const bookingSelection = {
+    owner: auth.user.id, entry, request: requestId, store: storeId, date, pet: petId,
+    slot: selectedSlot.value?.id, start: selectedSlot.value?.start
+  }
+  try {
+    window.history.replaceState({ ...window.history.state, bookingSelection }, '')
+  } catch {
+    // Browsers can restrict history updates. Keep the current form usable.
+  }
+}
+watch(() => [bookingStore.petId, bookingStore.storeId, bookingStore.date, bookingStore.slotId], () => {
+  if (!preparing.value) rememberSelection()
+})
+
 async function loadPets() {
   await profileStore.fetchPets()
   petsError.value = profileStore.petsError
   const preferred = profileStore.preferredPetId
-  if (!bookingStore.petId && !route.query.pet && !petsError.value && availablePets.value.some(pet => pet.id === preferred)) {
+  if (!bookingStore.petId && !route.query.pet && !draft?.pet && !petsError.value && availablePets.value.some(pet => pet.id === preferred)) {
     bookingStore.setPet(preferred)
   }
 }
@@ -52,16 +75,18 @@ async function prepare(reload = false) {
   storeError.value = ''
   const { phone, note, petId, date: oldDate, storeId, requestId } = bookingStore
 
-  const { service, store, date, request, slot, pet } = route.query
-  if (typeof service === 'string' && service && (reload || bookingStore.serviceId !== service || (request && bookingStore.requestId !== request))) {
-    await catalog.fetchServiceDetail(service, { store, date })
+  const { service } = route.query
+  const choice = draft || route.query
+  const { store, date, request, slot, pet } = choice
+  if (typeof service === 'string' && service && (reload || draft || bookingStore.serviceId !== service || bookingStore.requestId !== request)) {
+    await catalog.fetchServiceDetail(service, { store, date, deferSlots: true })
     if (catalog.error.stores) {
       storeError.value = catalog.error.stores
       preparing.value = false
       return
     }
     if (catalog.currentService?.id !== service) {
-      if (reload) stale.value = '暂时无法刷新预约信息，请重试'
+      storeError.value = catalog.error.serviceDetail || '暂时无法刷新预约信息，请重试'
       preparing.value = false
       return
     }
@@ -71,7 +96,7 @@ async function prepare(reload = false) {
       dateOptions: catalog.serviceDates,
       slotId: typeof slot === 'string' ? slot : undefined,
       storeId: catalog.serviceStores.some((s) => s.id === store) ? store : catalog.selectedStoreId,
-      date: catalog.serviceDates.some((d) => d.date === date) ? date : catalog.selectedSlotDate
+      date: typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : catalog.selectedSlotDate
     })
   }
   if (reload) {
@@ -86,17 +111,17 @@ async function prepare(reload = false) {
   if (!bookingStore.phone) bookingStore.phone = auth.user?.phone || ''
   if (bookingStore.serviceId) {
     await Promise.all([
-      loadPets(), bookingStore.fetchSlots(),
+      loadPets(), bookingStore.fetchSlots({ autoSelect: !reload && !draft && !pet && !slot }),
       couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service', offers: 1 })
     ])
     if (!selectedPet.value) bookingStore.setPet(null)
-    const selected = bookingStore.timeSlots.find(row => row.id === bookingStore.slotId && row.available)
-    if (reload || typeof pet === 'string') bookingStore.setSlot(null)
-    else if (slot && selected && !sameOpening(selection(route.query), bookingStore.storeId, bookingStore.date, selected)) {
+    if (reload || (!draft && typeof pet === 'string')) bookingStore.slotId = null
+    else if (slot && selectedSlot.value && !sameOpening(selection(choice), bookingStore.storeId, bookingStore.date, selectedSlot.value)) {
       bookingStore.setSlot(null)
       bookingStore.error = '原门店、日期或时段已变化，请重新选择到店时间'
     }
     if (!selectedCoupon.value) bookingStore.selectedCouponId = reload ? '' : bestSaving(couponStore.availableCoupons, serviceSubtotal.value)?.id ?? ''
+    rememberSelection()
   }
   preparing.value = false
 }
@@ -118,9 +143,21 @@ const selectedCoupon = computed(
 )
 const discountAmount = computed(() => Math.min(serviceSubtotal.value, selectedCoupon.value?.amount ?? 0))
 const payableAmount = computed(() => Math.max(serviceSubtotal.value - discountAmount.value, 0))
+const appointmentTime = computed(() => {
+  if (bookingStore.loading) return '正在查询余量…'
+  if (!selectedSlot.value || !bookingStore.date) return '请选择到店时间'
+  return bookingStore.date.slice(5).replace('-', '/') + ' ' + (selectedSlot.value.start || selectedSlot.value.label)
+})
+const picker = ref(null)
+function editTime() {
+  const target = picker.value?.querySelector('.booking__date--active') ||
+    picker.value?.querySelector('.booking__date')
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView({ block: 'center', inline: 'center' })
+}
 
 async function submitBooking() {
-  const slot = bookingStore.timeSlots.find(item => item.id === bookingStore.slotId)
+  const slot = selectedSlot.value
   if (claiming.value || stale.value || !selectedStore.value || !slot || !bookingStore.isReady || bookingStore.submitting || !selectedPet.value) return
   try {
     const booking = await bookingStore.submitBooking({
@@ -143,14 +180,14 @@ async function submitBooking() {
 <template>
   <div class="booking page-pad page-with-submit-bar">
     <p v-if="preparing" role="status">正在确认门店和可预约时段…</p>
-    <EmptyState v-else-if="storeError" title="暂时无法查询门店" :description="storeError"
+    <EmptyState v-else-if="storeError" title="暂时无法核对预约信息" :description="storeError"
       action-label="重新查询门店" @action="prepare(Boolean(stale))" />
     <EmptyState v-else-if="!currentService || (route.query.service && route.query.service !== currentService.id)"
       title="请重新选择预约服务" action-label="查看到店服务" @action="router.replace('/service')" />
     <EmptyState v-else-if="petsError" title="暂时无法获取宠物档案" :description="petsError"
       action-label="重新加载" @action="loadPets" />
     <template v-else-if="currentService">
-      <div class="booking__stack">
+      <div class="booking__stack" :inert="bookingStore.submitting">
         <!-- 服务摘要 -->
         <section class="booking__service surface-card">
           <img :src="currentService.cover" :alt="currentService.title" />
@@ -193,6 +230,7 @@ async function submitBooking() {
             <span class="booking__step font-display">02</span>
             <h2 class="booking__card-title">选择门店</h2>
           </header>
+          <p v-if="!bookingStore.storeOptions.length" role="status">当前没有营业门店，请稍后再试。</p>
           <button
             v-for="storeItem in bookingStore.storeOptions"
             :key="storeItem.id"
@@ -210,31 +248,34 @@ async function submitBooking() {
         </section>
 
         <!-- 03 日期与时段 -->
-        <section class="booking__card surface-card">
+        <section ref="picker" class="booking__card booking__picker surface-card">
           <header class="booking__card-head">
             <span class="booking__step font-display">03</span>
             <h2 class="booking__card-title">日期与时段 · 北京时间</h2>
           </header>
 
-          <div class="booking__dates hide-scroll">
+          <div class="booking__dates">
             <button
               v-for="date in bookingStore.dateOptions"
               :key="date.date"
-              type="button"
+              type="button" :disabled="!selectedStore" :aria-description="date.date"
               class="booking__date" :aria-pressed="bookingStore.date === date.date"
               :class="{ 'booking__date--active': bookingStore.date === date.date }"
               @click="bookingStore.setDate(date.date)"
             >
               <span class="booking__date-label">{{ date.label }}</span>
               <span class="booking__date-week">{{ date.weekday }}</span>
+              <small v-if="date.remaining != null">{{ date.remaining ? '余' + date.remaining : '无余量' }}</small>
             </button>
           </div>
 
-          <p v-if="route.query.pet && !bookingStore.slotId && !bookingStore.loading" class="booking__slot-state">
+          <p v-if="bookingStore.error && !bookingStore.slotId && !stale" role="alert" class="booking__error">{{ bookingStore.error }}</p>
+          <p v-else-if="route.query.pet && !bookingStore.slotId && !bookingStore.loading" class="booking__slot-state">
             请重新选择到店时间，并核对门店和宠物资料。
           </p>
-          <p v-if="bookingStore.loading" class="booking__slot-state">正在查询时段余量…</p>
-          <button v-else-if="!bookingStore.timeSlots.length" type="button" @click="bookingStore.fetchSlots()">
+          <p v-if="bookingStore.loading" class="booking__slot-state" role="status">正在查询时段余量…</p>
+          <button v-else-if="!bookingStore.timeSlots.length && bookingStore.date && selectedStore" type="button"
+            @click="bookingStore.fetchSlots({ autoSelect: false })">
             暂无可用时段，点击重新查询
           </button>
           <div v-else class="booking__slots">
@@ -277,7 +318,7 @@ async function submitBooking() {
           <p v-if="stale" class="booking__error" role="alert">
             {{ stale }} <button ref="refreshButton" type="button" @click="prepare(true)">刷新预约信息</button>
           </p>
-          <p v-else-if="bookingStore.error" class="booking__error" role="alert">{{ bookingStore.error }}</p>
+          <p v-else-if="bookingStore.error && bookingStore.slotId" class="booking__error" role="alert">{{ bookingStore.error }}</p>
           <label class="booking__field">
             <span>联系电话</span>
             <input v-model="bookingStore.phone" type="tel" autocomplete="tel" required placeholder="填写门店联系号码" />
@@ -297,6 +338,11 @@ async function submitBooking() {
         @saved="useNewPet" @close="addingPet = false" />
       <StickyActionBar>
         <div class="booking__bar-info">
+          <button type="button" class="booking__time" :disabled="bookingStore.submitting || !selectedStore"
+            @click="editTime">
+            <span aria-live="polite">{{ appointmentTime }}</span>
+            <IconSvg name="arrow-right" :size="14" />
+          </button>
           <span class="booking__bar-meta">
             {{ [selectedPet?.name, selectedStore?.name].filter(Boolean).join(' · ') || '请完成预约信息' }}
           </span>
@@ -464,11 +510,16 @@ async function submitBooking() {
   text-overflow: ellipsis;
 }
 
-.booking__dates {
-  display: flex;
-  gap: var(--space-2);
-  overflow-x: auto;
-  padding-bottom: 2px;
+.booking__dates { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(3px, 1vw, 8px); }
+.booking__picker { min-width: 0; }
+.booking__date small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.booking__date--active small { color: #fff; }
+@media (max-width: 480px) {
+  .booking .booking__picker { padding-inline: 10px; }
+  .booking .booking__date-label, .booking .booking__date-week { font-size: 12px; }
+}
+@media (max-width: 365px) {
+  .booking__dates { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 .booking__date {
@@ -476,8 +527,8 @@ async function submitBooking() {
   display: grid;
   justify-items: center;
   gap: 2px;
-  min-width: 62px;
-  padding: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) 0;
   border: 1.5px solid var(--color-border-soft);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -607,5 +658,17 @@ async function submitBooking() {
 
 .booking__submit-btn {
   min-width: 132px;
+}
+.booking :deep(.sticky-bar) { margin-inline: 0; padding: 9px 14px; }
+.booking__time {
+  display: flex; align-items: center; gap: 4px; width: fit-content;
+  min-height: 26px; color: var(--color-primary-deep); font-size: 14px;
+  font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.booking__time + .booking__bar-meta { margin-bottom: 3px; }
+@media (max-width: 380px) {
+  .booking :deep(.sticky-bar) { gap: 6px; padding-inline: 10px; }
+  .booking__submit-btn { min-width: 104px; padding-inline: 10px; }
+  .booking__time { font-size: 13px; }
 }
 </style>
