@@ -11,6 +11,7 @@ import {
   listAdminBookings,
   getSchedule,
   setScheduleLimit,
+  setWeekLimits,
   updateAdminBooking
 } from '../controllers/adminBookingController.js'
 import {
@@ -126,6 +127,7 @@ export function createAdminRouter() {
 
   router.get('/schedule', getSchedule)
   router.put('/schedule', setScheduleLimit)
+  router.put('/schedule/week', setWeekLimits)
   router.get('/bookings', listAdminBookings)
   router.get('/bookings/:id', getAdminBooking)
   router.post('/bookings/:id/status', updateAdminBooking)

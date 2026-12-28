@@ -129,3 +129,59 @@ it('shows store contact details and requires the store to handle an appointment 
   await request(app).post(path + '/cancel').set(auth).expect(409)
   await admin(request(app).post('/api/admin/bookings/' + id + '/status')).send({ status: 'cancelled' }).expect(200)
 })
+
+function cell(day, index = 0) {
+  const { id, capacity, base, used, start_time, end_time } = day.slots[index]
+  return { date: day.date, slot_id: id, previous: { capacity, base, used, start_time, end_time } }
+}
+const weekly = (items, capacity) => admin(request(app).put(endpoint + '/week'))
+  .send({ store_id: 'store-1', date, items, capacity })
+
+it('publishes only the selected branch cells, respects existing bookings, and restores per-slot defaults', async () => {
+  await book()
+  const { week } = (await read()).body.data
+  expect(week.map(item => item.date)).toEqual(Array.from({ length: 7 }, (_, i) => storeDay(i)))
+  expect(week[3].available).toBe(5)
+  expect(JSON.stringify(week)).not.toMatch(/pet_name|phone|booking_no|user_id|appointments/)
+  const saved = await weekly([cell(week[3]), cell(week[3], 1), cell(week[5], 2)], 0).expect(200)
+  const paused = saved.body.data.week
+  expect(saved.body.data.appointments[0].status).toBe('pendingService')
+  expect(paused[3].available).toBe(2)
+  expect(paused[4].available).toBe(6)
+  expect(paused[5].available).toBe(4)
+  expect(await publicSlot()).toMatchObject({ used: 1, remaining: 0, isAvailable: false })
+  expect(await publicSlot('store-2')).toMatchObject({ remaining: 3, isAvailable: true })
+  const openings = (await request(app).get('/api/public/openings')).body.data
+  expect(openings.stores[0].days[3].map(item => item.id)).toEqual(['t-3'])
+  const restored = await weekly([cell(paused[3]), cell(paused[5], 2)], null).expect(200)
+  expect(restored.body.data.week[3].available).toBe(4)
+  expect(restored.body.data.week[5].available).toBe(6)
+  const setFive = await weekly([cell(restored.body.data.week[3], 1)], 5).expect(200)
+  expect(setFive.body.data.week[3].available).toBe(9)
+})
+
+it('rejects the entire change after a new booking, retiming or template change', async () => {
+  const { week } = (await read()).body.data
+  const changes = [cell(week[2]), cell(week[3])]
+  await book()
+  await weekly(changes, 0).expect(409)
+  const next = (await read()).body.data.week
+  db.exec("UPDATE time_slots SET start_time='11:40' WHERE id='t-2'")
+  await weekly([cell(next[3]), cell(next[5], 1)], 3).expect(409)
+  db.exec("UPDATE stores SET status='inactive' WHERE id='store-1'")
+  await weekly([cell(next[2])], 1).expect(409)
+  expect((await read()).body.data.week[2].available).toBe(0)
+  expect(db.prepare('SELECT COUNT(*) AS n FROM store_slot_limits').get().n).toBe(0)
+})
+
+it('rejects unauthenticated, duplicate, malformed and out-of-week bulk submissions', async () => {
+  await request(app).put(endpoint + '/week').send({}).expect(401)
+  const selected = cell((await read()).body.data.week[3])
+  for (const items of [[], [null], [selected, selected], Array(101).fill(selected)]) {
+    await weekly(items, 1).expect(400)
+  }
+  for (const capacity of [1.2, -2, 10000, '5', undefined]) await weekly([selected], capacity).expect(400)
+  await weekly([{ ...selected, date: storeDay(7) }], 0).expect(409)
+  await weekly([{ ...selected, previous: {} }], 4).expect(409)
+  expect(db.prepare('SELECT COUNT(*) AS n FROM store_slot_limits').get().n).toBe(0)
+})

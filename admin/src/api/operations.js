@@ -62,3 +62,7 @@ export function getSchedule(params) {
 export function updateSchedule(body) {
   return request('/api/admin/schedule', { method: 'PUT', body })
 }
+
+export function updateWeekLimits(body) {
+  return request('/api/admin/schedule/week', { method: 'PUT', body })
+}

@@ -70,19 +70,31 @@ export function weekAvailability(db, storeId, selected, slots, now = new Date())
   return { week, list: list ?? slotAvailability(db, storeId, selected, slots, now) }
 }
 
-export function schedule(db, params) {
-  const date = requireDateString(params.date, 'date')
+function staffSlots(date, templates, range, store, now) {
+  const slots = daySlots(date, templates, range, now).map((slot, i) => {
+    const enabled = Boolean(templates[i].is_enabled && store.status === 'active')
+    return { ...slot, base: templates[i].capacity, end_time: templates[i].end_time, enabled,
+      isAvailable: enabled && slot.isAvailable }
+  })
+  const available = slots.reduce((total, s) => total + (s.isAvailable ? s.remaining : 0), 0)
+  return { date, slots, available }
+}
+
+// Keep the weekly grid and the selected day's booking list in one snapshot.
+// The number of slot queries is independent of how many cells are displayed.
+function readSchedule(db, storeId, date, now) {
   const stores = listStores(db).map(({ id, name, status }) => ({ id, name, status }))
     .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') || a.id.localeCompare(b.id))
-  const storeId = params.store_id || stores[0]?.id
+  if (!stores.length && !storeId) return { stores, date, slots: [], week: [], appointments: [] }
+  storeId ||= stores[0]?.id
   const store = stores.find(item => item.id === storeId)
-  if (!stores.length && !storeId) return { stores, date, slots: [], appointments: [] }
   if (!store) throw new AppError(404, 40400, '门店不存在，请刷新重试')
-  const all = listTimeSlots(db)
-  const slots = slotAvailability(db, storeId, date, all).map((slot, i) => ({
-    ...slot, base: all[i].capacity, end_time: all[i].end_time,
-    enabled: Boolean(all[i].is_enabled && store.status === 'active')
-  })).sort((a, b) => a.start_time.localeCompare(b.start_time))
+  const templates = listTimeSlots(db).sort((a, b) => a.start_time.localeCompare(b.start_time))
+  const dates = storeWeek(now)
+  const range = loadSlotRange(db, storeId, dates[0], dates.at(-1))
+  const week = dates.map(day => staffSlots(day, templates, range, store, now))
+  const selected = week.find(item => item.date === date)
+    ?? staffSlots(date, templates, loadSlotRange(db, storeId, date, date), store, now)
   const appointments = db.prepare(`
     SELECT id, booking_no, time_slot_id, pet_name_snapshot AS pet,
       service_title_snapshot AS service, duration_snapshot AS duration, status, status_label,
@@ -90,7 +102,40 @@ export function schedule(db, params) {
     FROM bookings WHERE store_id=? AND booking_date=?
     ORDER BY start, id
   `).all(storeId, date)
-  return { stores, store_id: storeId, date, slots, appointments }
+  return { stores, store_id: storeId, date, slots: selected.slots, week, appointments }
+}
+
+export function schedule(db, params) {
+  const date = requireDateString(params.date, 'date')
+  return db.transaction(() => readSchedule(db, params.store_id, date, new Date()))()
+}
+
+function validateCapacity(target) {
+  if (target !== null && (!Number.isSafeInteger(target) || target < 0 || target > 9999)) {
+    throw new AppError(400, 40000, '名额请输入 0 到 9999 之间的整数')
+  }
+}
+
+function checkSlot(slot, previous, target, date) {
+  const fail = message => {
+    throw new AppError(409, 40900, date + ' ' + (slot?.start_time || '') + ' · ' + message)
+  }
+  if (!slot?.enabled || slot.started) fail('门店或时段已停用，或已过开始时间')
+  if (['capacity', 'base', 'used', 'start_time', 'end_time'].some(key => slot[key] !== previous?.[key])) {
+    fail('日程或已约人数已变化，请刷新后重新确认')
+  }
+  const effective = target ?? slot.base
+  if (effective && effective < slot.used) fail('名额不能少于已约人数，可暂停接单并保留现有预约')
+}
+
+function writeLimits(db, storeId, entries, target) {
+  const clear = db.prepare('DELETE FROM store_slot_limits WHERE store_id=? AND booking_date=? AND time_slot_id=?')
+  const set = db.prepare(`INSERT INTO store_slot_limits(store_id, booking_date, time_slot_id, capacity)
+    VALUES(?, ?, ?, ?) ON CONFLICT(store_id, booking_date, time_slot_id) DO UPDATE SET capacity=excluded.capacity`)
+  for (const { date, slot } of entries) {
+    if (target === null || target === slot.base) clear.run(storeId, date, slot.id)
+    else set.run(storeId, date, slot.id, target)
+  }
 }
 
 export function changeLimit(db, payload = {}) {
@@ -98,24 +143,45 @@ export function changeLimit(db, payload = {}) {
   const date = requireDateString(payload.date, 'date')
   const slotId = requireString(payload.slot_id, 'slot_id')
   const target = payload.capacity
-  if (target !== null && (!Number.isSafeInteger(target) || target < 0 || target > 9999)) {
-    throw new AppError(400, 40000, '名额请输入 0 到 9999 之间的整数')
-  }
+  validateCapacity(target)
   return db.transaction(() => {
-    const day = schedule(db, { date, store_id: storeId })
+    const now = new Date()
+    const day = readSchedule(db, storeId, date, now)
     const slot = day.slots.find(item => item.id === slotId)
-    if (!slot?.enabled || slot.started) throw new AppError(409, 40900, '门店或时段已停用，或已过开始时间')
-    if (['capacity', 'base', 'used', 'start_time', 'end_time'].some(key => slot[key] !== payload.previous?.[key])) {
-      throw new AppError(409, 40900, '日程或已约人数已变化，请刷新后重新确认')
-    }
-    if (target && target < slot.used) throw new AppError(409, 40900, '名额不能少于已约人数，可暂停接单并保留现有预约')
-    if (target === null || target === slot.base) {
-      db.prepare('DELETE FROM store_slot_limits WHERE store_id=? AND booking_date=? AND time_slot_id=?').run(storeId, date, slotId)
-    } else {
-      db.prepare(`INSERT INTO store_slot_limits(store_id, booking_date, time_slot_id, capacity)
-        VALUES(?, ?, ?, ?) ON CONFLICT(store_id, booking_date, time_slot_id) DO UPDATE SET capacity=excluded.capacity`)
-        .run(storeId, date, slotId, target)
-    }
-    return schedule(db, { date, store_id: storeId })
+    checkSlot(slot, payload.previous, target, date)
+    writeLimits(db, storeId, [{ date, slot }], target)
+    return readSchedule(db, storeId, date, now)
+  }).immediate()
+}
+
+export function changeWeekLimits(db, payload) {
+  const storeId = requireString(payload.store_id, 'store_id')
+  const selected = requireDateString(payload.date, 'date')
+  const { items, capacity } = payload
+  validateCapacity(capacity)
+  if (!Array.isArray(items) || !items.length || items.length > 100) {
+    throw new AppError(400, 40000, '每次请选择 1 至 100 个时段')
+  }
+  const seen = new Set()
+  const targets = items.map(item => {
+    const date = requireDateString(item?.date, 'date')
+    const id = requireString(item?.slot_id, 'slot_id')
+    const key = date + '/' + id
+    if (seen.has(key)) throw new AppError(400, 40000, '同一天的时段不能重复选择')
+    seen.add(key)
+    return { date, id, previous: item.previous }
+  })
+  return db.transaction(() => {
+    const now = new Date()
+    const { week } = readSchedule(db, storeId, selected, now)
+    const entries = targets.map(({ date, id, previous }) => {
+      const day = week.find(item => item.date === date)
+      if (!day) throw new AppError(409, 40900, '只能批量调整未来七天，请刷新日程')
+      const slot = day.slots.find(item => item.id === id)
+      checkSlot(slot, previous, capacity, date)
+      return { date, slot }
+    })
+    writeLimits(db, storeId, entries, capacity)
+    return readSchedule(db, storeId, selected, now)
   }).immediate()
 }

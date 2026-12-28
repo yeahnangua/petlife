@@ -1,5 +1,5 @@
 import { operationPage } from '../repositories/operationPage.js'
-import { schedule, changeLimit } from '../services/storeSchedule.js'
+import { schedule, changeLimit, changeWeekLimits } from '../services/storeSchedule.js'
 import { success } from '../utils/apiResponse.js'
 import {
   getAdminBookingDetail,
@@ -43,4 +43,8 @@ export function getSchedule(req, res) {
 
 export function setScheduleLimit(req, res) {
   res.json(success(changeLimit(req.app.locals.db, req.body ?? {})))
+}
+
+export function setWeekLimits(req, res) {
+  res.json(success(changeWeekLimits(req.app.locals.db, req.body ?? {})))
 }

@@ -1,15 +1,25 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { buildStoreDates } from '../../../src/lib/storeTime.js'
-import { getSchedule, updateSchedule } from '@/api/operations'
+import WeeklyCapacity from '@/components/WeeklyCapacity.vue'
+import { snapshot } from '@/utils/schedule'
+import { getSchedule, updateSchedule, updateWeekLimits } from '@/api/operations'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import StatusTag from '@/components/StatusTag.vue'
 
 const router = useRouter()
 const route = useRoute()
-const days = buildStoreDates(7)
-const date = computed(() => /^\d{4}-\d\d-\d\d$/.test(route.query.date) ? route.query.date : days[0].date)
+const today = buildStoreDates(1)[0].date
+const weekly = computed(() => route.query.mode === 'week')
+const result = ref(null)
+const days = computed(() => {
+  const week = data.value?.week
+  if (!week?.length) return buildStoreDates(7)
+  const base = buildStoreDates(week.length, Date.parse(week[0].date + 'T00:00:00+08:00'))
+  return week.map((item, index) => ({ ...base[index], ...item }))
+})
+const date = computed(() => /^\d{4}-\d\d-\d\d$/.test(route.query.date) ? route.query.date : today)
 const store = computed(() => typeof route.query.store === 'string' ? route.query.store : '')
 const data = ref(null)
 const stores = ref([])
@@ -28,7 +38,12 @@ let requestId = 0
 
 function change(nextDate, nextStore) {
   if (saving.value || !nextDate) return
-  router.replace({ query: { date: nextDate, store: nextStore || undefined } })
+  router.replace({ query: { ...route.query, date: nextDate, store: nextStore || undefined } })
+}
+function switchMode(week) {
+  if (saving.value || weekly.value === week) return
+  editor.value = error.value = notice.value = ''
+  router.replace({ query: { ...route.query, mode: week ? 'week' : undefined } })
 }
 function display(day) {
   stores.value = day.stores
@@ -56,11 +71,17 @@ function edit(slot) {
 }
 function confirm(slot, capacity) {
   const title = capacity === 0 ? '暂停接收新预约' : capacity === null ? '恢复默认名额' : '调整为 ' + capacity + ' 个名额'
-  const { base, used, start_time, end_time } = slot
+  const { used, start_time } = slot
   pending.value = {
     title, desc: selected.value.name + ' · ' + date.value + ' ' + start_time + '，保留现有 ' + used + ' 个预约。仅对该店当天此时段生效。',
     body: { store_id: selected.value.id, date: date.value, slot_id: slot.id, capacity,
-      previous: { capacity: slot.capacity, base, used, start_time, end_time } }
+      previous: snapshot(slot) }
+  }
+}
+function reviewWeek({ title, desc, items, capacity }) {
+  pending.value = {
+    title, desc: selected.value.name + ' · ' + desc,
+    body: { store_id: selected.value.id, date: date.value, items, capacity }
   }
 }
 async function save() {
@@ -71,15 +92,24 @@ async function save() {
   pending.value = null
   error.value = notice.value = ''
   try {
-    const day = await updateSchedule(intent.body)
+    const day = await (intent.body.items ? updateWeekLimits : updateSchedule)(intent.body)
     if (ticket !== requestId) return
     display(day)
     editor.value = ''
-    notice.value = intent.body.previous.start_time + ' · 已更新门店日程'
+    notice.value = intent.body.items
+      ? '已更新 ' + intent.body.items.length + ' 个时段，商城可查看最新余量。'
+      : intent.body.previous.start_time + ' · 已更新门店日程'
   } catch (err) {
-    if (ticket === requestId) error.value = err.message
+    if (ticket === requestId) {
+      const conflict = intent.body.items && err.status === 409
+      error.value = (conflict ? '本批未保存。' : '') + err.message
+    }
   } finally {
     saving.value = false
+    if (intent.body.items && ticket === requestId) {
+      await nextTick()
+      result.value?.focus()
+    }
   }
 }
 </script>
@@ -91,20 +121,28 @@ async function save() {
       <select aria-label="查看门店" :value="selected?.id || store" :disabled="saving" @change="change(date, $event.target.value)">
         <option v-for="s in stores" :key="s.id" :value="s.id">{{ s.name }}{{ s.status !== 'active' ? '（暂停营业）' : '' }}</option>
       </select>
-      <input type="date" aria-label="查看日期" :value="date" :disabled="saving" @change="change($event.target.value, selected?.id || store)" />
+      <input v-if="!weekly" type="date" aria-label="查看日期" :value="date" :disabled="saving" @change="change($event.target.value, selected?.id || store)" />
       <button :disabled="loading || saving" @click="load">刷新</button>
     </header>
-    <div class="week" aria-label="未来七天">
+    <div class="mode" role="group" aria-label="日程视图">
+      <button :disabled="saving" :aria-pressed="!weekly" @click="switchMode(false)">单日安排</button>
+      <button :disabled="saving" :aria-pressed="weekly" @click="switchMode(true)">七天排班</button>
+    </div>
+    <div v-if="!weekly" class="week" aria-label="未来七天">
       <button v-for="day in days" :key="day.date" :aria-pressed="date === day.date"
         :disabled="saving" @click="change(day.date, selected?.id || store)">
         <small>{{ day.weekday }}</small><b>{{ day.label }}</b>
+        <small v-if="day.available != null" :title="'余 ' + day.available">余 {{ day.available > 99 ? '99+' : day.available }}</small>
       </button>
     </div>
     <p v-if="loading" role="status">正在读取门店日程…</p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="error" role="alert">{{ error }} <button v-if="!data" @click="change(days[0].date, '')">返回今日日程</button></p>
+    <p v-if="notice" ref="result" tabindex="-1" class="feedback" role="status">{{ notice }}</p>
+    <p v-if="error" ref="result" tabindex="-1" class="feedback" role="alert">{{ error }}
+      <button v-if="data" :disabled="saving" @click="load">重新读取日程</button>
+      <button v-else @click="change(days[0].date, '')">返回今日日程</button></p>
     <p v-if="data && !selected">还没有门店，<RouterLink to="/stores">前往添加</RouterLink></p>
-    <template v-if="selected">
+    <WeeklyCapacity v-if="selected && weekly && data.slots.length" :days="days" :saving="saving" @review="reviewWeek" />
+    <template v-else-if="selected">
       <div class="stats">
         <div><small>待服务</small><strong>{{ count('pendingService') }}</strong></div>
         <div><small>已完成</small><strong>{{ count('completed') }}</strong></div>
@@ -150,13 +188,20 @@ async function save() {
 </template>
 
 <style scoped>
-.schedule { display: grid; gap: 18px; min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.schedule { container: schedule / inline-size; display: grid; gap: 18px; min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 header, form, .line, .visit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 h2, .line > div { margin-right: auto; }
 button, select, input { border: 1px solid #d5e0d7; border-radius: 12px; min-width: 0; min-height: 42px; padding: 7px 13px; background: white; max-width: 100%; }
 button:hover { background: #e8f1e5; }
+.mode { background: #e1e9df; padding: 4px; border-radius: 16px; display: inline-flex; justify-self: start; }
+.mode button { background: transparent; border-color: transparent; color: #325447; font-weight: 650; padding-inline: 18px; }
+.mode button[aria-pressed=true] { background: #fff; box-shadow: 0 2px 6px #16392914; color: #143f31; }
+.feedback { padding: 12px 16px; border-radius: 12px; background: #e0eddf; color: #1b4a36; }
+.feedback[role=alert] { background: #fff1e2; }
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(3px, .9vw, 10px); }
 .week button { display: grid; gap: 4px; padding: 10px 0; font-size: clamp(12px, 3.1vw, 17px); white-space: nowrap; }
+.week button[aria-pressed=true] small { color: #e3efe5; }
+.week button small { color: #4c6658; font-size: clamp(10px, 2.8vw, 12px); }
 .week button[aria-pressed=true], .apply, .apply:hover { background: #1a503d; color: white; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 18px; background: #e0eddf; padding: 16px 0; }
 .stats div { text-align: center; }
