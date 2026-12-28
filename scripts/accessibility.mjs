@@ -8,13 +8,13 @@ import { preview } from './local-preview.mjs'
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
 const storefront = [
   '/login', '/', '/category', '/products', '/products?minPrice=0&maxPrice=100', '/compare', '/product/p-001', '/service', '/service/s-001', '/service/s-001?gallery',
-  '/search', '/collection', '/replenishment', '/replenishment?picked', '/cart', '/order/confirm', '/orders', '/orders/order_001', '/inbox', '/product/p-008',
+  '/search', '/collection', '/replenishment', '/replenishment?picked', '/cart', '/order/confirm', '/orders', '/orders/order_001', '/inbox', '/inbox?filter=prices', '/product/p-001?watch=price', '/product/p-008',
   '/bookings/booking_001', '/booking/confirm?service=s-001', '/openings', '/profile', '/profile/edit', '/member', '/addresses',
   '/support', '/support/order/order_001', '/support/booking/booking_001', '/addresses/new', '/pets', '/care', '/care?line=order_item_001', '/coupons', '/ai-consult'
 ]
 const operations = [
   '/login', '/', '/orders', '/bookings', '/products', '/products?ledger', '/products?editor', '/services?editor', '/products?upload', '/stores', '/services',
-  '/categories', '/time-slots', '/coupons', '/reviews', '/schedule', '/stock-plan', '/stock-plan?receipt', '/support', '/support/order/order_001'
+  '/categories', '/time-slots', '/coupons', '/reviews', '/schedule', '/stock-plan', '/stock-plan?receipt', '/markdowns', '/support', '/support/order/order_001'
 ]
 const widths = [320, 390, 768, 1024, 1360]
 const failures = []
@@ -80,6 +80,7 @@ async function audit(base, paths) {
     }
     if (path.endsWith('?picked')) await page.getByRole('button', { name: /^选 1 件/ }).first().click()
     if (path === '/compare') await page.locator('thead th').nth(2).waitFor()
+    if (path === '/markdowns') await page.getByRole('button', { name: '加入调价' }).first().click()
     if (path.endsWith('?receipt')) {
       await page.getByRole('button', { name: '加入清单', exact: true }).first().click()
       await page.getByRole('button', { name: '核对入库' }).click()

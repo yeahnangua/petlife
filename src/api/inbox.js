@@ -8,3 +8,10 @@ export const readMessages = body => request(base + '/read', { method: 'POST', bo
 export const getWatches = () => request(base + '/watches')
 export const getWatch = id => request(watchPath(id))
 export const setWatch = (id, enabled) => request(watchPath(id), { method: enabled ? 'PUT' : 'DELETE' })
+
+const prices = base + '/prices'
+const pricePath = id => prices + '/' + encodeURIComponent(id)
+export const getPriceTargets = () => request(prices)
+export const getPriceTarget = id => request(pricePath(id))
+export const setPriceTarget = (id, target) => request(pricePath(id),
+  target === null ? { method: 'DELETE' } : { method: 'PUT', body: { target } })

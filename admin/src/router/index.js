@@ -50,6 +50,12 @@ export function createAdminRouter(pinia) {
             meta: { title: '商品' }
           },
           {
+            path: 'markdowns',
+            name: 'markdowns',
+            component: () => import('@/views/MarkdownsView.vue'),
+            meta: { title: '会员价调整' }
+          },
+          {
             path: 'stock-plan',
             name: 'stock-plan',
             component: () => import('@/views/StockPlanView.vue'),

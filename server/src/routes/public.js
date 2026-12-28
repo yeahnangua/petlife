@@ -1,3 +1,5 @@
+import { success } from '../utils/apiResponse.js'
+import { priceHistory } from '../services/memberPrices.js'
 import { readReviews } from '../controllers/reviewController.js'
 import { lookup } from '../controllers/favoriteController.js'
 import { Router } from 'express'
@@ -22,6 +24,7 @@ export function createPublicRouter() {
   router.get('/categories', listCategories)
   router.get('/products', listProducts)
   router.post('/products/lookup', lookup)
+  router.get('/products/:id/prices', (req, res) => res.json(success(priceHistory(req.app.locals.db, req.params.id))))
   router.get('/products/:id', getProduct)
   router.get('/services', listServices)
   router.get('/services/:id', getService)

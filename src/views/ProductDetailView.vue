@@ -1,5 +1,6 @@
 <script setup>
 import CatalogGallery from '@/components/CatalogGallery.vue'
+import PriceWatch from '@/components/PriceWatch.vue'
 import RestockButton from '@/components/RestockButton.vue'
 import VerifiedReviews from '@/components/VerifiedReviews.vue'
 import { computed, reactive, ref, watch } from 'vue'
@@ -181,6 +182,7 @@ async function confirmSheet() {
           <span class="detail__member-chip">会员价</span>
         </div>
         <div class="detail__compare">
+          <PriceWatch :product="product" @refresh="product.memberPrice = $event" />
           <CompareToggle :product="product" />
           <router-link v-if="comparison.ids.length" to="/compare">查看对比（{{ comparison.ids.length }}）</router-link>
         </div>
@@ -272,7 +274,7 @@ async function confirmSheet() {
 </template>
 
 <style scoped>
-.detail__compare { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 13px; }
+.detail__compare { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; font-size: 13px; }
 .detail__compare a { font-weight: 650; color: var(--color-primary); padding-block: 6px; }
 .detail {
   padding-bottom: calc(var(--shell-bottom-offset) + var(--action-bar-height) + var(--space-8));
@@ -357,6 +359,7 @@ async function confirmSheet() {
 
 .detail__price-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin-top: var(--space-1);

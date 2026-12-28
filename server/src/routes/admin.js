@@ -1,3 +1,5 @@
+import { success } from '../utils/apiResponse.js'
+import { markdownCatalog, markdown } from '../services/memberPrices.js'
 import { createRateLimiter } from '../middleware/rateLimit.js'
 import { supportRouter } from './support.js'
 import { listReviews, updateReview } from '../controllers/reviewController.js'
@@ -82,6 +84,9 @@ export function createAdminRouter() {
   router.put('/categories/:id', updateCategory)
   router.delete('/categories/:id', deleteCategory)
 
+  router.get('/markdowns', (req, res) => res.json(success(markdownCatalog(req.app.locals.db, req.query))))
+  router.post('/markdowns/preview', (req, res) => res.json(success(markdown(req.app.locals.db, req.body?.items, false))))
+  router.post('/markdowns', (req, res) => res.json(success(markdown(req.app.locals.db, req.body?.items, true))))
   router.get('/stock-plan', getStockPlan)
   router.post('/stock-plan/receive', receiveStockBatch)
   router.get('/products', listAdminProducts)

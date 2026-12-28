@@ -66,3 +66,5 @@ export function getReviews(kind, id, page) {
 export function getVisualSearchOptions() {
   return request('/api/public/visual-search/options')
 }
+
+export const getPriceHistory = id => request('/api/public/products/' + encodeURIComponent(id) + '/prices')

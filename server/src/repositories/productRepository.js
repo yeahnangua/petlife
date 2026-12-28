@@ -414,6 +414,7 @@ export function hasProductHistory(db, productId) {
         OR EXISTS(SELECT 1 FROM cart_items WHERE product_id=@productId)
         OR EXISTS(SELECT 1 FROM favorites WHERE product_id=@productId)
         OR EXISTS(SELECT 1 FROM restock_watches WHERE product_id=@productId)
+        OR EXISTS(SELECT 1 FROM price_watches WHERE product_id=@productId)
         OR EXISTS(SELECT 1 FROM stock_movements WHERE product_id=@productId AND kind <> 'initial')
         AS referenced
   `).get({ productId }).referenced)

@@ -162,3 +162,7 @@ export function getStockPlan(query, signal) {
 export function receiveStock(items, note) {
   return request('/api/admin/stock-plan/receive', { method: 'POST', body: { items, note } })
 }
+
+export const listMarkdowns = (query, signal) => request(withQuery('/api/admin/markdowns', query), { signal })
+export const previewMarkdowns = items => request('/api/admin/markdowns/preview', { method: 'POST', body: { items } })
+export const publishMarkdowns = items => request('/api/admin/markdowns', { method: 'POST', body: { items } })

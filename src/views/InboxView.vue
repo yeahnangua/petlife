@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getInbox, getWatches, readMessages, setWatch } from '@/api/inbox'
+import { getPriceTargets, setPriceTarget, getInbox, getWatches, readMessages, setWatch } from '@/api/inbox'
 import { useInboxStore } from '@/stores/inbox'
 import { catalogImage } from '@/lib/catalogImage'
 import { formatStoreTime } from '@/lib/storeTime'
@@ -11,16 +11,18 @@ import IconSvg from '@/components/IconSvg.vue'
 const inbox = useInboxStore()
 const route = useRoute()
 const router = useRouter()
-const choices = { all: '全部', unread: '未读', watches: '到货提醒' }
+const choices = { all: '全部', unread: '未读', watches: '到货提醒', prices: '降价提醒' }
 const labels = {
   'order.readyForPickup': '备货完成，凭自提码到店取货',
   'order.pendingReceipt': '订单已发货', 'order.completed': '订单已完成', 'order.cancelled': '订单已取消',
   'booking.pendingService': '到店时间已更改', 'booking.completed': '服务已完成', 'booking.cancelled': '预约已取消',
+  'product.price': '关注的商品已到目标价',
   'coupon.issued': '商家送你一张优惠券', 'product.restock': '等候的商品已到货'
 }
 const icons = { order: 'order', booking: 'calendar', product: 'box', support: 'chat', coupon: 'coupon' }
-const filter = computed(() => ['unread', 'watches'].includes(route.query.filter) ? route.query.filter : 'all')
-const watches = computed(() => filter.value === 'watches')
+const filter = computed(() => ['unread', 'watches', 'prices'].includes(route.query.filter) ? route.query.filter : 'all')
+const prices = computed(() => filter.value === 'prices')
+const watches = computed(() => prices.value || filter.value === 'watches')
 const items = ref([])
 const busy = ref(false)
 const error = ref('')
@@ -45,7 +47,7 @@ async function load(append = false) {
   error.value = ''
   try {
     if (watches.value) {
-      const result = await getWatches()
+      const result = await (prices.value ? getPriceTargets() : getWatches())
       if (run === current) items.value = result.list
       return
     }
@@ -89,7 +91,7 @@ async function cancel(id) {
   busy.value = true
   error.value = ''
   try {
-    await setWatch(id, false)
+    await (prices.value ? setPriceTarget(id, null) : setWatch(id, false))
     if (run === current) items.value = items.value.filter(item => item.id !== id)
   } catch (reason) {
     if (run === current) error.value = reason.message
@@ -111,7 +113,7 @@ onBeforeUnmount(() => current++)
   <div class="inbox page-pad">
     <header>
       <div>
-        <h2>{{ watches ? '等待补货' : '我的消息' }}</h2>
+        <h2>{{ prices ? '等待降价' : watches ? '等待补货' : '我的消息' }}</h2>
         <span v-if="!watches" role="status">{{ inbox.unread ? inbox.unread + ' 条未读' : '暂无未读消息' }}</span>
       </div>
       <button type="button" :disabled="busy" @click="load()">刷新</button>
@@ -122,12 +124,17 @@ onBeforeUnmount(() => current++)
         :to="{ path: '/inbox', query: key === 'all' ? {} : { filter: key } }" replace>{{ title }}</router-link>
     </nav>
     <p v-if="error" class="error" role="alert">{{ error }} <button type="button" @click="load()">重新加载</button></p>
-    <p v-if="watches" class="hint">补货时会收到一条站内消息。提醒不会预留库存，可随时取消。</p>
+    <p v-if="prices" class="hint">达到目标价且有货时，系统会提醒一次。点商品可修改目标价。</p>
+    <p v-else-if="watches" class="hint">补货时会收到一条站内消息。提醒不会预留库存，可随时取消。</p>
     <section v-if="items.length" :aria-busy="busy" class="messages">
       <template v-if="watches">
         <article v-for="item in items" :key="item.id">
           <img :src="catalogImage(item.cover_url)" alt="" width="56" height="56" />
-          <router-link v-if="item.visible" :to="'/product/' + encodeURIComponent(item.id)">{{ item.title }}</router-link>
+          <router-link v-if="prices && item.visible" :to="{ name: 'product-detail', params: { id: item.id }, query: { watch: 'price' } }">
+            {{ item.title }}
+            <small>现价 ¥{{ item.amount }} · 目标 ¥{{ item.target }}{{ item.available ? '' : ' · 缺货' }}</small>
+          </router-link>
+          <router-link v-else-if="item.visible" :to="'/product/' + encodeURIComponent(item.id)">{{ item.title }}</router-link>
           <span v-else>{{ item.title }} · 已下架</span>
           <button type="button" :disabled="busy" @click="cancel(item.id)">取消提醒</button>
         </article>
@@ -146,8 +153,8 @@ onBeforeUnmount(() => current++)
       </template>
     </section>
     <EmptyState v-else-if="!error && !busy" icon="bell"
-      :title="watches ? '还没有关注缺货商品' : filter === 'unread' ? '消息都读完了' : '还没有收到消息'"
-      :description="watches ? '在售罄商品的详情页点「到货提醒我」。' : '订单进度、预约变更和商家回复会出现在这里。'" />
+      :title="prices ? '还没有设置目标价' : watches ? '还没有关注缺货商品' : filter === 'unread' ? '消息都读完了' : '还没有收到消息'"
+      :description="prices ? '从商品详情页打开「价格记录与降价提醒」。' : watches ? '在售罄商品的详情页点「到货提醒我」。' : '订单进度、预约变更和商家回复会出现在这里。'" />
     <p v-if="busy" role="status">正在更新…</p>
     <button v-else-if="before" type="button" class="more" @click="load(true)">加载更多消息</button>
   </div>
@@ -161,7 +168,7 @@ header > div { margin-right: auto; align-items: baseline; flex-wrap: wrap; gap: 
 h2 { font-size: clamp(20px, 4vw, 27px); }
 header span, time, .hint, p { color: var(--color-text-soft); font-size: 13px; }
 button:not(.message) { color: var(--color-primary); font-size: 14px; font-weight: 600; min-height: 42px; }
-nav { padding: 18px 0; gap: 6px; }
+nav { flex-wrap: wrap; padding: 18px 0; gap: 6px; }
 nav a { font-weight: 600; font-size: 14px; padding: 9px 16px; border-radius: 24px; background: var(--color-bg-deep); }
 nav a[aria-current] { color: white; background: var(--color-primary-deep); }
 .hint, .error { padding: 13px; margin-bottom: 14px; border-radius: 15px; background: var(--color-primary-tint); }
@@ -180,6 +187,8 @@ strong { color: var(--color-text); font-size: 16px; }
 [data-type=booking] .symbol, [data-type=product] .symbol { color: var(--color-success); background: var(--color-success-soft); }
 [data-type=support] .symbol { color: var(--color-info); background: var(--color-info-soft); }
 [data-type=coupon] .symbol { color: var(--color-warning); background: var(--color-warning-soft); }
+article small { display: block; margin-top: 5px; color: var(--color-primary); }
+@media (max-width: 450px) { nav a { font-size: 13px; padding-inline: 9px; } article { gap: 8px; padding-inline: 10px; } }
 article img { object-fit: cover; border-radius: 14px; }
 article a { font-weight: 600; }
 .more { display: block; margin: 14px auto; }
