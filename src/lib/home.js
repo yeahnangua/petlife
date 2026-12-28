@@ -22,7 +22,7 @@ export function firstOpening(calendar, pet) {
       return {
         time: (['今天', '明天'][i] || date.slice(5).replace('-', '/')) + ' ' + slot.start,
         store: store.name,
-        to: { path: '/service', query: { pet, date, store: store.id, slot: slot.id } }
+        to: { path: '/service', query: { pet, date, store: store.id, slot: slot.id, start: slot.start } }
       }
     }
   }

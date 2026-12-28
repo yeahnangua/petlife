@@ -6,7 +6,7 @@ const PUBLIC_CACHE = {
 }
 
 const PUBLIC_CACHE_RULES = [
-  { matches: path => /^\/api\/public\/openings\/?$/.test(path), header: NO_STORE },
+  { matches: path => /^\/api\/public\/(openings|stores)\/?$/.test(path), header: NO_STORE },
   // Keep ETags but revalidate prices and stock before reusing a listing.
   { matches: path => /^\/api\/public\/(products|services)\/?$/.test(path), header: 'public, no-cache' },
   { matches: path => path.startsWith('/api/public/reviews/') ||

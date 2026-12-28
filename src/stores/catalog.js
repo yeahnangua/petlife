@@ -232,7 +232,7 @@ export const useCatalogStore = defineStore('catalog', {
       }
     },
 
-    async fetchServiceDetail(id) {
+    async fetchServiceDetail(id, selection = {}) {
       const request = ++this.requests.serviceDetail
       ++this.requests.slots
       this.loading.slots = false
@@ -264,10 +264,10 @@ export const useCatalogStore = defineStore('catalog', {
         if (request === this.requests.serviceDetail) this.loading.serviceDetail = false
       }
       // Callers restoring a booking still await the complete initial selection.
-      await this.fetchServiceStores(stores)
+      await this.fetchServiceStores(stores, selection)
     },
 
-    async fetchServiceStores(pending) {
+    async fetchServiceStores(pending, selection = {}) {
       if (!this.currentService || (!pending && this.loading.stores)) return
       const request = this.requests.serviceDetail
       this.error.stores = ''
@@ -279,8 +279,8 @@ export const useCatalogStore = defineStore('catalog', {
         this.serviceStores = (result.data.list || []).map(adaptStore)
           .filter(item => item.status === 'active' || !item.status)
         this.currentService.storeOptions = this.serviceStores
-        this.selectedStoreId = this.serviceStores[0]?.id || ''
-        this.selectedSlotDate = this.serviceDates[0]?.date || ''
+        this.selectedStoreId = this.serviceStores.find(row => row.id === selection.store)?.id || this.serviceStores[0]?.id || ''
+        this.selectedSlotDate = this.serviceDates.find(row => row.date === selection.date)?.date || this.serviceDates[0]?.date || ''
       } catch (error) {
         if (request === this.requests.serviceDetail) this.error.stores = getErrorMessage(error)
         return

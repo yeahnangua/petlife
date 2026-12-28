@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
+import ChosenOpening from '@/components/ChosenOpening.vue'
 import ServiceCard from '@/components/ServiceCard.vue'
 import ChipSwitch from '@/components/ChipSwitch.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
@@ -88,6 +89,13 @@ async function load() {
     replaceQuery({ page: pages > 1 ? pages : '' })
   }
 }
+const calendarLink = computed(() => ({
+  path: '/openings',
+  query: {
+    pet: activePet.value, q: keyword.value || undefined, category: activeCategory.value || undefined,
+    minutes: maxMinutes.value || undefined, sort: sort.value || undefined, date: route.query.date
+  }
+}))
 const isInitialServiceLoad = computed(() => catalogStore.loading.services && catalogStore.serviceList.length === 0)
 const serviceListKey = computed(() => [
   activePet.value,
@@ -219,7 +227,9 @@ async function animateServiceResults() {
         </div>
         <ChipSwitch v-model="activePet" :options="petOptions" />
       </div>
-      <RouterLink class="find-time" :to="{ path: '/openings', query: { pet: activePet } }">
+      <ChosenOpening v-if="route.query.slot" :change-to="calendarLink"
+        @clear="replaceQuery({ slot: '', start: '', date: '', store: '' })" />
+      <RouterLink v-else class="find-time" :to="calendarLink">
         <IconSvg name="calendar" :size="24" />
         <div><strong>按时间找门店</strong><span>查看未来 7 天各店可约时段</span></div>
         <IconSvg name="arrow-right" :size="18" />

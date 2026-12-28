@@ -13,7 +13,7 @@ describe('home discovery', () => {
     }
     expect(firstOpening(calendar, 'dog')).toEqual({
       time: '明天 09:30', store: '东门',
-      to: { path: '/service', query: { date: '2027-01-01', pet: 'dog', store: 's2', slot: 't' } }
+      to: { path: '/service', query: { date: '2027-01-01', pet: 'dog', store: 's2', slot: 't', start: '09:30' } }
     })
     expect(firstOpening({ dates: ['2026-12-31'], stores: [] }, 'cat')).toBeNull()
     expect(firstOpening(null, 'cat')).toBeNull()

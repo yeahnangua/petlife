@@ -1,6 +1,7 @@
 <script setup>
 import IconSvg from './IconSvg.vue'
 import PriceText from './PriceText.vue'
+import { selection } from '@/lib/openings'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
@@ -9,7 +10,7 @@ defineProps({
   layout: { type: String, default: 'row' }
 })
 const route = useRoute()
-const bookingSelection = computed(() => ({ store: route.query.store, slot: route.query.slot, date: route.query.date }))
+const bookingSelection = computed(() => route.name === 'service' ? selection(route.query) : {})
 
 </script>
 

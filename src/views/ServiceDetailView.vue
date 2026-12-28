@@ -1,5 +1,6 @@
 <script setup>
 import CatalogGallery from '@/components/CatalogGallery.vue'
+import { selection, sameOpening } from '@/lib/openings'
 import { slotText } from '@/lib/storeTime'
 import VerifiedReviews from '@/components/VerifiedReviews.vue'
 import { computed, nextTick, ref, watch } from 'vue'
@@ -23,11 +24,18 @@ const timeSlots = computed(() => catalogStore.serviceSlots)
 const preferredSlot = ref('')
 const picker = ref(null)
 const notice = ref('')
+const mustChoose = ref(false)
 const earliest = computed(() => dateOptions.value.find(day => day.earliest))
 watch(() => catalogStore.requests.slots, () => {
   preferredSlot.value = ''
-  notice.value = ''
+  notice.value = mustChoose.value ? '请重新选择到店时间' : ''
 }, { flush: 'sync' })
+
+function selectSlot(slot) {
+  preferredSlot.value = slot.id
+  notice.value = ''
+  mustChoose.value = false
+}
 
 async function chooseEarliest() {
   const day = earliest.value
@@ -37,7 +45,7 @@ async function chooseEarliest() {
   const slots = await pending
   if (request !== catalogStore.requests.slots || catalogStore.error.slots) return
   const slot = slots.find(item => item.available && item.id === day.earliest.id && item.start === day.earliest.start)
-  if (slot) preferredSlot.value = slot.id
+  if (slot) selectSlot(slot)
   else notice.value = '这个时段已变化，请重新选择'
   await nextTick()
   picker.value?.querySelector('.sdetail__date--active')?.scrollIntoView({ block: 'nearest', inline: 'center' })
@@ -46,8 +54,9 @@ async function chooseEarliest() {
 const selectedStore = computed(() =>
   storeOptions.value.find((item) => item.id === catalogStore.selectedStoreId) ?? null
 )
+const restoring = ref(false)
 const canBook = computed(() =>
-  Boolean(service.value && !notice.value && storeOptions.value.length && catalogStore.serviceHasBookableSlot)
+  Boolean(service.value && !restoring.value && !notice.value && storeOptions.value.length && catalogStore.serviceHasBookableSlot)
 )
 const bookLabel = computed(() => {
   if (catalogStore.loading.stores) return '正在查询门店…'
@@ -60,22 +69,39 @@ const bookLabel = computed(() => {
   return earliest.value ? '请选择其他日期' : '暂无可约时段'
 })
 
-async function loadRequestedSlot(id) {
-  if (!id) return
-  await catalogStore.fetchServiceDetail(id)
-  if (route.params.id !== id) return
-  const requestedStore = typeof route.query.store === 'string' && catalogStore.serviceStores.some(item => item.id === route.query.store)
-    ? route.query.store : catalogStore.selectedStoreId
-  if (requestedStore !== catalogStore.selectedStoreId) await catalogStore.selectServiceStore(requestedStore)
-  const requestedDate = typeof route.query.date === 'string' && catalogStore.serviceDates.some(item => item.date === route.query.date)
-    ? route.query.date : catalogStore.selectedSlotDate
-  if (requestedDate !== catalogStore.selectedSlotDate) await catalogStore.selectServiceDate(requestedDate)
-  const requestedSlot = typeof route.query.slot === 'string' && catalogStore.serviceSlots.some(item => item.id === route.query.slot && item.available)
-    ? route.query.slot : ''
-  if (requestedSlot) preferredSlot.value = requestedSlot
+const requested = computed(() => selection(route.query))
+let restoreId = 0
+async function restore(load) {
+  const ticket = ++restoreId
+  const original = requested.value
+  restoring.value = true
+  try {
+    await load(original)
+    if (ticket !== restoreId || !original.slot || catalogStore.error.slots || catalogStore.error.stores) return
+    const slot = timeSlots.value.find(item => item.id === original.slot && item.available)
+    if (sameOpening(original, catalogStore.selectedStoreId, catalogStore.selectedSlotDate, slot)) {
+      selectSlot(slot)
+    } else {
+      mustChoose.value = true
+      preferredSlot.value = ''
+      notice.value = '原门店、日期或时段已变化，请重新选择到店时间'
+    }
+  } finally {
+    if (ticket === restoreId) restoring.value = false
+  }
 }
 
-watch(() => route.params.id, loadRequestedSlot, { immediate: true })
+watch(() => route.fullPath, () => {
+  mustChoose.value = false
+  if (route.name === 'service-detail') restore(options => catalogStore.fetchServiceDetail(route.params.id, options))
+}, { immediate: true })
+
+function retrySlots() {
+  if (requested.value.slot) {
+    return restore(() => catalogStore.fetchServiceSlots())
+  }
+  return catalogStore.fetchServiceSlots()
+}
 
 function bookService() {
   if (!canBook.value) return
@@ -94,7 +120,8 @@ function bookService() {
   )
   router.push({
     path: '/booking/confirm',
-    query: { service: service.value.id, store: bookingStore.storeId, date: bookingStore.date, slot: bookingStore.slotId, request: bookingStore.requestId }
+    query: { service: service.value.id, store: bookingStore.storeId, date: bookingStore.date, slot: bookingStore.slotId,
+      start: timeSlots.value.find(item => item.id === bookingStore.slotId)?.start, request: bookingStore.requestId }
   })
 }
 </script>
@@ -153,14 +180,14 @@ function bookService() {
       <section class="sdetail__panel surface-card anim-fade-up">
         <div class="branch-header">
           <h2 class="sdetail__panel-title">预约门店</h2>
-          <RouterLink :to="{ path: '/openings', query: { service: service.id } }">
+          <RouterLink :to="{ path: '/openings', query: { service: service.id, date: catalogStore.selectedSlotDate || undefined } }">
             比较各店余量 <IconSvg name="arrow-right" :size="14" />
           </RouterLink>
         </div>
         <p v-if="catalogStore.loading.stores" role="status">正在查询门店…</p>
         <div v-else-if="catalogStore.error.stores" class="sdetail__slot-state" role="alert">
           <p>{{ catalogStore.error.stores }}</p>
-          <button type="button" class="button-secondary" @click="catalogStore.fetchServiceStores()">重新查询门店</button>
+          <button type="button" class="button-secondary" @click="restore(options => catalogStore.fetchServiceStores(null, options))">重新查询门店</button>
         </div>
         <p v-else-if="!storeOptions.length">暂时没有提供此服务的门店。</p>
         <button
@@ -168,7 +195,7 @@ function bookService() {
           :key="storeItem.id"
           type="button"
           class="sdetail__store"
-          :aria-pressed="catalogStore.selectedStoreId === storeItem.id"
+          :disabled="restoring" :aria-pressed="catalogStore.selectedStoreId === storeItem.id"
           :class="{ 'sdetail__store--active': catalogStore.selectedStoreId === storeItem.id }"
           @click="catalogStore.selectServiceStore(storeItem.id)"
         >
@@ -205,7 +232,7 @@ function bookService() {
             :key="date.date"
             type="button"
             class="sdetail__date"
-            :aria-pressed="catalogStore.selectedSlotDate === date.date"
+            :disabled="restoring" :aria-pressed="catalogStore.selectedSlotDate === date.date"
             :class="{ 'sdetail__date--active': catalogStore.selectedSlotDate === date.date }"
             @click="catalogStore.selectServiceDate(date.date)"
           >
@@ -225,14 +252,14 @@ function bookService() {
         <p v-if="catalogStore.loading.slots" role="status" class="sdetail__slot-state">正在查询实时余量…</p>
         <div v-else-if="catalogStore.error.slots" role="alert" class="sdetail__slot-state">
           <p>{{ catalogStore.error.slots }}</p>
-          <button type="button" class="sdetail__retry" @click="catalogStore.fetchServiceSlots()">重新查询</button>
+          <button type="button" class="sdetail__retry" @click="retrySlots">重新查询</button>
         </div>
         <p v-else-if="!timeSlots.length" class="sdetail__slot-state">门店暂未安排时段</p>
         <div v-else class="sdetail__slots">
           <button type="button"
             v-for="slot in timeSlots"
             :disabled="!slot.available" :aria-pressed="preferredSlot === slot.id"
-            @click="preferredSlot = slot.id; notice = ''"
+            @click="selectSlot(slot)"
             :key="slot.id"
             class="sdetail__slot"
             :class="{ 'sdetail__slot--disabled': !slot.available }"

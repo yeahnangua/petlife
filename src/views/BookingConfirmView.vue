@@ -1,6 +1,7 @@
 <script setup>
 import CheckoutCoupons from '@/components/CheckoutCoupons.vue'
 import { bestSaving } from '@/lib/couponChoice'
+import { sameOpening, selection } from '@/lib/openings'
 import { slotText } from '@/lib/storeTime'
 import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -53,7 +54,7 @@ async function prepare(reload = false) {
 
   const { service, store, date, request, slot, pet } = route.query
   if (typeof service === 'string' && service && (reload || bookingStore.serviceId !== service || (request && bookingStore.requestId !== request))) {
-    await catalog.fetchServiceDetail(service)
+    await catalog.fetchServiceDetail(service, { store, date })
     if (catalog.error.stores) {
       storeError.value = catalog.error.stores
       preparing.value = false
@@ -89,7 +90,12 @@ async function prepare(reload = false) {
       couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service', offers: 1 })
     ])
     if (!selectedPet.value) bookingStore.setPet(null)
+    const selected = bookingStore.timeSlots.find(row => row.id === bookingStore.slotId && row.available)
     if (reload || typeof pet === 'string') bookingStore.setSlot(null)
+    else if (slot && selected && !sameOpening(selection(route.query), bookingStore.storeId, bookingStore.date, selected)) {
+      bookingStore.setSlot(null)
+      bookingStore.error = '原门店、日期或时段已变化，请重新选择到店时间'
+    }
     if (!selectedCoupon.value) bookingStore.selectedCouponId = reload ? '' : bestSaving(couponStore.availableCoupons, serviceSubtotal.value)?.id ?? ''
   }
   preparing.value = false

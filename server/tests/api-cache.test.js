@@ -56,6 +56,7 @@ describe('api cache headers', () => {
   it('never caches live availability', async () => {
     const { app } = createSeededApp(cleanups)
 
+    await request(app).get('/api/public/stores').expect('Cache-Control', 'no-store')
     const response = await request(app).get('/api/public/stores/store-1/slots?date=2026-04-10&serviceId=s-001')
 
     expect(response.status).toBe(200)
