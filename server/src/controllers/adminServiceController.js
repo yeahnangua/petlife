@@ -48,7 +48,7 @@ export function updateService(req, res, next) {
 
 export function deleteService(req, res, next) {
   try {
-    const item = deleteAdminService(req.app.locals.db, req.params.id, req.query.revision)
+    const item = deleteAdminService(req.app.locals.db, req.params.id, req.query.revision, req.query.waitlist_review)
     res.json(success({ item }))
   } catch (error) {
     next(error)

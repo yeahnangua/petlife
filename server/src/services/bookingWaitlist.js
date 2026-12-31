@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { loadSlotRange } from '../repositories/bookingRepository.js'
 import { freeSeats } from '../../../src/shared/slotCapacity.js'
 import { findActiveServiceById } from '../repositories/serviceRepository.js'
@@ -108,6 +109,17 @@ const closures = {
   slot: { column: 'time_slot_id', reason: '时段已停用' }
 }
 
+// The admin console opts in with "check". Only counts and an opaque snapshot
+// leave the transaction, even when a replacement queue has the same size.
+export function verifyWaitlistReview(expected, impact) {
+  if (expected === undefined || (!impact.entries.length && expected === 'check')) return
+  const { entries, ...summary } = impact
+  const review = createHash('sha256').update(JSON.stringify(impact)).digest('hex')
+  if (expected === review) return
+  const message = expected === 'check' ? '请核对候补变更' : '候补已变化，请重新核对'
+  throw new AppError(409, 40913, message, { ...summary, review })
+}
+
 // Run inside the catalog writer's transaction, before offering any released seats.
 // A later opening must not revive a queue that ended between scheduler ticks.
 export function reconcileCatalogWaitlist(db, kind, previous, nextSlot = null, at = new Date()) {
@@ -121,6 +133,12 @@ export function reconcileCatalogWaitlist(db, kind, previous, nextSlot = null, at
     WHERE q.${column}=? AND q.status IN ('waiting','offered') ORDER BY q.id`).all(previous.id)
   const close = db.prepare(`UPDATE booking_waitlist SET status='expired', closed_at=?, close_reason=? WHERE id=?`)
   const notify = db.prepare('INSERT INTO inbox(user_id, event, source, summary, created_at) VALUES(?, ?, ?, ?, ?)')
+  const customers = new Set()
+  const impact = {
+    entries: [], waiting: 0, held: 0, ending: 0, shortened: 0,
+    item: previous.name || previous.title || previous.label,
+    change: nextSlot?.is_enabled ? previous.start_time + ' → ' + nextSlot.start_time : reason
+  }
   for (const entry of entries) {
     const before = kind === 'slot' ? previous.start_time : entry.start_time
     if (started(entry.booking_date, before) || (kind === 'slot' && !previous.is_enabled) ||
@@ -129,17 +147,25 @@ export function reconcileCatalogWaitlist(db, kind, previous, nextSlot = null, at
       continue
     }
     const where = entry.store_name_snapshot + ' · ' + entry.booking_date + ' ' + before
+    customers.add(entry.user_id)
+    impact.entries.push([entry.id, entry.status, entry.expires_at])
+    if (entry.status === 'offered') impact.held++
+    else impact.waiting++
     if (nextSlot?.is_enabled && !started(entry.booking_date, nextSlot.start_time)) {
-      if (before !== nextSlot.start_time) {
-        notify.run(entry.user_id, 'waitlist.time', String(entry.id), where + ' 调整至 ' + nextSlot.start_time, stamp)
+      if (entry.status === 'offered') {
+        const opening = new Date(entry.booking_date + 'T' + nextSlot.start_time + ':00+08:00')
+        if (entry.expires_at > toStoreUtcStamp(opening)) impact.shortened++
       }
+      notify.run(entry.user_id, 'waitlist.time', String(entry.id), where + ' 调整至 ' + nextSlot.start_time, stamp)
       continue
     }
+    impact.ending++
     const explanation = nextSlot?.is_enabled ? '开场时间已提前，场次已开始' : reason
     close.run(stamp, explanation, entry.id)
     notify.run(entry.user_id, 'waitlist.closed', String(entry.id), where + ' · ' + explanation, stamp)
   }
   reconcileWaitlist(db, at)
+  return { ...impact, customers: customers.size }
 }
 
 // Read occupancy once across all live queues. Only slots that can offer a seat

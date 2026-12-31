@@ -18,7 +18,7 @@ const storefront = [
 ]
 const operations = [
   '/login', '/', '/orders', '/bookings', '/products', '/products?ledger', '/products?editor', '/services?editor', '/products?upload', '/stores', '/services',
-  '/categories', '/time-slots', '/time-slots?editor', '/coupons', '/reviews', '/schedule', '/schedule?mode=week', '/stock-plan', '/stock-plan?receipt', '/markdowns', '/support', '/support/order/order_001'
+  '/categories', '/time-slots', '/time-slots?editor', '/time-slots?review', '/coupons', '/reviews', '/schedule', '/schedule?mode=week', '/stock-plan', '/stock-plan?receipt', '/markdowns', '/support', '/support/order/order_001'
 ]
 const widths = [320, 390, 768, 1024, 1360]
 const failures = []
@@ -127,6 +127,14 @@ async function audit(base, paths) {
       await page.locator('dialog.dialog-card[open]').waitFor()
       if (path.endsWith('?upload')) await page.getByText('更改图片').click()
     }
+    if (path === '/time-slots?review') {
+      await page.locator('article.admin-table__row').filter({ hasText: '11:30' }).getByText('编辑').click()
+      await page.getByLabel('启用时段').uncheck()
+      await page.getByRole('button', { name: '保存时段' }).click()
+      const review = page.getByRole('alertdialog', { name: '请核对候补变更' })
+      await review.getByText(/将结束 2 条候补/).waitFor()
+      await review.getByText(/向 1 位顾客发送/).waitFor()
+    }
     if (path === '/pets') {
       await page.locator('.journal header').first().waitFor()
       await page.getByRole('button', { name: '记体重' }).click()
@@ -157,6 +165,11 @@ async function audit(base, paths) {
         return violations.map(({ id, nodes }) => [id, nodes.map(node => node.target.join(' '))])
       })
       if (issues.length) failures.push([site, path, width, issues])
+    }
+    if (path === '/time-slots?review') {
+      await page.getByRole('alertdialog').getByRole('button', { name: '返回' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: '取消' }).click()
+      await page.getByRole('button', { name: '放弃修改' }).click()
     }
   }
   await page.close()

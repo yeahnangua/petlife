@@ -1,5 +1,6 @@
 <script setup>
 import RemoveCatalogItem from '@/components/RemoveCatalogItem.vue'
+import WaitlistReview from '@/components/WaitlistReview.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import TimeSlotFormDialog from '@/components/TimeSlotFormDialog.vue'
@@ -7,6 +8,7 @@ import { useCatalogStore } from '@/stores/catalog'
 import { enabledFilterOptions, getEnabledLabel } from '@/utils/enumLabels'
 
 const catalogStore = useCatalogStore()
+const review = ref(null)
 const enabledFilter = ref('all')
 const editor = computed(() => catalogStore.dialogs.timeSlot)
 const conflict = ref(false)
@@ -45,7 +47,7 @@ async function loadPage() {
 }
 
 async function submitTimeSlot(payload) {
-  await catalogStore.saveTimeSlot(payload, editor.value.item?.id).catch(error => {
+  await catalogStore.saveTimeSlot(payload, editor.value.item?.id, review.value.ask).catch(error => {
     conflict.value = error.code === 40912 || error.status === 404
   })
 }
@@ -87,11 +89,12 @@ onMounted(loadPage)
           <button type="button" :disabled="busy" @click="catalogStore.openDialog('timeSlot', item)">编辑</button>
           <RemoveCatalogItem :item="item" label="删除/停用" :disabled="catalogStore.saving.timeSlot"
             description="有预约或候补记录时将停用该时段，结束各店该时段的排队和保留名额。无记录时将永久删除。"
-            :action="catalogStore.removeTimeSlot" />
+            :action="(id, revision) => catalogStore.removeTimeSlot(id, revision, review.ask)" />
         </div>
       </article>
     </div>
 
+    <WaitlistReview ref="review" />
     <TimeSlotFormDialog
       v-model="editor.open"
       :initial-value="editor.item"

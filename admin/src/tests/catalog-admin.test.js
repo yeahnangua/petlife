@@ -200,7 +200,7 @@ describe('admin catalog store', () => {
     expect(store.services).toHaveLength(2)
     expect(store.services.find((item) => item.id === 's_001')?.title).toBe('深层净护 Plus')
     expect(store.services.find((item) => item.id === 's_002')?.status).toBe('inactive')
-    expect(catalogApi.deleteService).toHaveBeenCalledWith('s_002', 2)
+    expect(catalogApi.deleteService).toHaveBeenCalledWith('s_002', 2, 'check')
   })
 
   it('fills url fields after an image upload completes', async () => {

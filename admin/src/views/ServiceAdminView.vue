@@ -6,12 +6,14 @@ import { useCatalogPage } from '@/composables/useCatalogPage'
 import { serviceCategories } from '../../../src/content/catalog'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import RemoveCatalogItem from '@/components/RemoveCatalogItem.vue'
+import WaitlistReview from '@/components/WaitlistReview.vue'
 import { ref } from 'vue'
 import ServiceFormDialog from '@/components/ServiceFormDialog.vue'
 import { useCatalogStore } from '@/stores/catalog'
 import { publishStatusFilterOptions } from '@/utils/enumLabels'
 
 const catalogStore = useCatalogStore()
+const review = ref(null)
 const { pages, rows, busy, error, notice, query, search, statusFilter, latest, reloading, remove, refresh, goPage, category } = useCatalogPage('service')
 const reloadOpen = ref(false)
 const conflict = ref(false)
@@ -42,8 +44,8 @@ async function submitService(payload) {
   const item = catalogStore.dialogs.service.item
   saveError.value = ''
   try {
-    await catalogStore.saveService(item ? { ...payload, revision: item.revision } : payload, item?.id)
-    await refresh()
+    const saved = await catalogStore.saveService(item ? { ...payload, revision: item.revision } : payload, item?.id, review.value.ask)
+    if (saved) await refresh()
   } catch (error) {
     conflict.value = error.code === 40901
     saveError.value = error.message
@@ -94,12 +96,14 @@ async function submitService(payload) {
         <div class="admin-table__actions">
           <button type="button" @click="edit(item)">编辑</button>
           <RemoveCatalogItem :item="item" label="删除/下架" :disabled="catalogStore.saving.service"
-            description="有预约或候补记录时将下架服务，结束该服务的排队和保留名额。无记录时将永久删除。" :action="remove" />
+            description="有预约或候补记录时将下架服务，结束该服务的排队和保留名额。无记录时将永久删除。"
+            :action="(id, revision) => remove(id, revision, review.ask)" />
         </div>
       </article>
     </div>
     <OperationPages v-if="!busy && !error && pages?.totalPages > 1" :pages="pages" @change="goPage" />
 
+    <WaitlistReview ref="review" />
     <ServiceFormDialog
       v-model="catalogStore.dialogs.service.open"
       :initial-value="catalogStore.dialogs.service.item"

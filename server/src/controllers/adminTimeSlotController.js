@@ -35,7 +35,7 @@ export function updateTimeSlot(req, res, next) {
 
 export function deleteTimeSlot(req, res, next) {
   try {
-    const item = deleteAdminTimeSlot(req.app.locals.db, req.params.id, req.query.revision)
+    const item = deleteAdminTimeSlot(req.app.locals.db, req.params.id, req.query.revision, req.query.waitlist_review)
     res.json(success({ item }))
   } catch (error) {
     next(error)

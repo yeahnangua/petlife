@@ -94,12 +94,13 @@ export function useCatalogPage(kind) {
     }
   }
 
-  async function remove(id, revision) {
+  async function remove(id, revision, ask) {
     const item = rows.value.find(row => row.id === id)
     if (!item) return
     let result
     try {
-      result = products ? await store.removeProduct(id, revision) : await store.removeService(id, revision)
+      result = products ? await store.removeProduct(id, revision) : await store.removeService(id, revision, ask)
+      if (!result) return
     } catch (reason) {
       if (![404, 409].includes(reason.status)) throw reason
       await refresh()

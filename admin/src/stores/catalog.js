@@ -36,6 +36,21 @@ function removeById(list, id) {
   return list.filter((entry) => entry.id !== id)
 }
 
+// Keep the editor busy while the user reviews the impact. Each retry must use
+// the exact draft and revision from the first request and a fresh confirmation.
+async function reviewChange(submit, ask) {
+  let review = 'check'
+  while (true) {
+    try {
+      return await submit(review)
+    } catch (error) {
+      if (error.code !== 40913 || !error.data?.review || !ask) throw error
+      if (!await ask(error.message, error.data)) return null
+      review = error.data.review
+    }
+  }
+}
+
 export const useCatalogStore = defineStore('admin-catalog', {
   state: () => ({
     categories: [],
@@ -186,12 +201,15 @@ export const useCatalogStore = defineStore('admin-catalog', {
         if (!signal?.aborted) this.loading.services = false
       }
     },
-    async saveService(payload, id = null) {
+    async saveService(payload, id = null, ask) {
       this.saving.service = true
       this.error = ''
 
       try {
-        const data = id ? await updateService(id, payload) : await createService(payload)
+        const data = id
+          ? await reviewChange(review => updateService(id, { ...payload, waitlist_review: review }), ask)
+          : await createService(payload)
+        if (!data) return
         this.services = upsertById(this.services, data.item)
         this.closeDialog('service')
         return data.item
@@ -202,12 +220,13 @@ export const useCatalogStore = defineStore('admin-catalog', {
         this.saving.service = false
       }
     },
-    async removeService(id, revision) {
+    async removeService(id, revision, ask) {
       this.saving.service = true
       this.error = ''
 
       try {
-        const data = await deleteService(id, revision)
+        const data = await reviewChange(review => deleteService(id, revision, review), ask)
+        if (!data) return
         this.services = data.item.status ? upsertById(this.services, data.item) : removeById(this.services, data.item.id)
         return data.item
       } catch (error) {
@@ -232,12 +251,15 @@ export const useCatalogStore = defineStore('admin-catalog', {
         this.loading.stores = false
       }
     },
-    async saveStore(payload, id = null) {
+    async saveStore(payload, id = null, ask) {
       this.saving.store = true
       this.error = ''
 
       try {
-        const data = id ? await updateStore(id, payload) : await createStore(payload)
+        const data = id
+          ? await reviewChange(review => updateStore(id, { ...payload, waitlist_review: review }), ask)
+          : await createStore(payload)
+        if (!data) return
         this.stores = upsertById(this.stores, data.item)
         this.closeDialog('store')
         return data.item
@@ -248,12 +270,13 @@ export const useCatalogStore = defineStore('admin-catalog', {
         this.saving.store = false
       }
     },
-    async removeStore(id, revision) {
+    async removeStore(id, revision, ask) {
       this.saving.store = true
       this.error = ''
 
       try {
-        const data = await deleteStore(id, revision)
+        const data = await reviewChange(review => deleteStore(id, revision, review), ask)
+        if (!data) return
         this.stores = data.item.status ? upsertById(this.stores, data.item) : removeById(this.stores, data.item.id)
         return data.item
       } catch (error) {
@@ -278,12 +301,15 @@ export const useCatalogStore = defineStore('admin-catalog', {
         this.loading.timeSlots = false
       }
     },
-    async saveTimeSlot(payload, id = null) {
+    async saveTimeSlot(payload, id = null, ask) {
       this.saving.timeSlot = true
       this.error = ''
 
       try {
-        const data = id ? await updateTimeSlot(id, payload) : await createTimeSlot(payload)
+        const data = id
+          ? await reviewChange(review => updateTimeSlot(id, { ...payload, waitlist_review: review }), ask)
+          : await createTimeSlot(payload)
+        if (!data) return
         this.timeSlots = upsertById(this.timeSlots, data.item)
         this.closeDialog('timeSlot')
         return data.item
@@ -294,12 +320,13 @@ export const useCatalogStore = defineStore('admin-catalog', {
         this.saving.timeSlot = false
       }
     },
-    async removeTimeSlot(id, revision) {
+    async removeTimeSlot(id, revision, ask) {
       this.saving.timeSlot = true
       this.error = ''
 
       try {
-        const data = await deleteTimeSlot(id, revision)
+        const data = await reviewChange(review => deleteTimeSlot(id, revision, review), ask)
+        if (!data) return
         this.timeSlots = data.item.is_enabled !== undefined ? upsertById(this.timeSlots, data.item) : removeById(this.timeSlots, data.item.id)
         return data.item
       } catch (error) {

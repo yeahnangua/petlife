@@ -35,7 +35,7 @@ export function updateStore(req, res, next) {
 
 export function deleteStore(req, res, next) {
   try {
-    const item = deleteAdminStore(req.app.locals.db, req.params.id, req.query.revision)
+    const item = deleteAdminStore(req.app.locals.db, req.params.id, req.query.revision, req.query.waitlist_review)
     res.json(success({ item }))
   } catch (error) {
     next(error)

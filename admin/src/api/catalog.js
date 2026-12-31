@@ -93,8 +93,8 @@ export function updateService(id, payload) {
   })
 }
 
-export function deleteService(id, revision) {
-  return request(withQuery(`/api/admin/services/${encodeURIComponent(id)}`, { revision }), {
+export function deleteService(id, revision, review) {
+  return request(withQuery(`/api/admin/services/${encodeURIComponent(id)}`, { revision, waitlist_review: review }), {
     method: 'DELETE'
   })
 }
@@ -117,8 +117,8 @@ export function updateStore(id, payload) {
   })
 }
 
-export function deleteStore(id, revision) {
-  return request(withQuery(`/api/admin/stores/${encodeURIComponent(id)}`, { revision }), {
+export function deleteStore(id, revision, review) {
+  return request(withQuery(`/api/admin/stores/${encodeURIComponent(id)}`, { revision, waitlist_review: review }), {
     method: 'DELETE'
   })
 }
@@ -141,8 +141,8 @@ export function updateTimeSlot(id, payload) {
   })
 }
 
-export function deleteTimeSlot(id, revision) {
-  return request(withQuery(`/api/admin/time-slots/${encodeURIComponent(id)}`, { revision }), {
+export function deleteTimeSlot(id, revision, review) {
+  return request(withQuery(`/api/admin/time-slots/${encodeURIComponent(id)}`, { revision, waitlist_review: review }), {
     method: 'DELETE'
   })
 }

@@ -1,11 +1,13 @@
 <script setup>
 import RemoveCatalogItem from '@/components/RemoveCatalogItem.vue'
+import WaitlistReview from '@/components/WaitlistReview.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import StoreFormDialog from '@/components/StoreFormDialog.vue'
 import { useCatalogStore } from '@/stores/catalog'
 import { getPublishStatusLabel, publishStatusFilterOptions } from '@/utils/enumLabels'
 
 const catalogStore = useCatalogStore()
+const review = ref(null)
 const statusFilter = ref('all')
 const conflict = ref(false)
 const reloading = ref(false)
@@ -46,7 +48,7 @@ async function loadPage() {
 
 async function submitStore(payload) {
   const id = catalogStore.dialogs.store.item?.id ?? null
-  await catalogStore.saveStore(payload, id).catch(err => { conflict.value = err.code === 40912 })
+  await catalogStore.saveStore(payload, id, review.value.ask).catch(err => { conflict.value = err.code === 40912 })
 }
 
 onMounted(() => {
@@ -91,11 +93,12 @@ onMounted(() => {
           <button type="button" @click="catalogStore.openDialog('store', item)">编辑</button>
           <RemoveCatalogItem :item="item" label="删除/下架" :disabled="catalogStore.saving.store"
             description="有预约、候补或自提记录时将下架门店，结束该店的排队和保留名额。无记录时将永久删除。"
-            :action="catalogStore.removeStore" />
+            :action="(id, revision) => catalogStore.removeStore(id, revision, review.ask)" />
         </div>
       </article>
     </div>
 
+    <WaitlistReview ref="review" />
     <StoreFormDialog
       v-model="catalogStore.dialogs.store.open"
       :initial-value="catalogStore.dialogs.store.item"
