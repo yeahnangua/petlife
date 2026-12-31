@@ -33,7 +33,7 @@ async function load() {
     ])
     if (ticket !== version) return
     slots.value = result.list.map(slot => {
-      const offer = !waitlist.error && !slot.started && !slot.paused &&
+      const offer = !waitlist.error && !slot.started &&
         activeOffer(waitlist.list, props.booking.store_id, date.value, slot.id)
       return offer ? { ...slot, isAvailable: true, offer: offer.id } : slot
     })
@@ -87,7 +87,7 @@ async function save() {
         <button v-for="s in slots" :key="s.id" :disabled="saving || !s.isAvailable || isCurrent(s)"
           :aria-pressed="s.id === slotId" @click="slotId = s.id">
           {{ slotText(s) }}
-          <small>{{ isCurrent(s) ? '当前预约' : s.started ? '已开始' : s.paused ? '暂停预约' : s.offer ? '候补已保留' : s.isAvailable ? '余 ' + s.remaining : '已约满' }}</small>
+          <small>{{ isCurrent(s) ? '当前预约' : s.started ? '已开始' : s.offer ? '候补已保留' : s.paused ? '暂停预约' : s.isAvailable ? '余 ' + s.remaining : '已约满' }}</small>
         </button>
       </div>
       <button v-else class="button-secondary" :disabled="saving" @click="load">重新查询</button>

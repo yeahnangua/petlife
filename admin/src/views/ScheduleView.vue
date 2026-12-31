@@ -166,7 +166,7 @@ async function save() {
         </section>
         <section>
           <h3>可约名额</h3>
-          <p>按北京时间，仅调整本店当日。暂停后保留已有预约。</p>
+          <p>按北京时间，仅调整本店当日。暂停后已有预约和有效候补名额仍可使用，恢复接单后继续递补。</p>
           <p v-if="!data.slots.length"><RouterLink to="/time-slots">添加营业时段</RouterLink></p>
           <article v-for="s in data.slots" :key="s.id" :data-slot="s.id">
             <div class="line">

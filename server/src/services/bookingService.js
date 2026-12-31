@@ -145,9 +145,11 @@ function validateBookingPayload(db, userId, payload) {
   }
 }
 
-function ensureSlotCapacity(db, storeId, bookingDate, timeSlot, now = new Date()) {
+function ensureSlotCapacity(db, storeId, bookingDate, timeSlot, now, claimedOfferId) {
   const [slot] = slotAvailability(db, storeId, bookingDate, [timeSlot], now)
   if (slot.started) throw new AppError(409, 40900, 'time slot has started')
+  // A pause stops new admissions. Converting a verified hold keeps occupancy constant.
+  if (slot.paused && claimedOfferId) return
   if (!slot.isAvailable) throw new AppError(409, 40900, 'time slot is full')
 }
 
@@ -166,7 +168,7 @@ export function createUserBooking(db, userId, payload = {}) {
       bookingDate: validated.bookingDate,
       timeSlotId: validated.timeSlot.id
     }, at)
-    ensureSlotCapacity(db, validated.store.id, validated.bookingDate, validated.timeSlot, at)
+    ensureSlotCapacity(db, validated.store.id, validated.bookingDate, validated.timeSlot, at, claimed)
 
     const timestamp = now()
     const subtotalAmount = getServicePrice(validated.service)
@@ -283,7 +285,7 @@ export function rescheduleUserBooking(db, userId, bookingId, payload = {}) {
     reconcileWaitlist(db, at)
     const destination = { storeId: current.store_id, bookingDate: date, timeSlotId: slotId }
     const waitlistId = claimWaitlistOffer(db, userId, payload.waitlist_id, destination, at)
-    ensureSlotCapacity(db, current.store_id, date, slot, at)
+    ensureSlotCapacity(db, current.store_id, date, slot, at, waitlistId)
     moveBooking(db, current, date, slot, now())
     fulfillWaitlistOnBooking(db, userId, { ...destination, bookingId, waitlistId }, at)
     promoteWaitlist(db, current.store_id, current.booking_date, current.time_slot_id, at)

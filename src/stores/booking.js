@@ -5,7 +5,7 @@ import { createBooking as createBookingRequest, cancelBooking as cancelBookingRe
 import { getStoreSlots } from '@/api/public'
 import { adaptStoreSlot } from '@/adapters/catalog'
 import { adaptBooking } from '@/adapters/order'
-import { activeOffer } from '@/lib/waitlist'
+import { activeOffer, canBookSlot } from '@/lib/waitlist'
 import { useWaitlistStore } from './waitlist'
 
 function currentOffer(state) {
@@ -44,7 +44,7 @@ export const useBookingStore = defineStore('booking', {
         return false
       }
       const slot = state.timeSlots.find((item) => item.id === state.slotId)
-      return Boolean(slot && !slot.started && !slot.paused && (slot.available || currentOffer(state)))
+      return canBookSlot(slot, currentOffer(state))
     },
     selectedOffer(state) {
       return currentOffer(state)
@@ -140,7 +140,7 @@ export const useBookingStore = defineStore('booking', {
       this.error = ''
       const previous = this.timeSlots.find(slot => slot.id === this.slotId)
       const waitlist = useWaitlistStore()
-      const offerOn = (slot) => activeOffer(waitlist.list, this.storeId, this.date, slot?.id)
+      const selectable = slot => canBookSlot(slot, activeOffer(waitlist.list, this.storeId, this.date, slot.id))
 
       try {
         const data = await getStoreSlots(this.storeId, {
@@ -161,7 +161,7 @@ export const useBookingStore = defineStore('booking', {
         }
         this.timeSlots = (data.list || []).map(adaptStoreSlot)
 
-        const current = this.timeSlots.find(item => item.id === this.slotId && (item.available || offerOn(item)))
+        const current = this.timeSlots.find(item => item.id === this.slotId && selectable(item))
         if (current && previous?.start && previous.start !== current.start) {
           this.slotId = null
           this.error = '原门店、日期或时段已变化，请重新选择到店时间'
@@ -170,7 +170,7 @@ export const useBookingStore = defineStore('booking', {
             this.slotId = null
             this.error = '原时段已不可约，请重新选择'
           } else if (autoSelect) {
-            this.slotId = this.timeSlots.find((item) => item.available || offerOn(item))?.id ?? null
+            this.slotId = this.timeSlots.find(selectable)?.id ?? null
           }
         }
 

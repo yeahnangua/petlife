@@ -19,6 +19,7 @@ const STATUS_LABELS = {
 
 const ENTRY_SELECT = `
   SELECT w.*,
+    l.capacity = 0 AS paused,
     COALESCE(s.name, w.store_name_snapshot) AS store_name,
     COALESCE(t.label, w.slot_label_snapshot) AS slot_label,
     COALESCE(t.start_time, w.start_snapshot) AS start_time,
@@ -27,6 +28,8 @@ const ENTRY_SELECT = `
   LEFT JOIN stores s ON s.id = w.store_id
   LEFT JOIN time_slots t ON t.id = w.time_slot_id
   LEFT JOIN services sv ON sv.id = w.service_id
+  LEFT JOIN store_slot_limits l ON l.store_id=w.store_id AND l.booking_date=w.booking_date
+    AND l.time_slot_id=w.time_slot_id
 `
 
 function clock(now) {
@@ -53,6 +56,7 @@ function mapEntry(db, row, now) {
     id: row.id,
     status: row.status,
     status_label: STATUS_LABELS[row.status] ?? row.status,
+    ...(row.paused && ['waiting', 'offered'].includes(row.status) ? { paused: true } : {}),
     store_id: row.store_id,
     store_name: row.store_name,
     booking_date: row.booking_date,

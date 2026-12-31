@@ -127,11 +127,11 @@ describe('booking with a waitlisted seat', () => {
     expect(waitlist.loaded).toBe(false)
   })
 
-  it('keeps a reserved slot selectable and sends its waitlist id with the booking', async () => {
+  it.each([false, true])('keeps a reserved slot selectable and sends its waitlist id (paused=%s)', async paused => {
     publicApi.getStoreSlots.mockResolvedValue({
       list: [
         { id: 't-1', label: '10:00', start_time: '10:00', capacity: 3, used: 0, remaining: 3, waiting: 0, isAvailable: true },
-        { id: 't-2', label: '11:30', start_time: '11:30', capacity: 1, used: 1, remaining: 0, waiting: 1, isAvailable: false }
+        { id: 't-2', label: '11:30', start_time: '11:30', capacity: paused ? 0 : 1, paused, used: 0, remaining: 0, waiting: 1, isAvailable: false }
       ]
     })
     const waitlist = useWaitlistStore()

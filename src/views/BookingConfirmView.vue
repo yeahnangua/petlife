@@ -3,7 +3,7 @@ import CheckoutCoupons from '@/components/CheckoutCoupons.vue'
 import { bestSaving } from '@/lib/couponChoice'
 import { sameOpening, selection } from '@/lib/openings'
 import { slotText } from '@/lib/storeTime'
-import { activeOffer, activeWaiting, canJoinWaitlist as acceptsQueue, countdown, offerSecondsLeft, waitlistTime } from '@/lib/waitlist'
+import { activeOffer, activeWaiting, canBookSlot, canJoinWaitlist as acceptsQueue, countdown, offerSecondsLeft, waitlistTime } from '@/lib/waitlist'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
@@ -33,14 +33,18 @@ const preparing = ref(true)
 const PetEditor = defineAsyncComponent(() => import('@/components/PetEditor.vue'))
 const addingPet = ref(false)
 const petsError = ref('')
+const now = ref(Date.now())
+const liveOffers = computed(() => waitlist.list.filter(item => item.status === 'offered' &&
+  item.store_id === bookingStore.storeId && offerSecondsLeft(item.expires_at, now.value + waitlist.clockOffset) > 0))
+const reservedDates = computed(() => new Set(liveOffers.value.map(item => item.booking_date)))
 function offerForSlot(slot) {
-  return activeOffer(waitlist.list, bookingStore.storeId, bookingStore.date, slot?.id)
+  return activeOffer(liveOffers.value, bookingStore.storeId, bookingStore.date, slot?.id)
 }
 function waitingForSlot(slot) {
   return activeWaiting(waitlist.list, bookingStore.storeId, bookingStore.date, slot?.id)
 }
 function slotSelectable(slot) {
-  return Boolean(slot && !slot.started && !slot.paused && (slot.available || offerForSlot(slot)))
+  return canBookSlot(slot, offerForSlot(slot))
 }
 function canJoinWaitlist(slot) {
   return acceptsQueue(slot) && !offerForSlot(slot) && !waitingForSlot(slot)
@@ -56,7 +60,6 @@ const selectedOffer = computed(() => bookingStore.selectedOffer)
 const waitlistBusy = ref(null)
 const waitlistMessage = ref('')
 watch(() => [bookingStore.storeId, bookingStore.date], () => { waitlistMessage.value = '' })
-const now = ref(Date.now())
 const selectedOfferLeft = computed(() => selectedOffer.value ? offerSecondsLeft(selectedOffer.value.expires_at, now.value + waitlist.clockOffset) : 0)
 const hasWaitlistSlots = computed(() => bookingStore.timeSlots.some(slot => canJoinWaitlist(slot) || waitingForSlot(slot)))
 const expiredHandled = new Set()
@@ -361,7 +364,8 @@ async function submitBooking() {
             >
               <span class="booking__date-label">{{ date.label }}</span>
               <span class="booking__date-week">{{ date.weekday }}</span>
-              <small v-if="date.remaining != null">{{ date.remaining ? '余' + date.remaining : '无余量' }}</small>
+              <small v-if="reservedDates.has(date.date)">已保留</small>
+              <small v-else-if="date.remaining != null">{{ date.remaining ? '余' + date.remaining : '无余量' }}</small>
             </button>
           </div>
 
@@ -421,9 +425,10 @@ async function submitBooking() {
           <p v-if="waitlistMessage" class="booking__waitlist-note" role="status">
             {{ waitlistMessage }} <RouterLink to="/waitlist">查看我的候补 →</RouterLink>
           </p>
-          <p v-if="selectedOffer" class="booking__offer">
+          <p v-if="selectedOffer && selectedOfferLeft" class="booking__offer">
             候补名额已为你保留，请在 <strong>{{ countdown(selectedOfferLeft) }}</strong> 内提交预约
           </p>
+          <p v-else-if="selectedOffer" class="booking__error" role="alert">保留已到期，请重新查询余量。<button type="button" @click="refreshOffers">重新查询</button></p>
           <p v-if="hasWaitlistSlots" class="booking__waitlist-help">
             满员时段可登记候补。按顺序递补，最多保留 {{ waitlist.offerMinutes }} 分钟，最晚到开场前。请留意消息中心。
           </p>
@@ -483,7 +488,7 @@ async function submitBooking() {
         <button
           v-else type="button"
           class="button-primary booking__submit-btn"
-          :disabled="claiming || !!stale || !bookingStore.isReady || !selectedPet || bookingStore.submitting"
+          :disabled="claiming || !!stale || !selectedSlot || !bookingStore.isReady || !selectedPet || bookingStore.submitting"
           @click="submitBooking"
         >
           {{ bookingStore.submitting ? '提交中…' : '提交预约' }}

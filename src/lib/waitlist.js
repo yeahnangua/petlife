@@ -47,6 +47,10 @@ export function waitlistBookingLink(entry) {
   }
 }
 
+export function canBookSlot(slot, offer) {
+  return Boolean(slot && !slot.started && (offer || (!slot.paused && slot.available)))
+}
+
 export function canJoinWaitlist(slot) {
   return Boolean(slot && !slot.available && !slot.started && !slot.paused)
 }

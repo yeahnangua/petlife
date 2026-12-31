@@ -44,7 +44,9 @@ export function previewLimits(cells, capacity, maxExtra) {
   return plan
 }
 
-export function describePlan({ booked, held, before, after, promoted, waitingAfter }) {
+export function describePlan({ booked, held, before, after, promoted, waitingAfter, changes }) {
+  const paused = changes.some(row => row.target === 0)
   return '公开余量 ' + before + ' → ' + after + '，新增保留 ' + promoted + ' 位，仍排队 ' + waitingAfter + ' 位。' +
-    '保留已有 ' + booked + ' 个预约' + (held ? '和 ' + held + ' 个候补保留名额' : '') + '。'
+    '保留已有 ' + booked + ' 个预约' + (held ? '和 ' + held + ' 个候补保留名额' : '') + '。' +
+    (paused && (held || waitingAfter) ? '暂停期间已保留的名额可在到期前确认，排队顾客需等恢复接单后递补。' : '')
 }

@@ -104,6 +104,12 @@ function previousOf(slot) {
   return { capacity, base, used, start_time, end_time }
 }
 
+function pauseWithHold(db) {
+  const previous = schedule(db, { date: DATE, store_id: STORE }).slots.find(item => item.id === SLOT)
+  changeLimit(db, { store_id: STORE, date: DATE, slot_id: SLOT, capacity: 0, previous })
+  expect(slotAt(db)).toMatchObject({ paused: true, held: 1, remaining: 0, isAvailable: false })
+}
+
 describe('booking waitlist', () => {
   const cleanups = []
 
@@ -145,7 +151,7 @@ describe('booking waitlist', () => {
     expect(detail(db, 'u_b', second.id).status).toBe('waiting')
   })
 
-  it('offers the next seat in order, holds it for 30 minutes and turns the offer into a booking atomically', () => {
+  it.each([false, true])('holds a FIFO seat for 30 minutes and converts it once (paused=%s)', paused => {
     const { db } = createSeededDb(cleanups)
     const petA = addUser(db, 'u_a')
     addUser(db, 'u_b')
@@ -167,6 +173,11 @@ describe('booking waitlist', () => {
     expect(entry.status).toBe('offered')
     expect(entry.expires_in_seconds).toBeGreaterThan(WINDOW_SECONDS - 5)
     expect(entry.expires_in_seconds).toBeLessThanOrEqual(WINDOW_SECONDS)
+    if (paused) {
+      pauseWithHold(db)
+      expect(listBookingWaitlist(db, 'u_a').list[0]).toMatchObject({ paused: true, status: 'offered' })
+      expect(listBookingWaitlist(db, 'u_b').list[0]).toMatchObject({ paused: true, status: 'waiting', position: 1 })
+    }
 
     expect(() => createUserBooking(db, 'u_c', {
       pet_id: petC, service_id: 's-001', store_id: STORE, time_slot_id: SLOT,
@@ -189,6 +200,14 @@ describe('booking waitlist', () => {
     expect(detail(db, 'u_a', first.id)).toEqual({ status: 'booked', booking_id: booked.id })
     expect(slotAt(db)).toMatchObject({ used: 1, held: 0, waiting: 1, remaining: 0, isAvailable: false })
     expect(detail(db, 'u_b', second.id).status).toBe('waiting')
+    if (paused) {
+      expect(() => createUserBooking(db, 'u_a', {
+        pet_id: petA, service_id: 's-001', store_id: STORE, time_slot_id: SLOT,
+        booking_date: DATE, contact_phone: booked.contact_phone, waitlist_id: first.id
+      })).toThrow('time slot is full')
+      cancelUserBooking(db, 'u_a', booked.id)
+      expect(slotAt(db)).toMatchObject({ paused: true, used: 0, held: 0, waiting: 1, remaining: 0 })
+    }
   })
 
   it('expires an unclaimed offer, releases its hold and offers the seat to the next waiter', () => {
@@ -235,12 +254,13 @@ describe('booking waitlist', () => {
     expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(0)
   })
 
-  it('applies a held seat to a rescheduled visit without reserving two seats', () => {
+  it.each([false, true])('applies a held seat to a rescheduled visit without reserving two seats (paused=%s)', paused => {
     const { db } = createSeededDb(cleanups)
     const original = fillSlot(db, 'u_a', addUser(db, 'u_a'), { slotId: 't-3' })
     const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
     const entry = join(db, 'u_a')
     cancelUserBooking(db, 'u_c', fill)
+    if (paused) pauseWithHold(db)
     rescheduleUserBooking(db, 'u_a', original, {
       booking_date: DATE, time_slot_id: SLOT, previous_date: DATE, previous_slot_id: 't-3', waitlist_id: entry.id
     })

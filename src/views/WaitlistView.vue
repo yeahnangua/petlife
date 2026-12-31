@@ -43,7 +43,7 @@ async function leave(entry) {
   notice.value = ''
   try {
     await waitlist.leave(entry.id)
-    notice.value = entry.status === 'offered' ? '已放弃保留的名额，机会已按顺序让给下一位。' : '已取消候补'
+    notice.value = entry.status === 'offered' ? '已放弃保留的名额' : '已取消候补'
   } catch (error) {
     notice.value = error?.message || '操作失败，请稍后再试'
   } finally {
@@ -115,7 +115,9 @@ onBeforeUnmount(() => {
           <h3 class="waitlist__time">{{ waitlistTime(entry) }}</h3>
           <p class="waitlist__where"><IconSvg name="location" :size="14" />{{ entry.store_name }}</p>
           <p v-if="entry.service_title" class="waitlist__service">{{ entry.service_title }}</p>
-          <p class="waitlist__deadline">请在 <time>{{ storeClock(entry.expires_at) }}</time> 前完成预约，逾期名额将按顺序让给下一位。</p>
+          <p class="waitlist__deadline">
+            {{ entry.paused ? '该时段已暂停接单，你的名额仍有效。' : '' }}请在 <time>{{ storeClock(entry.expires_at) }}</time> 前完成预约，逾期自动释放。
+          </p>
           <div class="waitlist__actions">
             <RouterLink v-if="offerLeft(entry)" class="button-primary" :to="waitlistBookingLink(entry)">去完成预约</RouterLink>
             <span v-else>名额已到期</span>
@@ -140,6 +142,7 @@ onBeforeUnmount(() => {
             </div>
             <span class="waitlist__rank">第 {{ entry.position }} 位</span>
           </div>
+          <p v-if="entry.paused" class="waitlist__deadline">该时段已暂停接单，恢复后将按原顺序递补。</p>
           <div class="waitlist__actions waitlist__actions--quiet">
             <span class="waitlist__joined">{{ joinedAt(entry) }} 登记</span>
             <button type="button" class="waitlist__ghost" :disabled="Boolean(busy)" @click="leaving = entry">
