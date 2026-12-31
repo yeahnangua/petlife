@@ -142,6 +142,12 @@ export const routes = [
     meta: { title: '预约详情' }
   },
   {
+    path: '/waitlist',
+    name: 'waitlist',
+    component: () => import('@/views/WaitlistView.vue'),
+    meta: { title: '我的候补' }
+  },
+  {
     path: '/orders',
     name: 'orders',
     component: () => import('@/views/OrderListView.vue'),

@@ -15,7 +15,10 @@ import {
 import {
   countBookingsByServiceId,
   countBookingsByStoreId,
-  countBookingsByTimeSlotId
+  countBookingsByTimeSlotId,
+  hasWaitlistAtStore,
+  hasWaitlistAtTimeSlot,
+  hasWaitlistForService
 } from '../repositories/bookingRepository.js'
 import {
   countActiveProductsByCategoryId,
@@ -572,7 +575,7 @@ export function deleteAdminService(db, serviceId, revision) {
   return db.transaction(() => {
     const service = ensureServiceExists(db, serviceId)
     verifyRemoval(service, revision)
-    if (countBookingsByServiceId(db, serviceId) > 0) {
+    if (countBookingsByServiceId(db, serviceId) > 0 || hasWaitlistForService(db, serviceId)) {
       if (service.status !== 'inactive') {
         updateServiceStatus(db, { id: serviceId, status: 'inactive', updated_at: now() })
       }
@@ -618,7 +621,7 @@ export function deleteAdminStore(db, storeId) {
   return db.transaction(() => {
     const current = ensureStoreExists(db, storeId)
     checkStoreChange(db, current)
-    if (countBookingsByStoreId(db, storeId) > 0 || db.prepare('SELECT 1 FROM order_pickups WHERE store_id=? LIMIT 1').get(storeId)) {
+    if (countBookingsByStoreId(db, storeId) > 0 || hasWaitlistAtStore(db, storeId) || db.prepare('SELECT 1 FROM order_pickups WHERE store_id=? LIMIT 1').get(storeId)) {
       updateStoreStatus(db, { id: storeId, status: 'inactive', updated_at: now() })
       return mapStore(ensureStoreExists(db, storeId))
     }
@@ -666,7 +669,7 @@ export function updateAdminTimeSlot(db, slotId, payload) {
 export function deleteAdminTimeSlot(db, slotId) {
   ensureTimeSlotExists(db, slotId)
 
-  if (countBookingsByTimeSlotId(db, slotId) > 0) {
+  if (countBookingsByTimeSlotId(db, slotId) > 0 || hasWaitlistAtTimeSlot(db, slotId)) {
     updateTimeSlotEnabled(db, {
       id: slotId,
       is_enabled: 0,

@@ -18,8 +18,9 @@ const days = computed(() => props.days.map(day => {
 const picked = computed(() => days.value.flatMap(day => day.options.filter(row => chosen.value.has(row.key))))
 const plan = computed(() => previewLimits(picked.value, capacity.value))
 const summary = computed(() => {
-  const { changes, booked, before, after } = plan.value
-  return changes?.length ? changes.length + ' 个时段的剩余名额从 ' + before + ' 变为 ' + after + '，保留 ' + booked + ' 个已有预约。' : ''
+  const { changes, booked, held, before, after } = plan.value
+  return changes?.length ? changes.length + ' 个时段的剩余名额从 ' + before + ' 变为 ' + after + '，保留 ' + booked + ' 个已有预约' +
+    (held ? '和 ' + held + ' 个候补保留名额' : '') + '。' : ''
 })
 watch(() => props.days, () => { chosen.value.clear() })
 
@@ -68,6 +69,9 @@ function review() {
             <strong>{{ slot.start_time }}</strong>
             <span>{{ status(slot) }}</span>
             <small>已约 {{ slot.used }}</small>
+            <small v-if="slot.held || slot.waiting" class="wait">
+              {{ [slot.held ? '保留 ' + slot.held : '', slot.waiting ? '候补 ' + slot.waiting : ''].filter(Boolean).join(' · ') }}
+            </small>
           </button>
         </div>
       </section>
@@ -116,6 +120,7 @@ button:enabled:hover { border-color: #41745e; }
 .shift { background: #e2f2e7; color: #214c3c; }
 .shift strong { font-size: 16px; }
 .shift small { font-size: 12px; }
+.wait { color: #6a4a16; }
 .full { background: #ffebcc; color: #68451d; }
 .paused { background: #f8e2da; color: #883825; }
 .shift:disabled { background: #f3f3ef; color: #4f5c53; opacity: 1; }

@@ -599,6 +599,7 @@ export function seed(db) {
       DELETE FROM user_coupons;
       DELETE FROM coupon_campaigns;
       DELETE FROM user_sessions;
+      DELETE FROM booking_waitlist;
       DELETE FROM bookings;
       DELETE FROM cart_items;
       DELETE FROM product_images;

@@ -174,6 +174,18 @@ export function rescheduleBooking(id, body) {
   return request(`/api/user/bookings/${encodeURIComponent(id)}/reschedule`, { method: 'POST', body })
 }
 
+export function getWaitlist() {
+  return request('/api/user/waitlist')
+}
+
+export function joinWaitlist(payload) {
+  return request('/api/user/waitlist', { method: 'POST', body: payload })
+}
+
+export function leaveWaitlist(id) {
+  return request(`/api/user/waitlist/${encodeURIComponent(id)}/leave`, { method: 'POST', body: {} })
+}
+
 export function saveReview(kind, source, body, remove = false) {
   return request(`/api/user/reviews/${kind}/${encodeURIComponent(source)}`, {
     method: remove ? 'DELETE' : 'PUT', body

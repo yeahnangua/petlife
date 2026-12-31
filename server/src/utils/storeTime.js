@@ -28,6 +28,10 @@ export function getStoreDateTime(date = new Date()) {
   }
 }
 
+export function toStoreUtcStamp(date = new Date()) {
+  return date.toISOString().slice(0, 19).replace('T', ' ')
+}
+
 export function isStoreSlotStarted(bookingDate, timeSlot, date = new Date()) {
   const current = getStoreDateTime(date)
 

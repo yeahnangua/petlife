@@ -1,0 +1,260 @@
+import { loadSlotRange } from '../repositories/bookingRepository.js'
+import { findActiveServiceById } from '../repositories/serviceRepository.js'
+import { findActiveStoreById } from '../repositories/storeRepository.js'
+import { findEnabledTimeSlotById, findTimeSlotById } from '../repositories/timeSlotRepository.js'
+import { AppError } from '../utils/appError.js'
+import { getStoreDateTime, isStoreSlotStarted, toStoreUtcStamp } from '../utils/storeTime.js'
+import { requireDateString, requireString } from '../utils/validators.js'
+
+export const WAITLIST_OFFER_MINUTES = 30
+
+const STATUS_LABELS = {
+  waiting: '候补中',
+  offered: '名额已保留',
+  booked: '已预约',
+  cancelled: '已取消',
+  expired: '已过期'
+}
+
+const ENTRY_SELECT = `
+  SELECT w.*,
+    COALESCE(s.name, w.store_name_snapshot) AS store_name,
+    COALESCE(t.label, w.slot_label_snapshot) AS slot_label,
+    COALESCE(t.start_time, w.start_snapshot) AS start_time,
+    COALESCE(sv.title, w.service_title_snapshot) AS service_title
+  FROM booking_waitlist w
+  LEFT JOIN stores s ON s.id = w.store_id
+  LEFT JOIN time_slots t ON t.id = w.time_slot_id
+  LEFT JOIN services sv ON sv.id = w.service_id
+`
+
+function clock(now) {
+  return now instanceof Date ? now : new Date(now ?? Date.now())
+}
+
+function entryId(value) {
+  const id = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
+    throw new AppError(400, 40000, '候补编号无效')
+  }
+  return id
+}
+
+function mapEntry(db, row, now) {
+  const expiresAt = row.expires_at ? Date.parse(row.expires_at.replace(' ', 'T') + 'Z') : null
+  const position = row.status === 'waiting'
+    ? db.prepare(`SELECT COUNT(*) AS ahead FROM booking_waitlist
+        WHERE store_id=? AND booking_date=? AND time_slot_id=? AND status='waiting'
+          AND (created_at < ? OR (created_at = ? AND id < ?))`)
+      .get(row.store_id, row.booking_date, row.time_slot_id, row.created_at, row.created_at, row.id).ahead + 1
+    : null
+  return {
+    id: row.id,
+    status: row.status,
+    status_label: STATUS_LABELS[row.status] ?? row.status,
+    store_id: row.store_id,
+    store_name: row.store_name,
+    booking_date: row.booking_date,
+    time_slot_id: row.time_slot_id,
+    slot_label: row.slot_label,
+    start_time: row.start_time || '',
+    service_id: row.service_id || '',
+    service_title: row.service_title || '',
+    created_at: row.created_at,
+    offered_at: row.offered_at || '',
+    expires_at: row.expires_at || '',
+    expires_in_seconds: row.status === 'offered' && expiresAt !== null
+      ? Math.max(0, Math.floor((expiresAt - now.getTime()) / 1000))
+      : 0,
+    booking_id: row.booking_id || '',
+    ...(position === null ? {} : { position })
+  }
+}
+
+function readEntry(db, id, now) {
+  return mapEntry(db, db.prepare(`${ENTRY_SELECT} WHERE w.id = ?`).get(id), now)
+}
+
+function expireOffers(db, stamp, scope = null) {
+  if (scope) {
+    return db.prepare(`UPDATE booking_waitlist SET status='expired', closed_at=?
+      WHERE store_id=? AND booking_date=? AND time_slot_id=? AND status='offered' AND expires_at <= ?`)
+      .run(stamp, scope.storeId, scope.bookingDate, scope.timeSlotId, stamp).changes
+  }
+  return db.prepare(`UPDATE booking_waitlist SET status='expired', closed_at=?
+    WHERE status='offered' AND expires_at <= ?`).run(stamp, stamp).changes
+}
+
+export function reconcileWaitlist(db, now = new Date()) {
+  const run = () => {
+    const at = clock(now)
+    const stamp = toStoreUtcStamp(at)
+    const { date, time } = getStoreDateTime(at)
+    db.prepare(`UPDATE booking_waitlist AS queue SET status='expired', closed_at=?
+      WHERE status IN ('waiting','offered') AND (
+        booking_date < ? OR NOT EXISTS (
+          SELECT 1 FROM time_slots slot WHERE slot.id = queue.time_slot_id AND slot.is_enabled=1
+            AND (queue.booking_date > ? OR slot.start_time > ?)
+        ) OR NOT EXISTS (SELECT 1 FROM stores WHERE id=queue.store_id AND status='active')
+        OR (service_id<>'' AND NOT EXISTS (SELECT 1 FROM services WHERE id=queue.service_id AND status='active'))
+      )`).run(stamp, date, date, time.slice(0, 5))
+    const scopes = db.prepare(`SELECT DISTINCT store_id, booking_date, time_slot_id
+      FROM booking_waitlist
+      WHERE status='waiting' OR (status='offered' AND expires_at <= ?)`).all(stamp)
+    expireOffers(db, stamp)
+    let offered = 0
+    for (const scope of scopes) {
+      offered += promoteWaitlist(db, scope.store_id, scope.booking_date, scope.time_slot_id, at)
+    }
+    return offered
+  }
+  return db.inTransaction ? run() : db.transaction(run).immediate()
+}
+
+export function promoteWaitlist(db, storeId, bookingDate, timeSlotId, now = new Date()) {
+  const at = clock(now)
+  const stamp = toStoreUtcStamp(at)
+  expireOffers(db, stamp, { storeId, bookingDate, timeSlotId })
+
+  const store = findActiveStoreById(db, storeId)
+  const slot = findTimeSlotById(db, timeSlotId)
+  if (!store || !slot || !slot.is_enabled || isStoreSlotStarted(bookingDate, slot, at)) return 0
+
+  const range = loadSlotRange(db, storeId, bookingDate, bookingDate, at)
+  const key = bookingDate + '/' + timeSlotId
+  const capacity = range.limits.get(key) ?? slot.capacity
+  if (!capacity) return 0
+  const open = capacity - (range.usedBySlot.get(key) ?? 0) - (range.heldBySlot.get(key) ?? 0)
+  if (open <= 0) return 0
+
+  const waiting = db.prepare(`SELECT id, user_id, store_name_snapshot, slot_label_snapshot
+    FROM booking_waitlist WHERE store_id=? AND booking_date=? AND time_slot_id=? AND status='waiting'
+    ORDER BY created_at, id LIMIT ?`).all(storeId, bookingDate, timeSlotId, open)
+  if (!waiting.length) return 0
+
+  const startsAt = Date.parse(bookingDate + 'T' + slot.start_time + '+08:00')
+  const expires = new Date(Math.min(startsAt, at.getTime() + WAITLIST_OFFER_MINUTES * 60000))
+  const expiresStamp = toStoreUtcStamp(expires)
+  const expiry = getStoreDateTime(expires)
+  const offer = db.prepare(`UPDATE booking_waitlist
+    SET status='offered', offered_at=?, expires_at=? WHERE id=? AND status='waiting'`)
+  const notify = db.prepare(`INSERT INTO inbox(user_id, event, source, summary, created_at)
+    VALUES(?, 'waitlist.offered', ?, ?, ?)`)
+  for (const row of waiting) {
+    offer.run(stamp, expiresStamp, row.id)
+    const summary = row.store_name_snapshot + ' · ' + bookingDate + ' ' + row.slot_label_snapshot +
+      ' 候补名额已保留，请在 ' + expiry.date.slice(5).replace('-', '/') + ' ' + expiry.time.slice(0, 5) + ' 前完成预约'
+    notify.run(row.user_id, String(row.id), summary, stamp)
+  }
+  return waiting.length
+}
+
+export function listBookingWaitlist(db, userId, now = new Date()) {
+  const at = clock(now)
+  return db.transaction(() => {
+    reconcileWaitlist(db, at)
+    const rows = db.prepare(`${ENTRY_SELECT} WHERE w.user_id=?
+      ORDER BY CASE w.status WHEN 'offered' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END, w.id DESC
+      LIMIT 60`).all(userId)
+    return { list: rows.map(row => mapEntry(db, row, at)), offer_minutes: WAITLIST_OFFER_MINUTES, server_time: at.getTime() }
+  }).immediate()
+}
+
+export function joinBookingWaitlist(db, userId, payload = {}, now = new Date()) {
+  const at = clock(now)
+  const stamp = toStoreUtcStamp(at)
+  const storeId = requireString(payload.store_id, 'store_id')
+  const timeSlotId = requireString(payload.time_slot_id, 'time_slot_id')
+  const bookingDate = requireDateString(payload.booking_date, 'booking_date')
+  const serviceId = payload.service_id == null || payload.service_id === ''
+    ? '' : requireString(payload.service_id, 'service_id')
+
+  return db.transaction(() => {
+    const store = findActiveStoreById(db, storeId)
+    if (!store) throw new AppError(404, 40400, '门店不存在或已暂停营业')
+    const slot = findEnabledTimeSlotById(db, timeSlotId)
+    if (!slot) throw new AppError(404, 40400, '时段不存在或已停用')
+    if (isStoreSlotStarted(bookingDate, slot, at)) throw new AppError(409, 40900, '该时段已开始，无法候补')
+    const service = serviceId ? findActiveServiceById(db, serviceId) : null
+    if (serviceId && !service) throw new AppError(404, 40400, '服务已下架，请重新选择')
+
+    promoteWaitlist(db, storeId, bookingDate, timeSlotId, at)
+    const existing = db.prepare(`SELECT id FROM booking_waitlist
+      WHERE user_id=? AND store_id=? AND booking_date=? AND time_slot_id=? AND status IN ('waiting','offered')
+      ORDER BY id DESC LIMIT 1`).get(userId, storeId, bookingDate, timeSlotId)
+    if (existing) return readEntry(db, existing.id, at)
+
+    const range = loadSlotRange(db, storeId, bookingDate, bookingDate, at)
+    const key = bookingDate + '/' + timeSlotId
+    const capacity = range.limits.get(key) ?? slot.capacity
+    const remaining = Math.max(capacity - (range.usedBySlot.get(key) ?? 0) - (range.heldBySlot.get(key) ?? 0), 0)
+    if (!capacity) throw new AppError(409, 40900, '该时段已暂停预约，暂不接受候补')
+    if (remaining > 0) throw new AppError(409, 40900, '该时段仍有空位，请直接预约')
+    const booked = db.prepare(`SELECT 1 FROM bookings
+      WHERE user_id=? AND store_id=? AND booking_date=? AND time_slot_id=? AND status != 'cancelled'`)
+      .get(userId, storeId, bookingDate, timeSlotId)
+    if (booked) throw new AppError(409, 40900, '你已预约该时段')
+
+    const result = db.prepare(`INSERT INTO booking_waitlist (
+        user_id, store_id, store_name_snapshot, booking_date, time_slot_id,
+        slot_label_snapshot, start_snapshot, service_id, service_title_snapshot,
+        status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?)`).run(
+      userId, storeId, store.name, bookingDate, timeSlotId,
+      slot.label, slot.start_time, serviceId, service?.title ?? '', stamp
+    )
+    return readEntry(db, Number(result.lastInsertRowid), at)
+  }).immediate()
+}
+
+export function leaveBookingWaitlist(db, userId, id, now = new Date()) {
+  const at = clock(now)
+  const stamp = toStoreUtcStamp(at)
+  const target = entryId(id)
+  return db.transaction(() => {
+    const row = db.prepare('SELECT * FROM booking_waitlist WHERE id=? AND user_id=?').get(target, userId)
+    if (!row) throw new AppError(404, 40400, '找不到这条候补记录')
+    if (!['waiting', 'offered'].includes(row.status)) {
+      throw new AppError(409, 40900, '候补已结束，无需取消')
+    }
+    db.prepare("UPDATE booking_waitlist SET status='cancelled', closed_at=? WHERE id=?").run(stamp, target)
+    promoteWaitlist(db, row.store_id, row.booking_date, row.time_slot_id, at)
+    return readEntry(db, target, at)
+  }).immediate()
+}
+
+export function claimWaitlistOffer(db, userId, waitlistId, { storeId, bookingDate, timeSlotId }, now = new Date()) {
+  const at = clock(now)
+  const stamp = toStoreUtcStamp(at)
+  let row
+  if (waitlistId !== null && waitlistId !== undefined && waitlistId !== '') {
+    const id = entryId(waitlistId)
+    row = db.prepare('SELECT * FROM booking_waitlist WHERE id=? AND user_id=?').get(id, userId)
+    if (!row) throw new AppError(404, 40400, '候补记录不存在')
+    if (row.store_id !== storeId || row.booking_date !== bookingDate || row.time_slot_id !== timeSlotId) {
+      throw new AppError(409, 40900, '候补时段与预约时段不一致，请刷新后重试')
+    }
+    if (row.status === 'waiting') throw new AppError(409, 40900, '候补仍在排队，请等待名额')
+    if (row.status !== 'offered') return null
+    if (!row.expires_at || row.expires_at <= stamp) {
+      db.prepare("UPDATE booking_waitlist SET status='expired', closed_at=? WHERE id=? AND status='offered'").run(stamp, row.id)
+      return null
+    }
+  } else {
+    row = db.prepare(`SELECT * FROM booking_waitlist
+      WHERE user_id=? AND store_id=? AND booking_date=? AND time_slot_id=?
+        AND status='offered' AND expires_at > ?
+      ORDER BY expires_at DESC, id DESC LIMIT 1`).get(userId, storeId, bookingDate, timeSlotId, stamp)
+    if (!row) return null
+  }
+  db.prepare("UPDATE booking_waitlist SET status='booked', closed_at=? WHERE id=? AND status='offered'").run(stamp, row.id)
+  return row.id
+}
+
+export function fulfillWaitlistOnBooking(db, userId, { storeId, bookingDate, timeSlotId, bookingId, waitlistId }, now = new Date()) {
+  const stamp = toStoreUtcStamp(clock(now))
+  if (waitlistId) db.prepare('UPDATE booking_waitlist SET booking_id=? WHERE id=?').run(bookingId, waitlistId)
+  db.prepare(`UPDATE booking_waitlist SET status='booked', booking_id=?, closed_at=?
+    WHERE user_id=? AND store_id=? AND booking_date=? AND time_slot_id=? AND status='waiting'`)
+    .run(bookingId, stamp, userId, storeId, bookingDate, timeSlotId)
+}

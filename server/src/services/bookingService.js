@@ -20,6 +20,7 @@ import { findActiveStoreById, findStoreById } from '../repositories/storeReposit
 import { findEnabledTimeSlotById } from '../repositories/timeSlotRepository.js'
 import { getRedeemableCoupon, markCouponUsed } from './couponService.js'
 import { bookingStart, isStoreSlotStarted, scheduledAt } from '../utils/storeTime.js'
+import { claimWaitlistOffer, fulfillWaitlistOnBooking, promoteWaitlist, reconcileWaitlist } from './bookingWaitlist.js'
 
 const BOOKING_STATUS_LABELS = {
   pendingService: '待服务',
@@ -144,8 +145,8 @@ function validateBookingPayload(db, userId, payload) {
   }
 }
 
-function ensureSlotCapacity(db, storeId, bookingDate, timeSlot) {
-  const [slot] = slotAvailability(db, storeId, bookingDate, [timeSlot])
+function ensureSlotCapacity(db, storeId, bookingDate, timeSlot, now = new Date()) {
+  const [slot] = slotAvailability(db, storeId, bookingDate, [timeSlot], now)
   if (slot.started) throw new AppError(409, 40900, 'time slot has started')
   if (!slot.isAvailable) throw new AppError(409, 40900, 'time slot is full')
 }
@@ -158,7 +159,14 @@ export function createUserBooking(db, userId, payload = {}) {
     const previous = requestId && findBookingRequest(db, userId, requestId)
     if (previous) return loadOwnedBooking(db, userId, previous.booking_id)
     const validated = validateBookingPayload(db, userId, payload)
-    ensureSlotCapacity(db, validated.store.id, validated.bookingDate, validated.timeSlot)
+    const at = new Date()
+    reconcileWaitlist(db, at)
+    const claimed = claimWaitlistOffer(db, userId, payload.waitlist_id, {
+      storeId: validated.store.id,
+      bookingDate: validated.bookingDate,
+      timeSlotId: validated.timeSlot.id
+    }, at)
+    ensureSlotCapacity(db, validated.store.id, validated.bookingDate, validated.timeSlot, at)
 
     const timestamp = now()
     const subtotalAmount = getServicePrice(validated.service)
@@ -208,6 +216,13 @@ export function createUserBooking(db, userId, payload = {}) {
     }, '服务、门店、时段或金额已变化，请刷新后重新确认')
     createBooking(db, record)
     if (requestId) saveBookingRequest(db, userId, requestId, record.id)
+    fulfillWaitlistOnBooking(db, userId, {
+      storeId: validated.store.id,
+      bookingDate: validated.bookingDate,
+      timeSlotId: validated.timeSlot.id,
+      bookingId: record.id,
+      waitlistId: claimed
+    }, at)
     if (coupon) {
       markCouponUsed(db, coupon.id, record.id, timestamp)
     }
@@ -243,6 +258,7 @@ export function cancelUserBooking(db, userId, bookingId, payload = {}) {
       id: bookingId, user_id: userId, status: 'cancelled',
       status_label: getStatusLabel('cancelled'), updated_at: now()
     })
+    promoteWaitlist(db, current.store_id, current.booking_date, current.time_slot_id, new Date())
     return getUserBookingDetail(db, userId, bookingId)
   }).immediate()
 }
@@ -263,8 +279,14 @@ export function rescheduleUserBooking(db, userId, bookingId, payload = {}) {
     const slot = findEnabledTimeSlotById(db, slotId)
     if (!slot) throw new AppError(404, 40400, 'time slot not found')
     checkConfirmation(payload.confirmation, { slot: slot.label, start: slot.start_time }, 'time slot has changed')
-    ensureSlotCapacity(db, current.store_id, date, slot)
+    const at = new Date()
+    reconcileWaitlist(db, at)
+    const destination = { storeId: current.store_id, bookingDate: date, timeSlotId: slotId }
+    const waitlistId = claimWaitlistOffer(db, userId, payload.waitlist_id, destination, at)
+    ensureSlotCapacity(db, current.store_id, date, slot, at)
     moveBooking(db, current, date, slot, now())
+    fulfillWaitlistOnBooking(db, userId, { ...destination, bookingId, waitlistId }, at)
+    promoteWaitlist(db, current.store_id, current.booking_date, current.time_slot_id, at)
     return getUserBookingDetail(db, userId, bookingId)
   }).immediate()
 }

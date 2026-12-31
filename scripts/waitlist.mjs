@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { chromium, firefox, webkit } from 'playwright'
+import { preview } from './local-preview.mjs'
+
+const engine = process.env.SMOKE_BROWSER || 'chromium'
+const { shop, admin, ctx, db, close } = await preview()
+const browser = await ({ chromium, firefox, webkit })[engine].launch(
+  engine === 'chromium' ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}
+)
+const errors = []
+
+function stamp(date) { return date.toISOString().slice(0, 19).replace('T', ' ') }
+function tokenFor(userId) {
+  const token = randomBytes(24).toString('base64url')
+  const at = new Date()
+  const expires = new Date(at.getTime() + 30 * 86400000)
+  db.prepare(`INSERT INTO user_sessions(id, user_id, token, provider, provider_subject, expires_at, created_at, updated_at)
+    VALUES (?, ?, ?, 'wechat', ?, ?, ?, ?)`)
+    .run('session_wait_' + randomUUID().slice(0, 8), userId, token, 'waitlist-e2e-' + userId, stamp(expires), stamp(at), stamp(at))
+  return token
+}
+function addCustomer(id) {
+  const at = '2026-01-01 00:00:00'
+  db.prepare(`INSERT INTO users(id, nickname, phone, avatar_url, member_level, points, created_at, updated_at)
+    VALUES (?, ?, '13800000001', '/images/avatars/member.svg', 'PetLife 普通会员', 0, ?, ?)`)
+    .run(id, '候补用户' + id.slice(-2), at, at)
+  db.prepare(`INSERT INTO pets(id, user_id, name, type, breed, gender, birthday, weight, neutered,
+      allergies_json, preferences_json, avatar_url, color, created_at, updated_at)
+    VALUES (?, ?, '团子', 'cat', '中华田园猫', 'male', '2022-01-01', 4.5, 0, '[]', '[]',
+      '/images/avatars/cat.svg', '#D97757', ?, ?)`).run('pet_' + id, id, at, at)
+}
+
+async function session(width, token) {
+  const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' })
+  page.setDefaultTimeout(10000)
+  page.on('pageerror', error => errors.push(error.message))
+  if (token) {
+    await page.addInitScript(value => localStorage.setItem('petlife.mobile.token', value), token)
+  }
+  return page
+}
+
+try {
+  const day = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)
+  db.prepare("UPDATE time_slots SET capacity=2, is_enabled=1 WHERE id='t-2'").run()
+  db.prepare("INSERT INTO store_slot_limits(store_id, booking_date, time_slot_id, capacity) VALUES ('store-1', ?, 't-2', 2)")
+    .run(day)
+  const petC = 'pet_wait_fill'
+  addCustomer('u_wait_fill')
+  const at = '2026-01-01 00:00:00'
+  const slot = db.prepare("SELECT * FROM time_slots WHERE id='t-2'").get()
+  const store = db.prepare("SELECT * FROM stores WHERE id='store-1'").get()
+  for (const n of [1, 2]) {
+    db.prepare(`INSERT INTO bookings(id, booking_no, user_id, pet_id, pet_name_snapshot, pet_type_snapshot,
+        service_id, service_title_snapshot, service_cover_snapshot, service_price_snapshot,
+        store_id, store_name_snapshot, time_slot_id, time_slot_label_snapshot, start_snapshot, duration_snapshot,
+        booking_date, status, status_label, contact_phone, note, created_at, updated_at)
+      VALUES (?, ?, 'u_wait_fill', 'pet_u_wait_fill', '团子', 'cat', 's-001', '基础洗护 · 标准套餐',
+        '/images/services/bath.svg', 108, 'store-1', ?, 't-2', ?, ?, 60, ?, 'pendingService', '待服务',
+        '13800000001', '', ?, ?)`)
+      .run('booking_wait_fill_' + n, 'BKW' + n + Date.now(), store.name, slot.label, slot.start_time, day, at, at)
+  }
+
+  addCustomer('u_wait_a')
+  addCustomer('u_wait_b')
+  const tokenA = tokenFor('u_wait_a')
+  const tokenB = tokenFor('u_wait_b')
+
+  const first = await session(390, tokenA)
+  const second = await session(390, tokenB)
+  await first.goto(shop + '/service/s-001?store=store-1&date=' + day)
+  await first.locator('.sdetail__slot').first().waitFor()
+  const fullSlot = first.locator('.sdetail__slot-cell').filter({ hasText: '11:30' })
+  await fullSlot.getByText(/已约满/).waitFor()
+  await fullSlot.getByRole('link', { name: '候补' }).click()
+  await first.waitForURL('**/#/booking/confirm?*')
+  await first.getByRole('button', { name: '候补', exact: true }).click()
+  await first.getByText(/已加入候补/).waitFor()
+
+  await second.goto(shop + '/booking/confirm?service=s-001&store=store-1&date=' + day + '&slot=t-2&start=11:30')
+  await second.getByRole('button', { name: '候补', exact: true }).click()
+  await second.getByText(/已加入候补/).waitFor()
+
+  db.prepare("UPDATE bookings SET status='cancelled' WHERE id='booking_wait_fill_1'").run()
+  await first.goto(shop + '/waitlist')
+  await first.getByText('为你保留的名额').waitFor()
+  await first.getByText('候补成功').waitFor()
+  const offerA = await first.locator('.waitlist__countdown').innerText()
+  assert.match(offerA, /\d\d:\d\d/)
+  await second.goto(shop + '/waitlist')
+  await second.locator('.waitlist__rank').first().waitFor()
+  assert.equal(await second.locator('.waitlist__rank').first().innerText(), '第 1 位')
+
+  db.prepare("UPDATE booking_waitlist SET expires_at='2000-01-01 00:00:00' WHERE user_id='u_wait_a'").run()
+  await first.reload()
+  await first.getByText('最近记录').waitFor()
+  await second.reload()
+  await second.getByText('为你保留的名额').waitFor()
+  await second.getByText('候补成功').waitFor()
+
+  const counter = await session(1280)
+  await counter.goto(admin + '/login')
+  await counter.locator('input[type=password]').fill(ctx.adminKey)
+  await counter.getByRole('button', { name: '进入后台' }).click()
+  await counter.waitForURL('**/#/')
+  await counter.goto(admin + '/schedule?date=' + day + '&store=store-1')
+  await counter.getByText(/候补保留 1/).first().waitFor()
+
+  await second.getByRole('link', { name: '去完成预约' }).click()
+  await second.waitForURL('**/#/booking/confirm?*')
+  await second.locator('.pet-card__choose').first().click()
+  if (!(await second.getByLabel('联系电话').inputValue())) await second.getByLabel('联系电话').fill('13800000001')
+  await second.locator('.booking__submit-btn:enabled').waitFor()
+  await second.locator('.booking__submit-btn').click()
+  await second.waitForURL(/\/#\/bookings\/[^/?]+/)
+  await second.getByText('待服务').first().waitFor()
+
+  const booked = db.prepare("SELECT status, booking_id FROM booking_waitlist WHERE user_id='u_wait_b'").get()
+  assert.equal(booked.status, 'booked')
+  assert.ok(booked.booking_id)
+  const used = db.prepare("SELECT COUNT(*) AS n FROM bookings WHERE store_id='store-1' AND booking_date=? AND time_slot_id='t-2' AND status!='cancelled'").get(day).n
+  assert.equal(used, 2)
+  assert.deepEqual(errors, [])
+  console.log(engine, 'passed waitlist entry, two-customer queue, expiry handoff, booking and admin visibility')
+} finally {
+  await browser.close()
+  close()
+}

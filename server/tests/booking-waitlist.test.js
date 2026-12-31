@@ -1,0 +1,398 @@
+import request from 'supertest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createApp } from '../src/app.js'
+import { createDatabase } from '../src/db/index.js'
+import { migrate } from '../src/db/migrate.js'
+import { seed } from '../src/db/seed.js'
+import { createDemoUserAuthHeader } from './helpers/auth.js'
+import { createTestContext } from './helpers/createTestContext.js'
+import { storeDay } from './helpers/dates.js'
+import {
+  claimWaitlistOffer,
+  joinBookingWaitlist,
+  leaveBookingWaitlist,
+  listBookingWaitlist
+} from '../src/services/bookingWaitlist.js'
+import { cancelUserBooking, createUserBooking, rescheduleUserBooking } from '../src/services/bookingService.js'
+import { updateAdminBookingStatus } from '../src/services/adminOperationsService.js'
+import { slotAvailability, schedule, changeLimit, changeWeekLimits } from '../src/services/storeSchedule.js'
+import { getStoreSlots } from '../src/services/catalogService.js'
+import { deleteAdminStore, deleteAdminTimeSlot } from '../src/services/adminCatalogService.js'
+
+const STORE = 'store-1'
+const DATE = storeDay(1)
+const SLOT = 't-2'
+const WINDOW_SECONDS = 30 * 60
+let sequence = 0
+
+function createSeededDb(cleanups) {
+  const ctx = createTestContext()
+  cleanups.push(() => ctx.cleanup())
+  const db = createDatabase(ctx.dbPath)
+  cleanups.push(() => db.close())
+  migrate(db)
+  seed(db)
+  return { db, ctx }
+}
+
+function createSeededApp(cleanups) {
+  const ctx = createTestContext()
+  cleanups.push(() => ctx.cleanup())
+  const db = createDatabase(ctx.dbPath)
+  cleanups.push(() => db.close())
+  migrate(db)
+  seed(db)
+  const app = createApp({
+    adminKey: ctx.adminKey,
+    dbPath: ctx.dbPath,
+    uploadDir: ctx.uploadDir,
+    database: db
+  })
+  return { app, db, ctx, authHeader: createDemoUserAuthHeader(db) }
+}
+
+function addUser(db, id) {
+  const stamp = '2026-01-01 00:00:00'
+  db.prepare(`INSERT INTO users(id, nickname, phone, avatar_url, member_level, points, created_at, updated_at)
+    VALUES (?, ?, '13800000000', '/images/avatars/cat.svg', 'PetLife 普通会员', 0, ?, ?)`)
+    .run(id, '用户' + id, stamp, stamp)
+  db.prepare(`INSERT INTO pets(id, user_id, name, type, breed, gender, birthday, weight, neutered,
+      allergies_json, preferences_json, avatar_url, color, created_at, updated_at)
+    VALUES (?, ?, '毛球', 'cat', '中华田园猫', 'male', '2022-01-01', 4.5, 0, '[]', '[]',
+      '/images/avatars/cat.svg', '#D97757', ?, ?)`).run('pet_' + id, id, stamp, stamp)
+  return 'pet_' + id
+}
+
+function fillSlot(db, userId, petId, { date = DATE, slotId = SLOT, storeId = STORE, status = 'pendingService' } = {}) {
+  const id = 'wl_fill_' + (++sequence)
+  const slot = db.prepare('SELECT * FROM time_slots WHERE id = ?').get(slotId)
+  const store = db.prepare('SELECT * FROM stores WHERE id = ?').get(storeId)
+  const stamp = '2026-01-01 00:00:00'
+  db.prepare(`INSERT INTO bookings (id, booking_no, user_id, pet_id, pet_name_snapshot, pet_type_snapshot,
+      service_id, service_title_snapshot, service_cover_snapshot, service_price_snapshot,
+      store_id, store_name_snapshot, time_slot_id, time_slot_label_snapshot, start_snapshot, duration_snapshot,
+      booking_date, status, status_label, contact_phone, note, created_at, updated_at)
+    VALUES (?, ?, ?, ?, '毛球', 'cat', 's-001', '基础洗护 · 标准套餐', '/images/services/bath.svg', 108,
+      ?, ?, ?, ?, ?, 60, ?, ?, '待服务', '13800000001', '', ?, ?)`)
+    .run(id, 'BK' + id, userId, petId, storeId, store.name, slotId, slot.label, slot.start_time,
+      date, status, stamp, stamp)
+  return id
+}
+
+function join(db, userId, overrides = {}, now) {
+  return joinBookingWaitlist(db, userId, {
+    store_id: STORE, booking_date: DATE, time_slot_id: SLOT, service_id: 's-001', ...overrides
+  }, now)
+}
+
+function slotAt(db, now) {
+  const [slot] = slotAvailability(db, STORE, DATE, db.prepare("SELECT * FROM time_slots WHERE id='t-2'").all(), now)
+  return slot
+}
+
+function detail(db, userId, id) {
+  return db.prepare('SELECT status, booking_id FROM booking_waitlist WHERE user_id=? AND id=?').get(userId, id)
+}
+
+function inboxFor(db, userId, event) {
+  return db.prepare('SELECT * FROM inbox WHERE user_id=? AND event=? ORDER BY id').all(userId, event)
+}
+
+function previousOf(slot) {
+  const { capacity, base, used, start_time, end_time } = slot
+  return { capacity, base, used, start_time, end_time }
+}
+
+describe('booking waitlist', () => {
+  const cleanups = []
+
+  afterEach(() => {
+    while (cleanups.length > 0) cleanups.pop()()
+  })
+
+  it('queues only full slots, keeps arrival order and records a fulfilled waiting entry', () => {
+    const { db } = createSeededDb(cleanups)
+    const petA = addUser(db, 'u_a')
+    addUser(db, 'u_b')
+    const petC = addUser(db, 'u_c')
+    fillSlot(db, 'u_c', petC)
+
+    const first = join(db, 'u_a')
+    expect(first).toMatchObject({
+      status: 'waiting', position: 1, store_id: STORE, slot_label: '11:30', service_title: '基础洗护 · 标准套餐'
+    })
+    const second = join(db, 'u_b')
+    expect(second.position).toBe(2)
+    expect(join(db, 'u_a').id).toBe(first.id)
+    expect(db.prepare('SELECT COUNT(*) AS n FROM booking_waitlist').get().n).toBe(2)
+    expect(slotAt(db)).toMatchObject({ capacity: 1, used: 1, held: 0, waiting: 2, remaining: 0, isAvailable: false })
+
+    expect(() => join(db, 'u_a', { time_slot_id: 't-1' })).toThrow('该时段仍有空位，请直接预约')
+    expect(() => join(db, 'u_c')).toThrow('你已预约该时段')
+    db.prepare("INSERT INTO store_slot_limits(store_id, booking_date, time_slot_id, capacity) VALUES (?, ?, 't-3', 0)")
+      .run(STORE, DATE)
+    expect(() => join(db, 'u_a', { time_slot_id: 't-3' })).toThrow('该时段已暂停预约，暂不接受候补')
+    expect(() => join(db, 'u_a', { booking_date: storeDay(-1) })).toThrow('该时段已开始，无法候补')
+
+    db.prepare("UPDATE bookings SET status='cancelled' WHERE user_id='u_c'").run()
+    const booking = createUserBooking(db, 'u_a', {
+      pet_id: petA, service_id: 's-001', store_id: STORE, time_slot_id: SLOT,
+      booking_date: DATE, contact_phone: '13800000001'
+    })
+    expect(booking.id).toMatch(/^booking_/)
+    expect(detail(db, 'u_a', first.id)).toEqual({ status: 'booked', booking_id: booking.id })
+    expect(detail(db, 'u_b', second.id).status).toBe('waiting')
+  })
+
+  it('offers the next seat in order, holds it for 30 minutes and turns the offer into a booking atomically', () => {
+    const { db } = createSeededDb(cleanups)
+    const petA = addUser(db, 'u_a')
+    addUser(db, 'u_b')
+    const petC = addUser(db, 'u_c')
+    const fill = fillSlot(db, 'u_c', petC)
+    const first = join(db, 'u_a')
+    const second = join(db, 'u_b')
+
+    cancelUserBooking(db, 'u_c', fill)
+    expect(detail(db, 'u_a', first.id).status).toBe('offered')
+    expect(detail(db, 'u_b', second.id).status).toBe('waiting')
+    expect(slotAt(db)).toMatchObject({ used: 0, held: 1, waiting: 1, remaining: 0, isAvailable: false })
+
+    const notices = inboxFor(db, 'u_a', 'waitlist.offered')
+    expect(notices).toHaveLength(1)
+    expect(notices[0].source).toBe(String(first.id))
+    expect(notices[0].summary).toContain('11:30')
+    const entry = listBookingWaitlist(db, 'u_a').list.find(item => item.id === first.id)
+    expect(entry.status).toBe('offered')
+    expect(entry.expires_in_seconds).toBeGreaterThan(WINDOW_SECONDS - 5)
+    expect(entry.expires_in_seconds).toBeLessThanOrEqual(WINDOW_SECONDS)
+
+    expect(() => createUserBooking(db, 'u_c', {
+      pet_id: petC, service_id: 's-001', store_id: STORE, time_slot_id: SLOT,
+      booking_date: DATE, contact_phone: '13800000001'
+    })).toThrow('time slot is full')
+
+    expect(() => createUserBooking(db, 'u_c', {
+      pet_id: petC, service_id: 's-001', store_id: STORE, time_slot_id: SLOT,
+      booking_date: DATE, contact_phone: '13800000001', waitlist_id: first.id
+    })).toThrow('候补记录不存在')
+    expect(() => createUserBooking(db, 'u_a', {
+      pet_id: petA, service_id: 's-001', store_id: STORE, time_slot_id: 't-1',
+      booking_date: DATE, contact_phone: '13800000001', waitlist_id: first.id
+    })).toThrow('候补时段与预约时段不一致')
+
+    const booked = createUserBooking(db, 'u_a', {
+      pet_id: petA, service_id: 's-001', store_id: STORE, time_slot_id: SLOT,
+      booking_date: DATE, contact_phone: '13800000001', waitlist_id: first.id
+    })
+    expect(detail(db, 'u_a', first.id)).toEqual({ status: 'booked', booking_id: booked.id })
+    expect(slotAt(db)).toMatchObject({ used: 1, held: 0, waiting: 1, remaining: 0, isAvailable: false })
+    expect(detail(db, 'u_b', second.id).status).toBe('waiting')
+  })
+
+  it('expires an unclaimed offer, releases its hold and offers the seat to the next waiter', () => {
+    const { db } = createSeededDb(cleanups)
+    addUser(db, 'u_a')
+    addUser(db, 'u_b')
+    const petC = addUser(db, 'u_c')
+    const fill = fillSlot(db, 'u_c', petC)
+    const first = join(db, 'u_a')
+    const second = join(db, 'u_b')
+    cancelUserBooking(db, 'u_c', fill)
+
+    const offered = listBookingWaitlist(db, 'u_a').list.find(item => item.id === first.id)
+    expect(offered.status).toBe('offered')
+    const deadline = Date.parse(offered.expires_at.replace(' ', 'T') + 'Z')
+    const later = new Date(deadline + 61 * 1000)
+
+    expect(slotAt(db, later)).toMatchObject({ used: 0, held: 0, waiting: 1, remaining: 1, isAvailable: true })
+    const next = listBookingWaitlist(db, 'u_b', later).list.find(item => item.id === second.id)
+    expect(next).toMatchObject({ status: 'offered', expires_in_seconds: WINDOW_SECONDS })
+    expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(1)
+    expect(detail(db, 'u_a', first.id).status).toBe('expired')
+
+    expect(claimWaitlistOffer(db, 'u_a', first.id, { storeId: STORE, bookingDate: DATE, timeSlotId: SLOT }, later)).toBeNull()
+    expect(slotAt(db, later)).toMatchObject({ held: 1, remaining: 0, isAvailable: false })
+  })
+
+  it('limits short-notice offers to the start time and closes the whole queue at opening', () => {
+    const { db } = createSeededDb(cleanups)
+    const before = new Date(DATE + 'T11:25:00+08:00')
+    const start = new Date(DATE + 'T11:30:00+08:00')
+    db.prepare("UPDATE time_slots SET start_time='11:30' WHERE id=?").run(SLOT)
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    addUser(db, 'u_a')
+    addUser(db, 'u_b')
+    join(db, 'u_a', {}, before)
+    join(db, 'u_b', {}, before)
+    db.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(fill)
+    const [offer] = listBookingWaitlist(db, 'u_a', before).list
+    expect(offer.expires_in_seconds).toBe(300)
+    for (const user of ['u_a', 'u_b']) {
+      expect(listBookingWaitlist(db, user, start).list[0].status).toBe('expired')
+    }
+    expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(0)
+  })
+
+  it('applies a held seat to a rescheduled visit without reserving two seats', () => {
+    const { db } = createSeededDb(cleanups)
+    const original = fillSlot(db, 'u_a', addUser(db, 'u_a'), { slotId: 't-3' })
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    const entry = join(db, 'u_a')
+    cancelUserBooking(db, 'u_c', fill)
+    rescheduleUserBooking(db, 'u_a', original, {
+      booking_date: DATE, time_slot_id: SLOT, previous_date: DATE, previous_slot_id: 't-3', waitlist_id: entry.id
+    })
+    expect(slotAt(db)).toMatchObject({ used: 1, held: 0, remaining: 0 })
+    expect(detail(db, 'u_a', entry.id)).toMatchObject({ status: 'booked', booking_id: original })
+  })
+
+  it('hands an unclaimed offer to the next waiter when the first one leaves', () => {
+    const { db } = createSeededDb(cleanups)
+    addUser(db, 'u_a')
+    addUser(db, 'u_b')
+    const petC = addUser(db, 'u_c')
+    const fill = fillSlot(db, 'u_c', petC)
+    const first = join(db, 'u_a')
+    const second = join(db, 'u_b')
+    cancelUserBooking(db, 'u_c', fill)
+    expect(detail(db, 'u_a', first.id).status).toBe('offered')
+
+    const left = leaveBookingWaitlist(db, 'u_a', first.id)
+    expect(left.status).toBe('cancelled')
+    expect(detail(db, 'u_b', second.id).status).toBe('offered')
+    expect(slotAt(db)).toMatchObject({ used: 0, held: 1, waiting: 0, remaining: 0, isAvailable: false })
+    expect(() => leaveBookingWaitlist(db, 'u_a', first.id)).toThrow('候补已结束，无需取消')
+  })
+
+  it('offers seats freed by rescheduling, an administered cancellation or a larger daily limit', () => {
+    const { db } = createSeededDb(cleanups)
+    addUser(db, 'u_a')
+    const petC = addUser(db, 'u_c')
+    const fill = fillSlot(db, 'u_c', petC)
+    const first = join(db, 'u_a')
+
+    rescheduleUserBooking(db, 'u_c', fill, {
+      booking_date: DATE, time_slot_id: 't-3', previous_date: DATE, previous_slot_id: SLOT
+    })
+    expect(detail(db, 'u_a', first.id).status).toBe('offered')
+
+    db.prepare("UPDATE booking_waitlist SET status='expired' WHERE id=?").run(first.id)
+    const secondFill = fillSlot(db, 'u_c', petC)
+    const again = join(db, 'u_a')
+    updateAdminBookingStatus(db, secondFill, { status: 'cancelled' })
+    expect(detail(db, 'u_a', again.id).status).toBe('offered')
+
+    db.prepare("UPDATE booking_waitlist SET status='expired' WHERE id=?").run(again.id)
+    fillSlot(db, 'u_c', petC)
+    const third = join(db, 'u_a')
+    const day = schedule(db, { date: DATE, store_id: STORE })
+    const changed = changeLimit(db, {
+      store_id: STORE, date: DATE, slot_id: SLOT, capacity: 2,
+      previous: previousOf(day.slots.find(item => item.id === SLOT))
+    })
+    expect(detail(db, 'u_a', third.id).status).toBe('offered')
+    const current = changed.slots.find(item => item.id === SLOT)
+    expect(current).toMatchObject({ capacity: 2, used: 1, held: 1, remaining: 0 })
+
+    expect(() => changeLimit(db, {
+      store_id: STORE, date: DATE, slot_id: SLOT, capacity: 1, previous: previousOf(current)
+    })).toThrow('候补保留名额')
+  })
+
+  it('publishes availability without letting a walk-in cut ahead of an expired offer', () => {
+    const { db } = createSeededDb(cleanups)
+    addUser(db, 'u_a')
+    addUser(db, 'u_b')
+    const petC = addUser(db, 'u_c')
+    const fill = fillSlot(db, 'u_c', petC)
+    const first = join(db, 'u_a')
+    const second = join(db, 'u_b')
+    cancelUserBooking(db, 'u_c', fill)
+
+    db.prepare("UPDATE booking_waitlist SET expires_at='2000-01-01 00:00:00' WHERE id=?").run(first.id)
+    const slots = getStoreSlots(db, STORE, { date: DATE, serviceId: 's-001' }).list
+    expect(slots.find(item => item.id === SLOT)).toMatchObject({ remaining: 0, waiting: 0 })
+    expect(detail(db, 'u_a', first.id).status).toBe('expired')
+    expect(detail(db, 'u_b', second.id).status).toBe('offered')
+
+    expect(() => createUserBooking(db, 'u_c', {
+      pet_id: petC, service_id: 's-001', store_id: STORE, time_slot_id: SLOT,
+      booking_date: DATE, contact_phone: '13800000001'
+    })).toThrow('time slot is full')
+  })
+
+  it('keeps records referenced by a queue and archives them instead of deleting', () => {
+    const { db } = createSeededDb(cleanups)
+    addUser(db, 'u_a')
+    const petC = addUser(db, 'u_c')
+    fillSlot(db, 'u_c', petC)
+    join(db, 'u_a')
+
+    const store = deleteAdminStore(db, STORE)
+    expect(store.status).toBe('inactive')
+    expect(db.prepare('SELECT status FROM stores WHERE id=?').get(STORE).status).toBe('inactive')
+
+    const slot = deleteAdminTimeSlot(db, SLOT)
+    expect(slot.is_enabled).toBe(false)
+    expect(db.prepare('SELECT COUNT(*) AS n FROM booking_waitlist WHERE store_id=?').get(STORE).n).toBe(1)
+  })
+
+  it('promotes waiters when a weekly batch raises capacity', () => {
+    const { db } = createSeededDb(cleanups)
+    addUser(db, 'u_a')
+    const petC = addUser(db, 'u_c')
+    fillSlot(db, 'u_c', petC)
+    const entry = join(db, 'u_a')
+    const day = schedule(db, { date: DATE, store_id: STORE })
+    changeWeekLimits(db, {
+      store_id: STORE, date: DATE, capacity: 2,
+      items: [{ date: DATE, slot_id: SLOT, previous: previousOf(day.slots.find(item => item.id === SLOT)) }]
+    })
+    expect(detail(db, 'u_a', entry.id).status).toBe('offered')
+  })
+
+  it('exposes join, list and leave over authenticated user routes and books through an offer id', async () => {
+    const { app, db, authHeader } = createSeededApp(cleanups)
+    const petC = addUser(db, 'u_c')
+    const fill = fillSlot(db, 'u_c', petC)
+    expect((await request(app).get('/api/user/waitlist')).status).toBe(401)
+
+    const joined = await request(app).post('/api/user/waitlist').set(authHeader).send({
+      store_id: STORE, booking_date: DATE, time_slot_id: SLOT, service_id: 's-001'
+    })
+    expect(joined.status).toBe(201)
+    expect(joined.body.data.entry).toMatchObject({ status: 'waiting', position: 1 })
+
+    const left = await request(app).post('/api/user/waitlist/' + joined.body.data.entry.id + '/leave').set(authHeader).send({})
+    expect(left.status).toBe(200)
+    expect(left.body.data.entry.status).toBe('cancelled')
+    const again = await request(app).post('/api/user/waitlist').set(authHeader).send({
+      store_id: STORE, booking_date: DATE, time_slot_id: SLOT, service_id: 's-001'
+    })
+    expect(again.status).toBe(201)
+    const id = again.body.data.entry.id
+
+    cancelUserBooking(db, 'u_c', fill)
+    const listed = await request(app).get('/api/user/waitlist').set(authHeader)
+    expect(listed.status).toBe(200)
+    expect(listed.body.data.list.find(item => item.id === id)).toMatchObject({
+      status: 'offered', store_name: 'PetLife 生活馆 · 静安寺店', slot_label: '11:30'
+    })
+    expect(listed.body.data.list.find(item => item.id === id).expires_in_seconds).toBeGreaterThan(0)
+
+    const booked = await request(app).post('/api/user/bookings').set(authHeader).send({
+      pet_id: 'pet_001', service_id: 's-001', store_id: STORE, time_slot_id: SLOT,
+      booking_date: DATE, contact_phone: '13800000001', waitlist_id: id, request_id: 'wl-http'
+    })
+    expect(booked.status).toBe(201)
+    const after = await request(app).get('/api/user/waitlist').set(authHeader)
+    expect(after.body.data.list.find(item => item.id === id)).toMatchObject({
+      status: 'booked', booking_id: booked.body.data.booking.id
+    })
+    expect((await request(app).post('/api/user/waitlist/' + id + '/leave').set(authHeader).send({})).status).toBe(409)
+    expect((await request(app).post('/api/user/waitlist').set(authHeader).send({
+      store_id: STORE, booking_date: DATE, time_slot_id: SLOT, service_id: 's-001'
+    })).status).toBe(409)
+  })
+})

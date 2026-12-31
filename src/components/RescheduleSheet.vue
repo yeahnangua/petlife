@@ -1,14 +1,16 @@
 <script setup>
-import { slotText } from '@/lib/storeTime'
+import { activeOffer } from '@/lib/waitlist'
+import { useWaitlistStore } from '@/stores/waitlist'
 import { ref, watch } from 'vue'
 import BottomSheet from './BottomSheet.vue'
 import { getStoreSlots } from '@/api/public'
 import { rescheduleBooking } from '@/api/user'
-import { buildStoreDates } from '@/lib/storeTime'
+import { buildStoreDates, slotText } from '@/lib/storeTime'
 
 const props = defineProps({ booking: { type: Object, required: true } })
 const emit = defineEmits(['close', 'saved', 'refresh'])
 const days = buildStoreDates()
+const waitlist = useWaitlistStore()
 const date = ref(days.find(day => day.date === props.booking.booking_date)?.date || days[0].date)
 const slotId = ref('')
 const slots = ref([])
@@ -25,8 +27,16 @@ async function load() {
   slots.value = []
   message.value = ''
   try {
-    const result = await getStoreSlots(props.booking.store_id, { date: date.value, serviceId: props.booking.service_id })
-    if (ticket === version) slots.value = result.list
+    const [result] = await Promise.all([
+      getStoreSlots(props.booking.store_id, { date: date.value, serviceId: props.booking.service_id }),
+      waitlist.fetch()
+    ])
+    if (ticket !== version) return
+    slots.value = result.list.map(slot => {
+      const offer = !waitlist.error && !slot.started && !slot.paused &&
+        activeOffer(waitlist.list, props.booking.store_id, date.value, slot.id)
+      return offer ? { ...slot, isAvailable: true, offer: offer.id } : slot
+    })
   } catch {
     if (ticket === version) message.value = '时段加载失败，请重试'
   } finally {
@@ -43,6 +53,7 @@ async function save() {
     if (!slot) return
     const { booking } = await rescheduleBooking(props.booking.id, {
       booking_date: date.value, time_slot_id: slotId.value,
+      ...(slot.offer ? { waitlist_id: slot.offer } : {}),
       confirmation: { slot: slot.label, start: slot.start_time },
       previous_date: props.booking.booking_date, previous_slot_id: props.booking.time_slot_id
     })
@@ -76,7 +87,7 @@ async function save() {
         <button v-for="s in slots" :key="s.id" :disabled="saving || !s.isAvailable || isCurrent(s)"
           :aria-pressed="s.id === slotId" @click="slotId = s.id">
           {{ slotText(s) }}
-          <small>{{ isCurrent(s) ? '当前预约' : s.started ? '已开始' : s.paused ? '暂停预约' : s.isAvailable ? '余 ' + s.remaining : '已约满' }}</small>
+          <small>{{ isCurrent(s) ? '当前预约' : s.started ? '已开始' : s.paused ? '暂停预约' : s.offer ? '候补已保留' : s.isAvailable ? '余 ' + s.remaining : '已约满' }}</small>
         </button>
       </div>
       <button v-else class="button-secondary" :disabled="saving" @click="load">重新查询</button>

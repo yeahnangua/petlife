@@ -1,0 +1,232 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRouter, createWebHashHistory } from 'vue-router'
+
+const userApi = vi.hoisted(() => ({
+  getWaitlist: vi.fn(),
+  joinWaitlist: vi.fn(),
+  leaveWaitlist: vi.fn(),
+  createBooking: vi.fn()
+}))
+
+const publicApi = vi.hoisted(() => ({
+  getStoreSlots: vi.fn()
+}))
+
+vi.mock('@/api/user', async () => {
+  const actual = await vi.importActual('@/api/user')
+  return { ...actual, ...userApi }
+})
+
+vi.mock('@/api/public', async () => {
+  const actual = await vi.importActual('@/api/public')
+  return { ...actual, ...publicApi }
+})
+
+import {
+  activeOffer,
+  activeWaiting,
+  countdown,
+  canJoinWaitlist,
+  offerDeadline,
+  offerSecondsLeft,
+  storeClock,
+  waitlistBookingLink,
+  waitlistConfirmLink,
+  waitlistTime
+} from '@/lib/waitlist'
+import { useBookingStore } from '@/stores/booking'
+import { useWaitlistStore } from '@/stores/waitlist'
+import WaitlistView from '@/views/WaitlistView.vue'
+
+function utcText(ms) {
+  return new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
+}
+
+const entry = {
+  id: 7,
+  status: 'offered',
+  store_id: 'store-1',
+  booking_date: '2027-01-03',
+  time_slot_id: 't-2',
+  slot_label: '11:30',
+  start_time: '11:30',
+  service_id: 's-001',
+  service_title: '基础洗护 · 标准套餐',
+  expires_at: '2027-01-02 16:30:00'
+}
+
+describe('waitlist timing and lookup helpers', () => {
+  it('counts down in Beijing time and builds the confirmation handoff', () => {
+    const deadline = Date.parse('2027-01-02T16:30:00Z')
+    expect(offerDeadline(entry.expires_at)).toBe(deadline)
+    expect(offerDeadline('')).toBeNull()
+    expect(offerSecondsLeft(entry.expires_at, deadline - 61000)).toBe(61)
+    expect(offerSecondsLeft(entry.expires_at, deadline + 1)).toBe(0)
+    expect(countdown(61)).toBe('01:01')
+    expect(countdown(-5)).toBe('00:00')
+    expect(storeClock(entry.expires_at)).toBe('00:30')
+    expect(waitlistTime(entry)).toBe('01/03 11:30')
+    expect(waitlistBookingLink(entry)).toEqual({
+      path: '/booking/confirm',
+      query: {
+        service: 's-001', store: 'store-1', date: '2027-01-03',
+        slot: 't-2', start: '11:30', waitlist: '7'
+      }
+    })
+    expect(waitlistBookingLink({ ...entry, service_id: '' })).toEqual({ path: '/service' })
+  })
+
+  it('matches live offers and waiting entries to one store, date and slot', () => {
+    const waiting = { ...entry, id: 8, status: 'waiting' }
+    expect(activeOffer([waiting, entry], 'store-1', '2027-01-03', 't-2')).toBe(entry)
+    expect(activeOffer([entry], 'store-1', '2027-01-03', 't-1')).toBeNull()
+    expect(activeWaiting([entry, waiting], 'store-1', '2027-01-03', 't-2')).toBe(waiting)
+  })
+
+  it('offers a service-page handoff only for full slots that have not started or paused', () => {
+    const full = { id: 't-2', start: '11:30', available: false, remaining: 0 }
+    expect(canJoinWaitlist(full)).toBe(true)
+    expect(canJoinWaitlist({ ...full, started: true })).toBe(false)
+    expect(canJoinWaitlist({ ...full, paused: true })).toBe(false)
+    expect(canJoinWaitlist({ ...full, available: true })).toBe(false)
+    expect(waitlistConfirmLink({
+      serviceId: 's-001', storeId: 'store-1', date: '2027-01-03', slot: full
+    })).toEqual({
+      path: '/booking/confirm',
+      query: { service: 's-001', store: 'store-1', date: '2027-01-03', slot: 't-2', start: '11:30' }
+    })
+    expect(waitlistConfirmLink({ serviceId: 's-001', storeId: 'store-1', date: '', slot: full }))
+      .toEqual({ path: '/service' })
+  })
+})
+
+describe('booking with a waitlisted seat', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    Object.values(userApi).forEach(mock => mock.mockReset())
+    Object.values(publicApi).forEach(mock => mock.mockReset())
+  })
+
+  it('ignores outdated queue reads after a refresh or account reset', async () => {
+    const waitlist = useWaitlistStore()
+    const first = Promise.withResolvers()
+    const second = Promise.withResolvers()
+    userApi.getWaitlist.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ list: [entry] }).mockReturnValueOnce(second.promise)
+    const old = waitlist.fetch()
+    await waitlist.fetch()
+    first.resolve({ list: [] })
+    await old
+    expect(waitlist.list).toHaveLength(1)
+    const pending = waitlist.fetch()
+    waitlist.$reset()
+    second.resolve({ list: [entry] })
+    await pending
+    expect(waitlist.list).toEqual([])
+    expect(waitlist.loaded).toBe(false)
+  })
+
+  it('keeps a reserved slot selectable and sends its waitlist id with the booking', async () => {
+    publicApi.getStoreSlots.mockResolvedValue({
+      list: [
+        { id: 't-1', label: '10:00', start_time: '10:00', capacity: 3, used: 0, remaining: 3, waiting: 0, isAvailable: true },
+        { id: 't-2', label: '11:30', start_time: '11:30', capacity: 1, used: 1, remaining: 0, waiting: 1, isAvailable: false }
+      ]
+    })
+    const waitlist = useWaitlistStore()
+    waitlist.list = [entry]
+    const booking = useBookingStore()
+    Object.assign(booking, {
+      serviceId: 's-001', storeId: 'store-1', date: '2027-01-03', slotId: 't-2',
+      petId: 'pet_001', phone: '13500001111'
+    })
+
+    await booking.fetchSlots({ autoSelect: false })
+    expect(booking.slotId).toBe('t-2')
+    expect(booking.isReady).toBe(true)
+    expect(booking.selectedOffer).toMatchObject({ id: 7 })
+    expect(booking.timeSlots.find(slot => slot.id === 't-2')).toMatchObject({ available: false, waiting: 1 })
+
+    userApi.createBooking.mockResolvedValue({ booking: { id: 'booking_new', status: 'pendingService', status_label: '待服务' } })
+    await booking.submitBooking(undefined)
+    expect(userApi.createBooking).toHaveBeenCalledWith(expect.objectContaining({
+      waitlist_id: 7, time_slot_id: 't-2', store_id: 'store-1', booking_date: '2027-01-03',
+      service_id: 's-001', pet_id: 'pet_001'
+    }))
+
+    waitlist.list = []
+    booking.slotId = 't-2'
+    await booking.fetchSlots({ autoSelect: false })
+    expect(booking.slotId).toBeNull()
+    expect(booking.error).toBe('原时段已不可约，请重新选择')
+    expect(booking.isReady).toBe(false)
+  })
+
+  it('refreshes the queue when a slot fills between checking and submitting', async () => {
+    publicApi.getStoreSlots.mockResolvedValue({
+      list: [{ id: 't-1', label: '10:00', start_time: '10:00', capacity: 3, used: 0, remaining: 3, waiting: 0, isAvailable: true }]
+    })
+    userApi.getWaitlist.mockResolvedValue({ list: [], offer_minutes: 30 })
+    userApi.createBooking.mockRejectedValue(new Error('time slot is full'))
+    const booking = useBookingStore()
+    Object.assign(booking, {
+      serviceId: 's-001', storeId: 'store-1', date: '2027-01-03', slotId: 't-1',
+      petId: 'pet_001', phone: '13500001111'
+    })
+    await booking.fetchSlots({ autoSelect: false })
+    await expect(booking.submitBooking(undefined)).rejects.toThrow('time slot is full')
+    expect(userApi.getWaitlist).toHaveBeenCalled()
+    expect(booking.slotId).toBeNull()
+    expect(booking.error).toBe('该时段刚刚约满，请重新选择时段')
+  })
+})
+
+describe('My waitlist page', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    Object.values(userApi).forEach(mock => mock.mockReset())
+  })
+
+  it('shows reserved seats with a countdown, queue positions and history', async () => {
+    const deadline = Date.now() + 20 * 60000
+    const offered = { ...entry, id: 11, status_label: '名额已保留', store_name: 'PetLife 生活馆 · 静安寺店', expires_at: utcText(deadline) }
+    const waiting = { ...entry, id: 12, status: 'waiting', status_label: '候补中', position: 2, expires_at: '', store_name: offered.store_name }
+    const history = {
+      ...entry, id: 13, status: 'booked', status_label: '已预约', booking_id: 'booking_9',
+      expires_at: '', store_name: offered.store_name, created_at: '2026-01-01 00:00:00'
+    }
+    userApi.getWaitlist.mockResolvedValue({ list: [offered, waiting, history], offer_minutes: 30 })
+    userApi.leaveWaitlist.mockResolvedValue({ entry: { ...offered, status: 'cancelled' } })
+
+    const router = createRouter({
+      history: createWebHashHistory(),
+      routes: [
+        { path: '/waitlist', component: WaitlistView },
+        { path: '/:pathMatch(.*)*', component: { template: '<div />' } }
+      ]
+    })
+    router.push('/waitlist')
+    await router.isReady()
+    const wrapper = mount(WaitlistView, { global: { plugins: [router], stubs: { ConfirmDialog: true } } })
+    await flushPromises()
+
+    const text = wrapper.text()
+    expect(text).toContain('为你保留的名额')
+    expect(text).toContain('候补成功')
+    expect(text).toMatch(/\d\d:\d\d/)
+    expect(text).toContain('候补中')
+    expect(text).toContain('第 2 位')
+    expect(text).toContain('最近记录')
+    expect(wrapper.get('.waitlist__actions a').attributes('href')).toContain('waitlist=11')
+    expect(wrapper.get('.waitlist__history a').attributes('href')).toContain('/bookings/booking_9')
+
+    await wrapper.findAll('button').find(button => button.text() === '放弃名额').trigger('click')
+    expect(userApi.leaveWaitlist).not.toHaveBeenCalled()
+    wrapper.getComponent({ name: 'ConfirmDialog' }).vm.$emit('confirm')
+    await flushPromises()
+    expect(userApi.leaveWaitlist).toHaveBeenCalledWith(11)
+    expect(wrapper.text()).toContain('已放弃保留的名额')
+    wrapper.unmount()
+  })
+})

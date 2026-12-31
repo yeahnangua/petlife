@@ -4,22 +4,25 @@ import { listTimeSlots, listEnabledTimeSlots } from '../repositories/timeSlotRep
 import { AppError } from '../utils/appError.js'
 import { requireDateString, requireString } from '../utils/validators.js'
 import { getStoreDateTime, isStoreSlotStarted } from '../utils/storeTime.js'
+import { promoteWaitlist, reconcileWaitlist } from './bookingWaitlist.js'
 
 // The calendar, the public listing and both write paths use the same limits.
 // Zero pauses new admissions without removing the existing appointments.
 export function slotAvailability(db, storeId, date, slots, now = new Date()) {
-  return daySlots(date, slots, loadSlotRange(db, storeId, date, date), now)
+  return daySlots(date, slots, loadSlotRange(db, storeId, date, date, now), now)
 }
 
-function daySlots(date, slots, { usedBySlot, limits }, now) {
+function daySlots(date, slots, { usedBySlot, limits, heldBySlot, waitingBySlot }, now) {
   return slots.map(slot => {
     const key = date + '/' + slot.id
     const used = usedBySlot.get(key) ?? 0
+    const held = heldBySlot?.get(key) ?? 0
+    const waiting = waitingBySlot?.get(key) ?? 0
     const capacity = limits.get(key) ?? slot.capacity
-    const remaining = Math.max(capacity - used, 0)
+    const remaining = Math.max(capacity - used - held, 0)
     const started = isStoreSlotStarted(date, slot, now)
     return {
-      id: slot.id, label: slot.label, start_time: slot.start_time, capacity, used, remaining, started,
+      id: slot.id, label: slot.label, start_time: slot.start_time, capacity, used, held, waiting, remaining, started,
       ...(capacity === 0 ? { paused: true } : {}),
       isAvailable: remaining > 0 && !started
     }
@@ -35,10 +38,11 @@ function storeWeek(now) {
 // only public information and open sessions, with time and date on one clock.
 export function openingCalendar(db, now = new Date()) {
   return db.transaction(() => {
+    reconcileWaitlist(db, now)
     const dates = storeWeek(now)
     const branches = listActiveStores(db)
     const slots = listEnabledTimeSlots(db).sort((a, b) => a.start_time.localeCompare(b.start_time))
-    const range = storeRanges(db, dates[0], dates.at(-1))
+    const range = storeRanges(db, dates[0], dates.at(-1), now)
     const stores = branches.map(({ id, name, address, business_hours }) => ({
       id, name, address, business_hours,
       days: dates.map(date => daySlots(date, slots, range(id), now)
@@ -54,7 +58,7 @@ export function openingCalendar(db, now = new Date()) {
 export function weekAvailability(db, storeId, selected, slots, now = new Date()) {
   const dates = storeWeek(now)
   const first = dates[0]
-  const range = loadSlotRange(db, storeId, first, dates.at(-1))
+  const range = loadSlotRange(db, storeId, first, dates.at(-1), now)
   let list
   const week = dates.map(date => {
     const daily = daySlots(date, slots, range, now)
@@ -91,10 +95,10 @@ function readSchedule(db, storeId, date, now) {
   if (!store) throw new AppError(404, 40400, '门店不存在，请刷新重试')
   const templates = listTimeSlots(db).sort((a, b) => a.start_time.localeCompare(b.start_time))
   const dates = storeWeek(now)
-  const range = loadSlotRange(db, storeId, dates[0], dates.at(-1))
+  const range = loadSlotRange(db, storeId, dates[0], dates.at(-1), now)
   const week = dates.map(day => staffSlots(day, templates, range, store, now))
   const selected = week.find(item => item.date === date)
-    ?? staffSlots(date, templates, loadSlotRange(db, storeId, date, date), store, now)
+    ?? staffSlots(date, templates, loadSlotRange(db, storeId, date, date, now), store, now)
   const appointments = db.prepare(`
     SELECT id, booking_no, time_slot_id, pet_name_snapshot AS pet,
       service_title_snapshot AS service, duration_snapshot AS duration, status, status_label,
@@ -107,7 +111,11 @@ function readSchedule(db, storeId, date, now) {
 
 export function schedule(db, params) {
   const date = requireDateString(params.date, 'date')
-  return db.transaction(() => readSchedule(db, params.store_id, date, new Date()))()
+  return db.transaction(() => {
+    const now = new Date()
+    reconcileWaitlist(db, now)
+    return readSchedule(db, params.store_id, date, now)
+  })()
 }
 
 function validateCapacity(target) {
@@ -121,11 +129,14 @@ function checkSlot(slot, previous, target, date) {
     throw new AppError(409, 40900, date + ' ' + (slot?.start_time || '') + ' · ' + message)
   }
   if (!slot?.enabled || slot.started) fail('门店或时段已停用，或已过开始时间')
-  if (['capacity', 'base', 'used', 'start_time', 'end_time'].some(key => slot[key] !== previous?.[key])) {
+  if (['capacity', 'base', 'used', 'held', 'start_time', 'end_time'].some(key =>
+    (key !== 'held' || previous?.held !== undefined) && slot[key] !== previous?.[key])) {
     fail('日程或已约人数已变化，请刷新后重新确认')
   }
   const effective = target ?? slot.base
-  if (effective && effective < slot.used) fail('名额不能少于已约人数，可暂停接单并保留现有预约')
+  if (effective && effective < slot.used + (slot.held ?? 0)) {
+    fail('名额不能少于已约人数与候补保留名额，可暂停接单并保留现有预约')
+  }
 }
 
 function writeLimits(db, storeId, entries, target) {
@@ -146,10 +157,12 @@ export function changeLimit(db, payload = {}) {
   validateCapacity(target)
   return db.transaction(() => {
     const now = new Date()
+    reconcileWaitlist(db, now)
     const day = readSchedule(db, storeId, date, now)
     const slot = day.slots.find(item => item.id === slotId)
     checkSlot(slot, payload.previous, target, date)
     writeLimits(db, storeId, [{ date, slot }], target)
+    promoteWaitlist(db, storeId, date, slotId, now)
     return readSchedule(db, storeId, date, now)
   }).immediate()
 }
@@ -173,6 +186,7 @@ export function changeWeekLimits(db, payload) {
   })
   return db.transaction(() => {
     const now = new Date()
+    reconcileWaitlist(db, now)
     const { week } = readSchedule(db, storeId, selected, now)
     const entries = targets.map(({ date, id, previous }) => {
       const day = week.find(item => item.date === date)
@@ -182,6 +196,7 @@ export function changeWeekLimits(db, payload) {
       return { date, slot }
     })
     writeLimits(db, storeId, entries, capacity)
+    for (const { date, slot } of entries) promoteWaitlist(db, storeId, date, slot.id, now)
     return readSchedule(db, storeId, selected, now)
   }).immediate()
 }

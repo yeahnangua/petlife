@@ -1,8 +1,11 @@
+import { toStoreUtcStamp } from '../utils/storeTime.js'
+
 // Both views read the same counters. A single pair of range queries serves
 // the cross-store calendar, regardless of the number of branches.
-function readRanges(db, first, last, storeId) {
+function readRanges(db, first, last, storeId, now = new Date()) {
   const scope = storeId === undefined ? '' : 'store_id = @storeId AND '
   const params = { first, last, storeId }
+  const stamp = toStoreUtcStamp(now)
   const bookings = db.prepare(`
     SELECT store_id, booking_date, time_slot_id, COUNT(*) AS used
     FROM bookings
@@ -13,23 +16,44 @@ function readRanges(db, first, last, storeId) {
     SELECT store_id, booking_date, time_slot_id, capacity FROM store_slot_limits
     WHERE ${scope}booking_date BETWEEN @first AND @last
   `).all(params)
+  const offers = db.prepare(`
+    SELECT store_id, booking_date, time_slot_id, COUNT(*) AS held
+    FROM booking_waitlist
+    WHERE ${scope}booking_date BETWEEN @first AND @last AND status='offered' AND expires_at > @stamp
+    GROUP BY booking_date, store_id, time_slot_id
+  `).all({ ...params, stamp })
+  const queue = db.prepare(`
+    SELECT store_id, booking_date, time_slot_id, COUNT(*) AS waiting
+    FROM booking_waitlist
+    WHERE ${scope}booking_date BETWEEN @first AND @last AND status='waiting'
+    GROUP BY booking_date, store_id, time_slot_id
+  `).all(params)
   const ranges = new Map()
   function range(id) {
-    if (!ranges.has(id)) ranges.set(id, { usedBySlot: new Map(), limits: new Map() })
+    if (!ranges.has(id)) {
+      ranges.set(id, {
+        usedBySlot: new Map(),
+        limits: new Map(),
+        heldBySlot: new Map(),
+        waitingBySlot: new Map()
+      })
+    }
     return ranges.get(id)
   }
   const key = row => row.booking_date + '/' + row.time_slot_id
   for (const row of bookings) range(row.store_id).usedBySlot.set(key(row), row.used)
   for (const row of overrides) range(row.store_id).limits.set(key(row), row.capacity)
+  for (const row of offers) range(row.store_id).heldBySlot.set(key(row), row.held)
+  for (const row of queue) range(row.store_id).waitingBySlot.set(key(row), row.waiting)
   return range
 }
 
-export function loadSlotRange(db, storeId, first, last) {
-  return readRanges(db, first, last, storeId)(storeId)
+export function loadSlotRange(db, storeId, first, last, now = new Date()) {
+  return readRanges(db, first, last, storeId, now)(storeId)
 }
 
-export function storeRanges(db, first, last) {
-  return readRanges(db, first, last)
+export function storeRanges(db, first, last, now = new Date()) {
+  return readRanges(db, first, last, undefined, now)
 }
 
 function buildBookingFilters(filters = {}) {
@@ -189,6 +213,18 @@ export function countBookingsByTimeSlotId(db, timeSlotId) {
   return db
     .prepare('SELECT COUNT(*) AS count FROM bookings WHERE time_slot_id = ?')
     .get(timeSlotId).count
+}
+
+export function hasWaitlistAtStore(db, storeId) {
+  return Boolean(db.prepare('SELECT 1 FROM booking_waitlist WHERE store_id = ? LIMIT 1').get(storeId))
+}
+
+export function hasWaitlistAtTimeSlot(db, timeSlotId) {
+  return Boolean(db.prepare('SELECT 1 FROM booking_waitlist WHERE time_slot_id = ? LIMIT 1').get(timeSlotId))
+}
+
+export function hasWaitlistForService(db, serviceId) {
+  return Boolean(db.prepare('SELECT 1 FROM booking_waitlist WHERE service_id = ? LIMIT 1').get(serviceId))
 }
 
 export function findBookingRequest(db, userId, requestId) {

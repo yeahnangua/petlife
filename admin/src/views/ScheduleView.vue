@@ -65,15 +65,16 @@ async function load() {
 }
 watch([date, store], load, { immediate: true })
 function edit(slot) {
-  limit.value = slot.capacity || Math.max(slot.base, slot.used)
+  limit.value = slot.capacity || Math.max(slot.base, slot.used + (slot.held ?? 0))
   editor.value = slot.id
   error.value = notice.value = ''
 }
 function confirm(slot, capacity) {
   const title = capacity === 0 ? '暂停接收新预约' : capacity === null ? '恢复默认名额' : '调整为 ' + capacity + ' 个名额'
-  const { used, start_time } = slot
+  const { used, held, start_time } = slot
   pending.value = {
-    title, desc: selected.value.name + ' · ' + date.value + ' ' + start_time + '，保留现有 ' + used + ' 个预约。仅对该店当天此时段生效。',
+    title, desc: selected.value.name + ' · ' + date.value + ' ' + start_time + '，保留现有 ' + used + ' 个预约' +
+      (held ? '和 ' + held + ' 个候补保留名额' : '') + '。仅对该店当天此时段生效。',
     body: { store_id: selected.value.id, date: date.value, slot_id: slot.id, capacity,
       previous: snapshot(slot) }
   }
@@ -166,13 +167,13 @@ async function save() {
           <article v-for="s in data.slots" :key="s.id" :data-slot="s.id">
             <div class="line">
               <div><strong>{{ s.start_time }} – {{ s.end_time }}</strong>
-                <small>已约 {{ s.used }} · {{ s.paused ? '默认 ' + s.base : '共 ' + s.capacity }} 个名额</small>
+                <small>已约 {{ s.used }}{{ s.held ? ' · 候补保留 ' + s.held : '' }} · {{ s.paused ? '默认 ' + s.base : '共 ' + s.capacity }} 个名额{{ s.waiting ? ' · 候补 ' + s.waiting + ' 人' : '' }}</small>
               </div>
               <span :class="{ paused: s.paused }">{{ statusText(s) }}</span>
               <button v-if="s.enabled && !s.started" :disabled="saving" @click="edit(s)">调整</button>
             </div>
             <form v-if="editor === s.id" @submit.prevent="confirm(s, limit)">
-              <label>总名额 <input v-model.number="limit" type="number" :min="Math.max(1, s.used)" max="9999" required /></label>
+              <label>总名额 <input v-model.number="limit" type="number" :min="Math.max(1, s.used + (s.held ?? 0))" max="9999" required /></label>
               <button type="submit" class="apply" :disabled="saving || limit === s.capacity">保存名额</button>
               <button v-if="!s.paused" type="button" :disabled="saving" @click="confirm(s, 0)">暂停预约</button>
               <button v-if="s.capacity !== s.base" type="button" :disabled="saving" @click="confirm(s, null)">恢复默认（{{ s.base }}）</button>

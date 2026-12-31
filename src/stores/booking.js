@@ -5,6 +5,12 @@ import { createBooking as createBookingRequest, cancelBooking as cancelBookingRe
 import { getStoreSlots } from '@/api/public'
 import { adaptStoreSlot } from '@/adapters/catalog'
 import { adaptBooking } from '@/adapters/order'
+import { activeOffer } from '@/lib/waitlist'
+import { useWaitlistStore } from './waitlist'
+
+function currentOffer(state) {
+  return activeOffer(useWaitlistStore().list, state.storeId, state.date, state.slotId)
+}
 
 export const useBookingStore = defineStore('booking', {
   state: () => ({
@@ -34,8 +40,14 @@ export const useBookingStore = defineStore('booking', {
   }),
   getters: {
     isReady(state) {
-      return Boolean(!state.loading && state.serviceId && state.petId && state.date && state.storeId &&
-        state.phone.trim() && state.timeSlots.some((slot) => slot.id === state.slotId && slot.available))
+      if (state.loading || !state.serviceId || !state.petId || !state.date || !state.storeId || !state.phone.trim()) {
+        return false
+      }
+      const slot = state.timeSlots.find((item) => item.id === state.slotId)
+      return Boolean(slot && (slot.available || currentOffer(state)))
+    },
+    selectedOffer(state) {
+      return currentOffer(state)
     },
     currentService(state) {
       if (!state.serviceId) {
@@ -127,6 +139,8 @@ export const useBookingStore = defineStore('booking', {
       this.loading = true
       this.error = ''
       const previous = this.timeSlots.find(slot => slot.id === this.slotId)
+      const waitlist = useWaitlistStore()
+      const offerOn = (slot) => activeOffer(waitlist.list, this.storeId, this.date, slot?.id)
 
       try {
         const data = await getStoreSlots(this.storeId, {
@@ -147,7 +161,7 @@ export const useBookingStore = defineStore('booking', {
         }
         this.timeSlots = (data.list || []).map(adaptStoreSlot)
 
-        const current = this.timeSlots.find(item => item.id === this.slotId && item.available)
+        const current = this.timeSlots.find(item => item.id === this.slotId && (item.available || offerOn(item)))
         if (current && previous?.start && previous.start !== current.start) {
           this.slotId = null
           this.error = '原门店、日期或时段已变化，请重新选择到店时间'
@@ -156,7 +170,7 @@ export const useBookingStore = defineStore('booking', {
             this.slotId = null
             this.error = '原时段已不可约，请重新选择'
           } else if (autoSelect) {
-            this.slotId = this.timeSlots.find((item) => item.available)?.id ?? null
+            this.slotId = this.timeSlots.find((item) => item.available || offerOn(item))?.id ?? null
           }
         }
 
@@ -176,6 +190,7 @@ export const useBookingStore = defineStore('booking', {
       this.requestId ||= newCheckoutId()
       this.submitting = true
       this.error = ''
+      const offer = currentOffer(this)
 
       try {
         const data = await createBookingRequest({
@@ -188,6 +203,7 @@ export const useBookingStore = defineStore('booking', {
           booking_date: this.date,
           contact_phone: this.phone,
           ...(this.selectedCouponId ? { coupon_id: this.selectedCouponId } : {}),
+          ...(offer ? { waitlist_id: offer.id } : {}),
           note: this.note
         })
         this.currentBooking = adaptBooking(data.booking)
@@ -195,11 +211,11 @@ export const useBookingStore = defineStore('booking', {
         return this.currentBooking
       } catch (requestError) {
         if (requestError?.message === 'time slot is full') {
-          await this.fetchSlots()
+          await Promise.all([this.fetchSlots(), useWaitlistStore().fetch()])
           this.slotId = null
           this.error = '该时段刚刚约满，请重新选择时段'
         } else if (requestError?.message === 'time slot has started') {
-          await this.fetchSlots()
+          await Promise.all([this.fetchSlots(), useWaitlistStore().fetch()])
           this.slotId = null
           this.error = '该时段已经开始，请重新选择时段'
         } else {
@@ -209,6 +225,17 @@ export const useBookingStore = defineStore('booking', {
       } finally {
         this.submitting = false
       }
+    },
+    async joinWaitlist(slotId) {
+      return useWaitlistStore().join({
+        store_id: this.storeId,
+        booking_date: this.date,
+        time_slot_id: slotId,
+        ...(this.serviceId ? { service_id: this.serviceId } : {})
+      })
+    },
+    async leaveWaitlist(id) {
+      return useWaitlistStore().leave(id)
     },
     async fetchBookingDetail(id) {
       this.loading = true

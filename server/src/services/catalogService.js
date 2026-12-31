@@ -1,6 +1,7 @@
 import { parsePositiveInt, parsePagination, formatPagination } from '../utils/pagination.js'
 import { serviceCategories } from '../utils/serviceCategory.js'
 import { slotAvailability, weekAvailability } from './storeSchedule.js'
+import { reconcileWaitlist } from './bookingWaitlist.js'
 import { AppError } from '../utils/appError.js'
 import { listEnabledCategories, resolveCategory } from '../repositories/categoryRepository.js'
 import {
@@ -264,11 +265,14 @@ export function getStoreSlots(db, storeId, query = {}) {
     throw new AppError(404, 40400, 'service not found')
   }
 
+  reconcileWaitlist(db)
   const slots = listEnabledTimeSlots(db)
+  const publicSlot = ({ held, ...slot }) => slot
   if (query.week === '1') {
-    return { store, service, ...weekAvailability(db, storeId, bookingDate, slots) }
+    const { week, list } = weekAvailability(db, storeId, bookingDate, slots)
+    return { store, service, week, list: list.map(publicSlot) }
   }
-  const list = slotAvailability(db, storeId, bookingDate, slots)
+  const list = slotAvailability(db, storeId, bookingDate, slots).map(publicSlot)
 
   return {
     store,

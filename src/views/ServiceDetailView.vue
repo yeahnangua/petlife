@@ -2,6 +2,7 @@
 import CatalogGallery from '@/components/CatalogGallery.vue'
 import { selection, sameOpening } from '@/lib/openings'
 import { slotText } from '@/lib/storeTime'
+import { canJoinWaitlist, waitlistConfirmLink } from '@/lib/waitlist'
 import VerifiedReviews from '@/components/VerifiedReviews.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -256,18 +257,26 @@ function bookService() {
         </div>
         <p v-else-if="!timeSlots.length" class="sdetail__slot-state">门店暂未安排时段</p>
         <div v-else class="sdetail__slots">
-          <button type="button"
-            v-for="slot in timeSlots"
+          <div v-for="slot in timeSlots" :key="slot.id" class="sdetail__slot-cell">
+            <button type="button"
             :disabled="!slot.available" :aria-pressed="preferredSlot === slot.id"
             @click="selectSlot(slot)"
-            :key="slot.id"
             class="sdetail__slot"
             :class="{ 'sdetail__slot--disabled': !slot.available }"
-          >
-            {{ slotText(slot) }}
-            <small v-if="slot.available">余 {{ slot.remaining }}</small>
-            <small v-else>{{ slot.started ? '已开始' : slot.paused ? '暂停预约' : '已约满' }}</small>
-          </button>
+            >
+              {{ slotText(slot) }}
+              <small v-if="slot.available">余 {{ slot.remaining }}</small>
+              <small v-else>{{ slot.started ? '已开始' : slot.paused ? '暂停预约' : (slot.waiting ? '已约满 · ' + slot.waiting + ' 人候补' : '已约满') }}</small>
+            </button>
+            <RouterLink
+              v-if="canJoinWaitlist(slot)"
+              class="sdetail__waitlist"
+              :to="waitlistConfirmLink({ serviceId: service.id, storeId: catalogStore.selectedStoreId, date: catalogStore.selectedSlotDate, slot })"
+              :aria-label="slotText(slot) + ' 已约满，登记候补'"
+            >
+              候补
+            </RouterLink>
+          </div>
         </div>
       </section>
 
@@ -614,6 +623,26 @@ function bookService() {
   border-color: var(--color-border-soft);
   background: var(--color-bg-deep);
   color: var(--color-text-tint);
+}
+
+.sdetail__slot-cell {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+}
+
+.sdetail__waitlist {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  border: 1px solid #e7c27c;
+  border-radius: var(--radius-sm);
+  background: #fff9ed;
+  color: #7a4f12;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
 }
 
 .sdetail__slot-state {

@@ -29,3 +29,19 @@ it('selects only editable cells, previews distinct defaults and clears a replace
   await view.setProps({ days: [...days] })
   expect(view.get('.publish').attributes('disabled')).toBeDefined()
 })
+
+it('keeps seats promised to waitlisted customers when previewing limits', async () => {
+  const waiting = { ...slot, id: 'w', capacity: 3, used: 1, held: 1, waiting: 2, remaining: 1 }
+  const cellsWithHolds = [{ date: '2027-01-02', slot: waiting }]
+  expect(previewLimits(cellsWithHolds, 1).problem).toContain('候补')
+  expect(previewLimits(cellsWithHolds, 4)).toMatchObject({ before: 1, after: 2, booked: 1, held: 1 })
+
+  const view = mount(WeeklyCapacity, {
+    props: { days: [{ date: '2027-01-02', label: '明天', weekday: '周六', slots: [waiting] }] }
+  })
+  expect(view.text()).toContain('候补 2')
+  expect(view.text()).toContain('保留 1')
+  await view.get('.day').trigger('click')
+  await view.get('input[type=number]').setValue(4)
+  expect(view.text()).toContain('候补保留名额')
+})

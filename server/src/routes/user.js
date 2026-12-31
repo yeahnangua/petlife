@@ -14,6 +14,7 @@ import {
   getUserBooking,
   listUserBookings
 } from '../controllers/userBookingController.js'
+import { joinWaitlist, leaveWaitlist, listWaitlist } from '../controllers/userWaitlistController.js'
 import {
   clearInvalidCartItems,
   createCartItem,
@@ -85,6 +86,9 @@ export function createUserRouter() {
   router.get('/bookings/:id', getUserBooking)
   router.post('/bookings/:id/cancel', cancelBooking)
   router.post('/bookings/:id/reschedule', rescheduleBooking)
+  router.get('/waitlist', listWaitlist)
+  router.post('/waitlist', joinWaitlist)
+  router.post('/waitlist/:id/leave', leaveWaitlist)
 
   return router
 }

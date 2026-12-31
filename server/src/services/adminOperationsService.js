@@ -1,4 +1,5 @@
 import { pickupStates, processPickup } from './storePickup.js'
+import { promoteWaitlist } from './bookingWaitlist.js'
 import { checkConfirmation } from '../utils/confirmation.js'
 import { bookingStart, scheduledAt } from '../utils/storeTime.js'
 import { pricingSnapshot } from '../utils/pricingSnapshot.js'
@@ -163,6 +164,9 @@ export function updateAdminBookingStatus(db, bookingId, payload) {
       status_label: BOOKING_STATUS_LABELS[targetStatus],
       updated_at: now()
     })
+    if (targetStatus === 'cancelled') {
+      promoteWaitlist(db, currentBooking.store_id, currentBooking.booking_date, currentBooking.time_slot_id, new Date())
+    }
 
     return getAdminBookingDetail(db, bookingId)
   }).immediate()

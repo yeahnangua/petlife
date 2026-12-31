@@ -191,6 +191,7 @@ describe('public catalog apis', () => {
         start_time: '10:00',
         capacity: 3,
         used: 0,
+        waiting: 0,
         remaining: 3,
         started: false,
         isAvailable: true
@@ -201,6 +202,7 @@ describe('public catalog apis', () => {
         start_time: '11:30',
         capacity: 1,
         used: 1,
+        waiting: 0,
         remaining: 0,
         started: false,
         isAvailable: false
@@ -211,6 +213,7 @@ describe('public catalog apis', () => {
         start_time: '14:30',
         capacity: 2,
         used: 0,
+        waiting: 0,
         remaining: 2,
         started: false,
         isAvailable: true

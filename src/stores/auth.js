@@ -17,11 +17,12 @@ import { useBookingStore } from './booking'
 import { useCartStore } from './cart'
 import { useCouponStore } from './coupons'
 import { useProfileStore } from './profile'
+import { useWaitlistStore } from './waitlist'
 
 export { MOBILE_TOKEN_STORAGE }
 
 function clearAccountState() {
-  for (const store of [useInboxStore, useAccountStore, useBookingStore, useCartStore, useCouponStore, useProfileStore]) {
+  for (const store of [useInboxStore, useAccountStore, useBookingStore, useCartStore, useCouponStore, useProfileStore, useWaitlistStore]) {
     store().$reset()
   }
 }

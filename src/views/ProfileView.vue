@@ -38,6 +38,7 @@ const calendarText = computed(() => {
 const edit = { path: '/profile/edit', query: { redirect: '/profile' } }
 const functions = [
   { label: '消息中心', icon: 'bell', to: '/inbox' },
+  { label: '我的候补', icon: 'clock', to: '/waitlist' },
   { label: '售后与咨询', icon: 'chat', to: '/support' },
   { label: '收藏与足迹', icon: 'heart', to: '/collection' },
   { label: '购物车', icon: 'cart', to: '/cart' },
