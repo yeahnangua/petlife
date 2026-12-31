@@ -196,6 +196,24 @@ export const routes = [
     meta: { title: '消息中心' }
   },
   {
+    path: '/returns',
+    name: 'returns',
+    component: () => import('@/shared/returns/ReturnList.vue'),
+    meta: { title: '我的退货' }
+  },
+  {
+    path: '/returns/new/:item',
+    name: 'return-apply',
+    component: () => import('@/shared/returns/ReturnDetail.vue'),
+    meta: { title: '申请退货' }
+  },
+  {
+    path: '/returns/:id',
+    name: 'return-detail',
+    component: () => import('@/shared/returns/ReturnDetail.vue'),
+    meta: { title: '退货进度' }
+  },
+  {
     path: '/support',
     name: 'support',
     component: () => import('@/shared/support/SupportList.vue'),

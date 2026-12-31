@@ -1,6 +1,7 @@
 import { careRouter } from './care.js'
 import { inboxRouter } from './inbox.js'
 import { supportRouter } from './support.js'
+import { returnsRouter } from './returns.js'
 import { writeReview } from '../controllers/reviewController.js'
 import { listFavorites, saveFavorites, deleteFavorite } from '../controllers/favoriteController.js'
 import { Router } from 'express'
@@ -45,6 +46,7 @@ export function createUserRouter() {
   router.use('/care', careRouter())
   router.use('/inbox', inboxRouter())
   router.use('/support', supportRouter())
+  router.use('/returns', returnsRouter())
   router.get('/favorites', listFavorites)
   router.post('/favorites', saveFavorites)
   router.delete('/favorites/:id', deleteFavorite)

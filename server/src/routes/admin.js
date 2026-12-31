@@ -2,6 +2,7 @@ import { success } from '../utils/apiResponse.js'
 import { markdownCatalog, markdown } from '../services/memberPrices.js'
 import { createRateLimiter } from '../middleware/rateLimit.js'
 import { supportRouter } from './support.js'
+import { returnsRouter } from './returns.js'
 import { listReviews, updateReview } from '../controllers/reviewController.js'
 import { Router } from 'express'
 import { getAdminDashboard } from '../controllers/adminDashboardController.js'
@@ -74,6 +75,7 @@ export function createAdminRouter() {
   router.delete('/session', sessions.logout)
   router.use(sessions.authorize)
   router.use('/support', supportRouter(true))
+  router.use('/returns', returnsRouter(true))
   router.get('/reviews', listReviews)
   router.put('/reviews/:id', updateReview)
   router.get('/dashboard', getAdminDashboard)

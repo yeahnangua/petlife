@@ -24,6 +24,7 @@ const links = [
   ['ready', '待自提', '/orders?status=readyForPickup', '单'],
   ['inTransit', '待收货', '/orders?status=pendingReceipt', '单'],
   ['support', '待回复', '/support', '条'],
+  ['returns', '退货待处理', '/returns?filter=mine', '单'],
   ['reviews', '待审核评价', '/reviews', '条'],
   ['lowStock', '低库存', '/products?stock=low', '款']
 ]

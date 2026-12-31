@@ -98,6 +98,20 @@ export function createAdminRouter(pinia) {
             meta: { title: '门店日程' }
           },
           {
+            path: 'returns',
+            name: 'returns',
+            component: () => import('../../../src/shared/returns/ReturnList.vue'),
+            props: { staff: true },
+            meta: { title: '退货管理' }
+          },
+          {
+            path: 'returns/:id',
+            name: 'return-detail',
+            component: () => import('../../../src/shared/returns/ReturnDetail.vue'),
+            props: { staff: true },
+            meta: { title: '处理退货' }
+          },
+          {
             path: 'support',
             name: 'support',
             component: () => import('../../../src/shared/support/SupportList.vue'),

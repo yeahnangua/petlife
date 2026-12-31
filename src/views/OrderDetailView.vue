@@ -15,6 +15,7 @@ import { useAccountStore } from '@/stores/account'
 import { cancelOrder, confirmReceipt, getOrderDetail } from '@/api/user'
 import { adaptOrder } from '@/adapters/order'
 import { formatCurrency } from '@/lib/pricing'
+import { returnLabels } from '@/shared/returns/returns'
 
 const route = useRoute()
 const router = useRouter()
@@ -156,6 +157,10 @@ onMounted(() => {
             <BuyAgain v-if="['completed','cancelled'].includes(order.status) && item.productId" :item="item">
               <RouterLink v-if="order.status === 'completed' && item.lineId" class="restock" :to="{ path: '/care', query: { line: item.lineId } }">
                 <IconSvg name="calendar" :size="15" />设补货提醒
+              </RouterLink>
+              <RouterLink v-if="order.status === 'completed' && item.lineId" class="restock"
+                :to="item.latestReturn ? '/returns/' + item.latestReturn.id : '/returns/new/' + item.lineId">
+                <IconSvg name="box" :size="15" />{{ item.latestReturn ? '退货 · ' + returnLabels[item.latestReturn.status] : '申请退货' }}
               </RouterLink>
             </BuyAgain>
             <MyReview v-if="order.status === 'completed' && item.lineId" kind="product"

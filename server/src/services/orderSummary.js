@@ -58,6 +58,14 @@ function mapOrder(row, rows, admin) {
 export function orderSummary(db, row, { admin = false } = {}) {
   const result = mapOrder(row, listOrderItemsByOrderId(db, row.id), admin)
   if (row.pickup_store) result.pickup = pickupDetail(db, row, admin)
+  if (row.status === 'completed') {
+    const cases = db.prepare(`SELECT ticket.id, ticket.item_id, ticket.status FROM product_returns ticket
+      JOIN order_items item ON item.id=ticket.item_id WHERE item.order_id=? ORDER BY ticket.id`).all(row.id)
+    const latest = new Map(cases.map(ticket => [ticket.item_id, ticket]))
+    for (const item of result.items) {
+      if (latest.has(item.id)) item.latest_return = latest.get(item.id)
+    }
+  }
   return result
 }
 

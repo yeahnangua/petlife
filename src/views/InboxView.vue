@@ -17,10 +17,13 @@ const labels = {
   'order.pendingReceipt': '订单已发货', 'order.completed': '订单已完成', 'order.cancelled': '订单已取消',
   'booking.pendingService': '到店时间已更改', 'booking.completed': '服务已完成', 'booking.cancelled': '预约已取消',
   'waitlist.offered': '候补名额已保留，请尽快确认',
+  'return.approved': '退货申请已通过，请查看交回方式',
+  'return.rejected': '退货申请未通过，请查看商家说明',
+  'return.received': '商家已验收退货，请查看处理结果',
   'product.price': '关注的商品已到目标价',
   'coupon.issued': '商家送你一张优惠券', 'product.restock': '等候的商品已到货'
 }
-const icons = { order: 'order', booking: 'calendar', waitlist: 'clock', product: 'box', support: 'chat', coupon: 'coupon' }
+const icons = { order: 'order', booking: 'calendar', waitlist: 'clock', product: 'box', support: 'chat', coupon: 'coupon', return: 'box' }
 const filter = computed(() => ['unread', 'watches', 'prices'].includes(route.query.filter) ? route.query.filter : 'all')
 const prices = computed(() => filter.value === 'prices')
 const watches = computed(() => prices.value || filter.value === 'watches')
@@ -36,7 +39,7 @@ function present(row) {
   const id = encodeURIComponent(row.source)
   const paths = {
     product: '/product/' + id, coupon: '/coupons', order: '/orders/' + id, booking: '/bookings/' + id,
-    support: '/support/' + kind + '/' + id, waitlist: '/waitlist'
+    support: '/support/' + kind + '/' + id, waitlist: '/waitlist', return: '/returns/' + id
   }
   const title = type === 'support' ? (action === 'close' ? '商家已结束咨询' : '商家回复了你的咨询') : labels[row.event]
   return { ...row, title, type, icon: icons[type], path: paths[type], time: formatStoreTime(row.created_at).slice(0, 16) }

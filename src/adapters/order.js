@@ -9,6 +9,7 @@ function adaptOrderItem(item = {}) {
   return {
     id: `${item.product_id}-${item.spec_label_snapshot}`,
     lineId: item.id,
+    latestReturn: item.latest_return,
     review: item.review,
     productId: item.product_id,
     title: item.product_title_snapshot,

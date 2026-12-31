@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
 import { updateSupport } from '../server/src/services/support.js'
+import { applyReturn } from '../server/src/services/productReturns.js'
 import { preview } from './local-preview.mjs'
 
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
@@ -10,6 +11,7 @@ const storefront = [
   '/login', '/', '/category', '/products', '/products?minPrice=0&maxPrice=100', '/products?pet=cat&q=无谷猫粮', '/compare', '/product/p-001', '/service', '/service/s-001', '/service/s-001?gallery',
   '/search', '/collection', '/replenishment', '/replenishment?picked', '/cart', '/order/confirm', '/orders', '/orders/order_001', '/inbox', '/inbox?filter=prices', '/product/p-001?watch=price', '/product/p-008',
   '/bookings/booking_001', '/booking/confirm?service=s-001', '/openings', '/waitlist', '/profile', '/profile/edit', '/member', '/addresses',
+  '/returns', '/returns/new/order_item_001',
   '/support', '/support/order/order_001', '/support/booking/booking_001', '/addresses/new', '/pets', '/care', '/care?line=order_item_001', '/coupons', '/ai-consult'
 ]
 const operations = [
@@ -135,6 +137,11 @@ async function audit(base, paths) {
 }
 
 try {
+  const ticket = applyReturn(db, 'u_demo_001', 'order_item_001', {
+    reason: '商品破损', previous: 0, quantity: 1, note: '包装情况' + 'a'.repeat(180)
+  })
+  storefront.push('/returns/' + ticket.id)
+  operations.push('/returns', '/returns/' + ticket.id)
   updateSupport(db, { user: 'u_demo_001' }, 'order', 'order_001', {
     revision: 0, action: 'message', topic: '配送问题', content: '请帮我查一下配送情况' + 'a'.repeat(200)
   })

@@ -35,6 +35,7 @@ function liveCounts(db) {
       (SELECT COUNT(*) FROM orders WHERE status = 'readyForPickup') AS ready,
       (SELECT COUNT(*) FROM bookings WHERE status = 'pendingService') AS bookings,
       (SELECT COUNT(*) FROM support_threads WHERE status='waiting') AS support,
+      (SELECT COUNT(*) FROM product_returns WHERE status IN ('requested','sent')) AS returns,
       (SELECT COUNT(*) FROM reviews WHERE status='pending') AS reviews,
       (SELECT COUNT(*) FROM categories) AS categories,
       (SELECT COUNT(*) FROM products) AS products,

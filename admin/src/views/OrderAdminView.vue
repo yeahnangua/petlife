@@ -67,6 +67,8 @@ const { query, records, searching, pages, goPage, selected, statusFilter, pendin
           <div class="operations-detail__header">
             <div>
               <h3>{{ operationsStore.currentOrder.order_no }}</h3>
+              <RouterLink v-if="operationsStore.currentOrder.status === 'completed'"
+                :to="{ path: '/returns', query: { q: operationsStore.currentOrder.order_no, filter: 'all' } }">查询退货记录</RouterLink>
               <p>{{ formatStoreTime(operationsStore.currentOrder.created_at) }}</p>
             </div>
             <StatusTag

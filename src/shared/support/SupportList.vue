@@ -40,6 +40,7 @@ watch(active, load, { immediate: true })
     <header>
       <div>
         <h2>{{ staff ? '售后工作台' : '我的咨询' }}</h2>
+        <RouterLink to="/returns">{{ staff ? '处理商品退货' : '查看退货进度' }} →</RouterLink>
         <p>{{ staff ? '按单号查找会话，打开后查看顾客留言。' : '从订单或预约详情联系商家。留言仅你和商家可见。' }}</p>
       </div>
       <button :disabled="loading" @click="load">刷新</button>
