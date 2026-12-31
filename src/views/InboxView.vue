@@ -57,7 +57,7 @@ async function load(append = false) {
     }
     const result = await getInbox({ filter: filter.value, before: append ? before.value : null })
     if (run !== current) return
-    inbox.update(result.unread, result.care_due)
+    inbox.update(result.unread, result.care_due, result.tasks)
     // New messages can arrive while paging. Keep the read boundary from the first page.
     if (!append) through.value = result.latest
     before.value = result.before
@@ -78,7 +78,7 @@ async function mark(row) {
     if (!row?.read_at) {
       const result = await readMessages(row ? { id: row.id } : { through: through.value })
       if (run !== current) return
-      inbox.update(result.unread, result.care_due)
+      inbox.update(result.unread, result.care_due, result.tasks)
     }
     if (row) await router.push(row.path)
     else await load()

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import HomeAgenda from '@/components/HomeAgenda.vue'
+import MemberActions from '@/components/MemberActions.vue'
 import { shelves } from '@/lib/home'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
@@ -112,6 +113,7 @@ watch([pet, shelf], ([value, next], [last]) => {
       <HomeAgenda />
     </div>
 
+    <MemberActions />
     <nav class="home__quick" aria-label="快捷入口">
       <button v-for="(entry, index) in quickEntries" :key="entry.id" type="button" class="home__quick-item"
         @click="entry.to ? router.push(entry.to) : browse(entry.path || '/products', entry.id)">

@@ -61,10 +61,13 @@ it('keeps return history private and prevents duplicates, stale decisions and ou
   await write(id, staff, 'approved', 1, { note: '' }).expect(400)
   await write(id, staff, 'approved', 1).expect(200)
   await write(id, customer, 'withdrawn', 1).expect(409)
+  const tasks = async () => (await request(app).get('/api/user/inbox/summary').set(customer).expect(200)).body.data.tasks
+  expect((await tasks()).returns).toEqual({ id, count: 1 })
   await write(id, staff, 'rejected', 1).expect(409)
   expect((await counts()).returns).toBe(0)
   await write(id, customer, 'sent', 2, { restocked: 1 }).expect(400)
   await write(id, customer, 'sent', 2).expect(200)
+  expect((await tasks()).returns).toBeNull()
   await write(id, customer, 'withdrawn', 3).expect(409)
   expect((await counts()).returns).toBe(1)
 })

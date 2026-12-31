@@ -18,8 +18,17 @@ function refreshInbox() {
 watch([() => auth.user?.id, () => route.name], ([id, name], [previous, from]) => {
   if (id !== previous || from === 'pet-profile' || ['home', 'profile'].includes(name)) refreshInbox()
 }, { immediate: true })
-onMounted(() => document.addEventListener('visibilitychange', refreshInbox))
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', refreshInbox))
+let refreshTimer
+onMounted(() => {
+  document.addEventListener('visibilitychange', refreshInbox)
+  refreshTimer = window.setInterval(() => {
+    if (['home', 'profile'].includes(route.name) && !inbox.active) refreshInbox()
+  }, 30000)
+})
+onBeforeUnmount(() => {
+  clearInterval(refreshTimer)
+  document.removeEventListener('visibilitychange', refreshInbox)
+})
 const query = ref('')
 const links = [
   ['home', '/', '首页'],
@@ -30,7 +39,8 @@ const links = [
 const active = computed(() => route.meta.tab || ({
   'product-list': 'category', compare: 'category', 'product-detail': 'category', search: 'category',
   openings: 'service', 'service-detail': 'service', 'booking-confirm': 'service',
-  'order-detail': 'orders', 'booking-detail': 'orders'
+  'order-detail': 'orders', 'booking-detail': 'orders', returns: 'orders', 'return-detail': 'orders',
+  'return-apply': 'orders', waitlist: 'service'
 })[route.name])
 const count = computed(() => auth.isAuthenticated ? cart.items.reduce((n, item) => n + (item.valid ? item.quantity : 0), 0) : 0)
 watch(() => route.query.q, (value) => { query.value = typeof value === 'string' ? value : '' }, { immediate: true })

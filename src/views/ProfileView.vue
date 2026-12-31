@@ -2,6 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import AccountQueue from '@/components/AccountQueue.vue'
+import MemberActions from '@/components/MemberActions.vue'
 import AvatarImage from '@/components/AvatarImage.vue'
 import FamilyPets from '@/components/FamilyPets.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -86,6 +87,7 @@ async function logout() {
             <RouterLink to="/member"><strong>¥{{ profile.stats.savedAmount }}</strong>用券节省</RouterLink>
           </div>
         </section>
+        <MemberActions />
         <section class="orders surface-card">
           <header>
             <h2>订单与预约</h2>
@@ -183,11 +185,14 @@ header a, header button { min-height: 42px; font-size: 13px; color: var(--color-
   .orders .queue { padding: 16px 0 25px; }
   .care { padding: 20px 24px; }
   h2 { font-size: 20px; }
-  .functions nav { grid-template-columns: repeat(8,minmax(0,1fr)); padding: 13px 20px 25px; }
+  .functions nav { grid-template-columns: repeat(5,minmax(0,1fr)); padding: 13px 20px 25px; }
   .functions nav button, .benefits a, header a, .care p { font-size: 14px; }
   .functions nav span { width: 52px; height: 52px; border-radius: 19px; }
   .benefits { padding: 19px 0; }
   .benefits strong { font-size: 25px; }
+}
+@media (min-width: 1100px) {
+  .functions nav { grid-template-columns: repeat(10,minmax(0,1fr)); }
 }
 @container (min-width: 455px) {
   .hero { padding-inline: 6%; gap: 16px; }

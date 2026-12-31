@@ -95,7 +95,7 @@ describe('waitlist timing and lookup helpers', () => {
       serviceId: 's-001', storeId: 'store-1', date: '2027-01-03', slot: full
     })).toEqual({
       path: '/booking/confirm',
-      query: { service: 's-001', store: 'store-1', date: '2027-01-03', slot: 't-2', start: '11:30' }
+      query: { service: 's-001', store: 'store-1', date: '2027-01-03', slot: 't-2', start: '11:30', join: '1' }
     })
     expect(waitlistConfirmLink({ serviceId: 's-001', storeId: 'store-1', date: '', slot: full }))
       .toEqual({ path: '/service' })

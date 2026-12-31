@@ -17,6 +17,7 @@ import { cancelUserBooking, createUserBooking, rescheduleUserBooking } from '../
 import { updateAdminBookingStatus } from '../src/services/adminOperationsService.js'
 import { slotAvailability, schedule, changeLimit, changeWeekLimits } from '../src/services/storeSchedule.js'
 import { getStoreSlots } from '../src/services/catalogService.js'
+import { inboxSummary, listInbox } from '../src/services/inbox.js'
 import { deleteAdminStore, deleteAdminTimeSlot } from '../src/services/adminCatalogService.js'
 
 const STORE = 'store-1'
@@ -245,6 +246,18 @@ describe('booking waitlist', () => {
     })
     expect(slotAt(db)).toMatchObject({ used: 1, held: 0, remaining: 0 })
     expect(detail(db, 'u_a', entry.id)).toMatchObject({ status: 'booked', booking_id: original })
+  })
+
+  it('lists a newly released seat and the matching private notice on the first inbox read', () => {
+    const { db } = createSeededDb(cleanups)
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    addUser(db, 'u_a')
+    join(db, 'u_a')
+    db.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(fill)
+    const result = listInbox(db, 'u_a', {})
+    expect(result.list[0].event).toBe('waitlist.offered')
+    expect(result.tasks.seats).toEqual({ count: 1, deadline: expect.any(String) })
+    expect(inboxSummary(db, 'u_c').tasks.seats).toBeNull()
   })
 
   it('hands an unclaimed offer to the next waiter when the first one leaves', () => {

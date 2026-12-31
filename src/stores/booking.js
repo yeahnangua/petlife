@@ -44,7 +44,7 @@ export const useBookingStore = defineStore('booking', {
         return false
       }
       const slot = state.timeSlots.find((item) => item.id === state.slotId)
-      return Boolean(slot && (slot.available || currentOffer(state)))
+      return Boolean(slot && !slot.started && !slot.paused && (slot.available || currentOffer(state)))
     },
     selectedOffer(state) {
       return currentOffer(state)

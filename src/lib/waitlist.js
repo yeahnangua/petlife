@@ -60,6 +60,7 @@ export function waitlistConfirmLink({ serviceId, storeId, date, slot }) {
       store: storeId,
       date,
       slot: slot.id,
+      join: '1',
       ...(slot.start ? { start: slot.start } : {})
     }
   }

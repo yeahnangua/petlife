@@ -1,5 +1,6 @@
 import { careSummary } from './petCare.js'
 import { AppError } from '../utils/appError.js'
+import { reconcileWaitlist } from './bookingWaitlist.js'
 
 const pageSize = 20
 
@@ -11,10 +12,26 @@ function positiveId(value) {
 }
 
 export function inboxSummary(db, user) {
+  const now = new Date()
+  const hasQueue = db.prepare(`SELECT 1 FROM booking_waitlist WHERE user_id=?
+    AND status IN ('offered','waiting') LIMIT 1`).get(user)
+  if (hasQueue) reconcileWaitlist(db, now)
+  const seats = hasQueue && db.prepare(`SELECT COUNT(*) AS count, MIN(expires_at) AS deadline
+    FROM booking_waitlist WHERE user_id=? AND status='offered'`).get(user)
+  const returns = db.prepare(`SELECT COUNT(*) AS count, MIN(ticket.id) AS id FROM product_returns ticket
+    JOIN order_items item ON item.id=ticket.item_id JOIN orders ON orders.id=item.order_id
+    WHERE orders.user_id=? AND ticket.status='approved'`).get(user)
   const care = careSummary(db, user)
   const messages = db.prepare(`SELECT COUNT(*) AS unread, COALESCE(MAX(id),0) AS latest
     FROM inbox WHERE user_id=? AND read_at IS NULL`).get(user)
-  return { ...messages, care_due: care.overdue + care.today }
+  return {
+    ...messages, care_due: care.overdue + care.today,
+    tasks: {
+      server_time: now.getTime(),
+      seats: seats?.count ? seats : null,
+      returns: returns.count ? returns : null
+    }
+  }
 }
 
 export function listInbox(db, user, { before, filter = 'all' }) {
@@ -25,12 +42,13 @@ export function listInbox(db, user, { before, filter = 'all' }) {
     params.before = positiveId(Number(before))
   }
   return db.transaction(() => {
+    const summary = inboxSummary(db, user)
     const list = db.prepare(`SELECT id, event, source, summary, created_at, read_at FROM inbox
       WHERE user_id=@user ${filter === 'unread' ? 'AND read_at IS NULL' : ''}
       ${params.before ? 'AND id<@before' : ''} ORDER BY id DESC LIMIT @limit`).all(params)
     const more = list.length > pageSize
     if (more) list.pop()
-    return { ...inboxSummary(db, user), list, before: more ? list.at(-1).id : null }
+    return { ...summary, list, before: more ? list.at(-1).id : null }
   })()
 }
 

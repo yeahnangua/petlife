@@ -3,10 +3,11 @@ import CheckoutCoupons from '@/components/CheckoutCoupons.vue'
 import { bestSaving } from '@/lib/couponChoice'
 import { sameOpening, selection } from '@/lib/openings'
 import { slotText } from '@/lib/storeTime'
-import { activeOffer, activeWaiting, countdown, offerSecondsLeft } from '@/lib/waitlist'
+import { activeOffer, activeWaiting, canJoinWaitlist as acceptsQueue, countdown, offerSecondsLeft, waitlistTime } from '@/lib/waitlist'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PetCard from '@/components/PetCard.vue'
 import PriceText from '@/components/PriceText.vue'
@@ -42,8 +43,11 @@ function slotSelectable(slot) {
   return Boolean(slot && !slot.started && !slot.paused && (slot.available || offerForSlot(slot)))
 }
 function canJoinWaitlist(slot) {
-  return Boolean(slot && !slot.started && !slot.paused && !slot.available && !offerForSlot(slot) && !waitingForSlot(slot))
+  return acceptsQueue(slot) && !offerForSlot(slot) && !waitingForSlot(slot)
 }
+const leaving = ref(null)
+const requestedQueue = computed(() => route.query.join === '1' && bookingStore.timeSlots.find(slot =>
+  sameOpening(selection(route.query), bookingStore.storeId, bookingStore.date, slot) && canJoinWaitlist(slot)))
 const selectedSlot = computed(() => {
   const slot = bookingStore.timeSlots.find(row => row.id === bookingStore.slotId)
   return slotSelectable(slot) ? slot : undefined
@@ -51,6 +55,7 @@ const selectedSlot = computed(() => {
 const selectedOffer = computed(() => bookingStore.selectedOffer)
 const waitlistBusy = ref(null)
 const waitlistMessage = ref('')
+watch(() => [bookingStore.storeId, bookingStore.date], () => { waitlistMessage.value = '' })
 const now = ref(Date.now())
 const selectedOfferLeft = computed(() => selectedOffer.value ? offerSecondsLeft(selectedOffer.value.expires_at, now.value + waitlist.clockOffset) : 0)
 const hasWaitlistSlots = computed(() => bookingStore.timeSlots.some(slot => canJoinWaitlist(slot) || waitingForSlot(slot)))
@@ -67,8 +72,14 @@ function tick() {
 }
 async function refreshOffers() {
   await waitlist.fetch()
-  if (bookingStore.serviceId && bookingStore.storeId && bookingStore.date) {
+  if (mounted && bookingStore.serviceId && bookingStore.storeId && bookingStore.date) {
     await bookingStore.fetchSlots({ autoSelect: false })
+  }
+}
+function resumeOffers() {
+  if (!document.hidden && !preparing.value && !bookingStore.submitting && !waitlistBusy.value) {
+    now.value = Date.now()
+    refreshOffers()
   }
 }
 async function onJoinWaitlist(slot) {
@@ -76,16 +87,19 @@ async function onJoinWaitlist(slot) {
   waitlistBusy.value = slot.id
   waitlistMessage.value = ''
   try {
-    await bookingStore.joinWaitlist(slot.id)
-    const mine = waitingForSlot(slot)
-    waitlistMessage.value = slotText(slot) + ' 已加入候补' + (mine?.position ? '，当前第 ' + mine.position + ' 位' : '')
+    const mine = await bookingStore.joinWaitlist(slot.id)
+    if (bookingStore.storeId !== mine.store_id || bookingStore.date !== mine.booking_date) return
+    waitlistMessage.value = mine.status === 'offered' ? '名额已保留，请选择时段完成预约'
+      : slotText(slot) + ' 已加入候补，当前第 ' + mine.position + ' 位'
   } catch (error) {
     waitlistMessage.value = error?.message || '加入候补失败，请稍后再试'
+    if (error.status === 409) await refreshOffers()
   } finally {
     waitlistBusy.value = null
   }
 }
 async function onLeaveWaitlist(entry) {
+  leaving.value = null
   if (!entry || waitlistBusy.value) return
   waitlistBusy.value = entry.time_slot_id
   waitlistMessage.value = ''
@@ -183,6 +197,7 @@ async function prepare(reload = false) {
       couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service', offers: 1 })
     ])
     await bookingStore.fetchSlots({ autoSelect: !reload && !draft && !pet && !slot })
+    if (requestedQueue.value && !bookingStore.slotId) bookingStore.error = ''
     if (!selectedPet.value) bookingStore.setPet(null)
     if (reload || (!draft && typeof pet === 'string')) bookingStore.slotId = null
     else if (slot && selectedSlot.value && !sameOpening(selection(choice), bookingStore.storeId, bookingStore.date, selectedSlot.value)) {
@@ -196,11 +211,13 @@ async function prepare(reload = false) {
 }
 onMounted(() => {
   clockTimer = setInterval(tick, 1000)
+  document.addEventListener('visibilitychange', resumeOffers)
   prepare()
 })
 onBeforeUnmount(() => {
   mounted = false
   clearInterval(clockTimer)
+  document.removeEventListener('visibilitychange', resumeOffers)
 })
 
 const currentService = computed(() => bookingStore.currentService)
@@ -255,6 +272,9 @@ async function submitBooking() {
 
 <template>
   <div class="booking page-pad page-with-submit-bar">
+    <ConfirmDialog v-if="leaving" open danger title="确认取消候补？" confirm-label="确认退出"
+      :desc="leaving.store_name + ' · ' + waitlistTime(leaving) + '，再次登记需要重新排队。'"
+      @cancel="leaving = null" @confirm="onLeaveWaitlist(leaving)" />
     <p v-if="preparing" role="status">正在确认门店和可预约时段…</p>
     <EmptyState v-else-if="storeError" title="暂时无法核对预约信息" :description="storeError"
       action-label="重新查询门店" @action="prepare(Boolean(stale))" />
@@ -355,6 +375,9 @@ async function submitBooking() {
             暂无可用时段，点击重新查询
           </button>
           <div v-else class="booking__slots">
+            <p v-if="requestedQueue && !bookingStore.slotId" class="booking__target">
+              {{ slotText(requestedQueue) }} 已约满，可以登记候补或选择其他时段。
+            </p>
             <div v-for="slot in bookingStore.timeSlots" :key="slot.id" class="booking__slot-cell">
               <button
                 type="button"
@@ -376,25 +399,29 @@ async function submitBooking() {
                 v-if="canJoinWaitlist(slot)"
                 type="button"
                 class="booking__waitlist"
-                :disabled="waitlistBusy === slot.id"
+                :class="{ 'booking__waitlist--target': requestedQueue?.id === slot.id }"
+                :aria-label="slotText(slot) + ' 登记候补'"
+                :disabled="Boolean(waitlistBusy)"
                 @click="onJoinWaitlist(slot)"
               >
-                {{ waitlistBusy === slot.id ? '加入中…' : '候补' }}
+                {{ waitlistBusy === slot.id ? '加入中…' : '登记候补' }}
               </button>
               <button
                 v-else-if="waitingForSlot(slot)"
                 type="button"
                 class="booking__waitlist booking__waitlist--on"
-                :disabled="waitlistBusy === slot.id"
+                :disabled="Boolean(waitlistBusy)"
                 :aria-label="slotText(slot) + ' 候补第 ' + waitingForSlot(slot).position + ' 位，点击取消'"
-                @click="onLeaveWaitlist(waitingForSlot(slot))"
+                @click="leaving = waitingForSlot(slot)"
               >
                 {{ waitlistBusy === slot.id ? '处理中…' : '第 ' + waitingForSlot(slot).position + ' 位 · 取消' }}
               </button>
             </div>
           </div>
-          <p v-if="waitlistMessage" class="booking__waitlist-note" role="status">{{ waitlistMessage }}</p>
-          <p v-if="selectedOffer" class="booking__offer" role="status">
+          <p v-if="waitlistMessage" class="booking__waitlist-note" role="status">
+            {{ waitlistMessage }} <RouterLink to="/waitlist">查看我的候补 →</RouterLink>
+          </p>
+          <p v-if="selectedOffer" class="booking__offer">
             候补名额已为你保留，请在 <strong>{{ countdown(selectedOfferLeft) }}</strong> 内提交预约
           </p>
           <p v-if="hasWaitlistSlots" class="booking__waitlist-help">
@@ -716,6 +743,7 @@ async function submitBooking() {
 }
 
 .booking__waitlist {
+  min-height: 40px;
   padding: 5px 6px;
   border: 1px dashed var(--color-primary-soft);
   border-radius: 10px;
@@ -727,6 +755,16 @@ async function submitBooking() {
   font-variant-numeric: tabular-nums;
 }
 
+.booking__target {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff4df;
+  color: #6e4a12;
+  font-size: 14px;
+}
+.booking__waitlist--target { background: var(--color-primary-deep); color: white; border-style: solid; }
+.booking__waitlist-note a { text-decoration: underline; text-underline-offset: 3px; }
 .booking__waitlist--on {
   border-style: solid;
   border-color: #e8c786;
