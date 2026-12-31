@@ -20,7 +20,7 @@
     <img src="https://img.shields.io/badge/Vue.js-3.5-42B883?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3.5" />
     <img src="https://img.shields.io/badge/Node.js-Express-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js + Express" />
     <img src="https://img.shields.io/badge/Database-SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite" />
-    <img src="https://img.shields.io/badge/AI-LLM_%2B_MobileNet-7C3AED?style=flat-square&logo=tensorflow&logoColor=white" alt="AI Enhanced" />
+    <img src="https://img.shields.io/badge/AI-DeepSeek_Flash-7C3AED?style=flat-square" alt="AI Enhanced" />
     <img src="https://img.shields.io/badge/Test-Vitest_%2B_Supertest-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest + Supertest" />
   </p>
 </div>
@@ -62,9 +62,9 @@ PetLife 让养宠家庭在同一个商城选购用品、查看会员价变化、
 ### 2. AI 能力进入真实业务流程
 
 - **目录约束型 AI 导购**：服务端向模型提供当前商品上下文和真实商品目录，要求结构化 JSON；模型返回的商品 ID 会再次回查数据库，并过滤不存在、下架或售罄商品。
-- **混合式视觉搜索**：浏览器侧使用 TensorFlow.js / MobileNet 完成本地识别，服务端补充视觉语义；最终融合 AI 相似度、识别相似度与图片相似度，并展示可解释的推荐理由。
+- **拍照搜商品**由 DeepSeek Flash 一次比对用户照片和全店上架商品的图文资料，返回匹配度与理由。服务端复核商品状态和库存，展示最多 6 件可购买的商品。
 - **结构化运营内容生成**：后台可生成商品标签、摘要、适用说明、规格 JSON 与服务资料；输出需经过字段长度、数组数量和 JSON 结构校验，只回填表单，不绕过人工确认直接写库。
-- **可降级设计**：模型调用具备超时、重试与错误转换；云端视觉服务不可用时仍保留本地识别和目录匹配能力，核心商城与预约流程不依赖 AI 密钥。
+- **图搜异常处理**会提示用户重试或改用关键词搜索。每次确认只发起一次模型请求，商城交易和预约可以独立运行。
 
 ### 3. 以事务和快照保证业务一致性
 
@@ -91,7 +91,6 @@ flowchart LR
 
     Mobile --> Routes
     Admin --> Routes
-    Mobile -. "本地视觉推理" .-> MobileNet["TensorFlow.js<br/>MobileNet"]
 
     subgraph Backend["Node.js / Express"]
       Routes["Routes<br/>public · auth · user · admin · wechat"] --> Controllers["Controllers"]
@@ -101,7 +100,8 @@ flowchart LR
 
     Repositories --> SQLite[("SQLite")]
     Services --> Uploads["File Uploads"]
-    Services -. "受控 JSON 调用" .-> LLM["OpenAI-compatible LLM<br/>文本 / 视觉模型"]
+    Services -. "导购与运营内容" .-> LLM["OpenAI-compatible LLM"]
+    Services -. "查询照片与全店商品图文" .-> Flash["DeepSeek Flash"]
 ```
 
 ### API 边界
@@ -196,6 +196,10 @@ flowchart LR
 
 输入关键词时只取前 5 条联想结果。列表为空时，搜索页和分类页会显示能找到商品的调整建议和件数。4 到 8 个连续汉字还会尝试拆成两个关键词，例如「无谷 猫粮」。选择建议后只调整对应条件，保留宠物类型、排序和其他筛选。
 
+用户预览照片并确认后，浏览器将压缩后的照片提交给服务端。服务端读取当前上架且分类可见的全部商品，逐件附上封面、相册、说明和规格，同一件商品的相同图片地址只发送一次。标为售罄的商品也参与比对，结果只展示有货商品。识别标签用于展示和本机历史记录，匹配度由模型直接给出。
+
+图搜固定使用 DeepSeek 官方的 `deepseek-flash`。单次请求最多包含 600 张图（含查询照片），应用将请求体限制为 48 MiB。超过任一上限时会提示用户改用关键词搜索。个别商品图读取失败时，服务端仍会发送该商品的描述，并在页面提示缺图数量。全部商品图读取失败时会提示稍后重试。
+
 迁移会为已有商品建立 `product_search` 检索文本表，商品编辑后由 SQLite 触发器同步更新。分类名称在查询时实时读取。用 `npm run test:discovery` 验证键盘选购、改名和空结果提示。用 `node scripts/catalog-benchmark.mjs` 在临时商品库对比各查询的服务端中位耗时和 JSON 大小，结果不含网络传输及浏览器渲染。
 
 ## 技术栈
@@ -206,7 +210,7 @@ flowchart LR
 | 管理端 | Vue 3、Vite、Vue Router、Pinia | 独立桌面端 SPA、登录守卫、表格与表单管理。 |
 | 服务端 | Node.js、Express、Multer | REST API、鉴权、中间件、图片上传与领域服务。 |
 | 数据层 | SQLite、better-sqlite3 | 文件型部署、同步事务、迁移与种子数据。 |
-| 智能能力 | OpenAI-compatible Chat API、TensorFlow.js、MobileNet | AI 咨询、结构化草稿、视觉识别与相似度排序。 |
+| 智能能力 | OpenAI-compatible Chat API、DeepSeek Flash、Sharp | AI 咨询、结构化草稿、视觉识别与相似度排序。 |
 | 质量保障 | Vitest、Vue Test Utils、Supertest、Playwright | 单元 / 组件 / API 测试与真实页面验收。 |
 
 ## 项目结构
@@ -229,7 +233,7 @@ petlife/
 │   ├── src/repositories/        # 数据访问
 │   ├── src/db/                  # SQLite 迁移与种子数据
 │   └── tests/                   # API / 业务测试
-├── public/                      # 公共图片与本地 MobileNet 模型
+├── public/                      # 公共图片和静态资源
 ├── docs/                        # 设计记录与 README 展示素材
 └── package.json                 # 根项目脚本
 ```
@@ -259,7 +263,7 @@ npm --prefix server ci
 npm run demo
 ```
 
-预览服务器只监听本机。使用终端打印的两个地址分别打开商城和后台。商城可使用测试登录。按 Ctrl+C 退出会清理临时数据。
+预览服务器只监听本机。使用终端打印的两个地址分别打开商城和后台。商城可使用测试登录。已配置 DeepSeek 密钥时，在预览中确认识别会向官方接口发送照片和演示商品图文。按 Ctrl+C 退出会清理临时数据。
 
 ### 3. 配置开发环境
 
@@ -278,9 +282,11 @@ cp -n .env.example .env
 | `UPLOAD_DIR` | 上传目录 | `./uploads` |
 | `BASE_URL` | 服务端公开地址 | `http://127.0.0.1:8787` |
 | `MOBILE_APP_URL` | 移动端地址，供 OAuth 回跳 | `http://127.0.0.1:5173/` |
-| `SILICONFLOW_API_KEY` | OpenAI 兼容模型密钥，可选 | 留空时不启用云端 AI |
+| `SILICONFLOW_API_KEY` | 导购与运营内容生成密钥 | 可选 |
+| `IMAGESEARCH_API_KEY` | 拍照搜索专用的 DeepSeek 密钥 | 缺省时读取 `DEEPSEEK_API_KEY` |
+| `IMAGESEARCH_TIMEOUT_MS` | 图搜模型请求超时毫秒数 | 默认沿用 `AI_TIMEOUT_MS` |
 
-还可按需配置 `SILICONFLOW_MODEL`、`SILICONFLOW_BASE_URL`、`IMAGESEARCH_*`、`VISION_*` 与 `WECHAT_OFFICIAL_ACCOUNT_*`。请勿将真实密钥提交到版本库。
+还可按需配置 `SILICONFLOW_MODEL`、`SILICONFLOW_BASE_URL` 与 `WECHAT_OFFICIAL_ACCOUNT_*`。请勿将真实密钥提交到版本库。
 
 微信一键登录需要配置公众号 OAuth。演示登录单独使用内置测试账号。服务端启动时自动执行迁移，启用演示登录且数据库为空时会装入演示数据。数据库与上传目录的相对路径均以 `server/` 为起点。
 
@@ -340,7 +346,7 @@ SMOKE_BROWSER=webkit npm run test:schedule
 - 商城和管理后台分别构建，各自维护路由、布局和会话。
 - 服务端保管模型密钥，校验模型输出，并核对返回的商品是否仍可购买。
 - 订单与预约保留创建时的快照。后续修改商品、价格、宠物或门店资料不会覆盖历史记录。
-- 本地演示登录可在没有微信公众号配置时跑通交易和预约。图搜支持本地识别。
+- 本地演示登录可在没有微信公众号配置时跑通交易和预约。拍照搜索需要服务端配置 DeepSeek 密钥。
 
 ## 后续演进
 

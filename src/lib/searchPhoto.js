@@ -1,4 +1,4 @@
-// Re-encode the pixels before any storage or optional vision request.
+// Re-encode the pixels before preview, storage or upload.
 // Never use the original as a fallback when canvas export fails.
 export async function prepareSearchPhoto(file) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {

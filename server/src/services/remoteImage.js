@@ -57,9 +57,10 @@ function parseUrl(value, base) {
   return url
 }
 
-export async function readRemoteImage(source, { allowPrivateImageUrls }, maxBytes, request = readResponse) {
+export async function readRemoteImage(source, { allowPrivateImageUrls, signal: parentSignal }, maxBytes, request = readResponse) {
   let url = parseUrl(source)
-  const signal = AbortSignal.timeout(10_000)
+  const timeout = AbortSignal.timeout(10_000)
+  const signal = parentSignal ? AbortSignal.any([parentSignal, timeout]) : timeout
   const options = { agent: false, signal, lookup: allowPrivateImageUrls ? lookup : publicLookup }
   for (let hop = 0; hop <= 3; hop++) {
     const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')

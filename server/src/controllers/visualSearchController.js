@@ -1,40 +1,22 @@
 import { getVisualCatalog } from '../services/catalogService.js'
-import { scoreVisualSearchSimilarity } from '../services/visualSearchAiService.js'
-import { recognizeVisualSearchImage } from '../services/visualSearchVisionService.js'
+import { searchByPhoto } from '../services/visualSearchAiService.js'
 import { success } from '../utils/apiResponse.js'
 
-export async function scoreVisualSearch(req, res, next) {
-  try {
-    const data = await scoreVisualSearchSimilarity({
-      config: req.app.locals.config,
-      chatClient: req.app.locals.visualSearchAiChatClient ?? req.app.locals.aiChatClient,
-      body: req.body
-    })
-
-    res.json(success(data))
-  } catch (error) {
-    next(error)
-  }
-}
-
 export async function recognizeVisualSearch(req, res, next) {
+  const controller = new AbortController()
+  const cancel = () => controller.abort()
+  res.once('close', cancel)
   try {
-    const data = await recognizeVisualSearchImage({
-      config: req.app.locals.config,
-      chatClient: req.app.locals.visionChatClient,
-      body: req.body
+    const { config, db, visualSearchAiChatClient } = req.app.locals
+    const data = await searchByPhoto({
+      db, config, chatClient: visualSearchAiChatClient, body: req.body, signal: controller.signal
     })
-
-    res.json(success(data))
+    if (!res.destroyed) res.json(success(data))
   } catch (error) {
-    next(error)
+    if (!res.destroyed) next(error)
+  } finally {
+    res.off('close', cancel)
   }
-}
-
-export function getVisualSearchOptions(req, res) {
-  const config = req.app.locals.config
-  res.set('Cache-Control', 'no-store')
-  res.json(success({ vision: Boolean(config.visionApiKey), scoring: Boolean(config.imageSearchApiKey) }))
 }
 
 export function visualCatalog(req, res) {

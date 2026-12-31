@@ -1,6 +1,6 @@
 /**
  * 商品 mock
- * 前台图搜直接使用这份数据；后端 seed 中保留同款商品和配图。
+ * 用于初始化演示商品和配图。
  */
 
 const productImage = (key) => `/images/products/${key}.svg`

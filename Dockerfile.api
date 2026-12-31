@@ -18,6 +18,8 @@ COPY server/package.json ./
 COPY server/src ./src
 # seed.js 引用了前端的 ../../../src/mocks/products.js，这个相对层级必须保留
 COPY src/mocks /app/src/mocks
+COPY src/lib/catalogImage.js /app/src/lib/catalogImage.js
+COPY public/images/products /app/public/images/products
 # 先建目录再 chown，命名卷首次创建时会继承这里的属主，node 用户才写得进去
 RUN mkdir -p /app/server/data /app/server/uploads && chown -R node:node /app
 USER node

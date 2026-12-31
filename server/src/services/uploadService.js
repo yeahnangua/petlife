@@ -6,7 +6,7 @@ import { readRemoteImage } from './remoteImage.js'
 
 export const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 
-function detectFormat(bytes) {
+export function detectFormat(bytes) {
   const match = (signature, offset = 0) => bytes.subarray(offset, offset + signature.length).equals(Buffer.from(signature))
   if (match([137, 80, 78, 71, 13, 10, 26, 10]) && match('IHDR', 12)) return ['image/png', 'png']
   if (match([255, 216, 255])) return ['image/jpeg', 'jpg']

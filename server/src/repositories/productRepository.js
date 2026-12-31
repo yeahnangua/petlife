@@ -132,7 +132,7 @@ export function listProducts(db, filters = {}, pagination = {}) {
 }
 
 // Scan in key order so sales or removals on earlier pages cannot shift the next page.
-// Photo matching has no use for detail galleries, variants or review aggregations.
+// The public preview only needs compact product records.
 export function listVisualProducts(db, after, limit) {
   const { clauses } = buildProductFilters({ available: true })
   clauses.push("p.cover_url <> ''")
@@ -149,6 +149,20 @@ export function listVisualProducts(db, after, limit) {
     total: after ? undefined : db.prepare('SELECT COUNT(*) ' + from).pluck().get(),
     next: rows.length > limit ? rows[limit - 1].id : null
   }
+}
+
+// One snapshot for the entire multimodal request, including variants and gallery photos.
+export function listPhotoSearchProducts(db, limit) {
+  const { clauses } = buildProductFilters()
+  return db.prepare(`
+    SELECT p.id, p.title, p.subtitle, p.pet_type, c.name AS category, p.cover_url,
+      p.summary_json, p.tags_json, p.suitable_text, p.specs_json,
+      (p.stock > 0 AND p.stock_status <> 'soldOut') AS available,
+      (SELECT json_group_array(image_url ORDER BY sort_order, id)
+       FROM product_images WHERE product_id = p.id) AS image_urls_json
+    FROM products p JOIN categories c ON c.id = p.category_id
+    WHERE ${clauses.join(' AND ')} ORDER BY p.id LIMIT ?
+  `).all(limit)
 }
 
 export function countAdminProducts(db, filters) {

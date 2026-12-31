@@ -1,230 +1,125 @@
+import { copyFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import request from 'supertest'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
-import { createDatabase } from '../src/db/index.js'
-import { migrate } from '../src/db/migrate.js'
-import { seed } from '../src/db/seed.js'
 import { createTestContext } from './helpers/createTestContext.js'
 
-function createSeededApp(cleanups, overrides = {}) {
-  const ctx = createTestContext()
-  cleanups.push(() => ctx.cleanup())
+const route = '/api/public/visual-search/recognize'
+const fixture = new URL('../../public/images/products/cat-food.webp', import.meta.url)
+const imageDataUrl = 'data:image/webp;base64,' + readFileSync(fixture).toString('base64')
+const empty = { content: '{"labels":[],"matches":[]}' }
 
-  const db = createDatabase(ctx.dbPath)
-  cleanups.push(() => db.close())
-
-  migrate(db)
-  seed(db)
-
-  const app = createApp({
-    adminKey: ctx.adminKey,
-    dbPath: ctx.dbPath,
-    uploadDir: ctx.uploadDir,
-    database: db,
-    aiApiKey: 'test-api-key',
-    aiModel: 'deepseek-test-model',
-    imageSearchApiKey: 'test-image-search-key',
-    imageSearchModel: 'image-search-test-model',
-    imageSearchBaseUrl: 'https://image-search.example.test/v1',
-    visionApiKey: 'test-vision-key',
-    visionModel: 'vision-test-model',
-    visionBaseUrl: 'https://vision.example.test/v1',
-    ...overrides
+describe('DeepSeek catalog image search', () => {
+  let ctx, app, db, chat
+  beforeEach(() => {
+    ctx = createTestContext()
+    chat = vi.fn().mockResolvedValue(empty)
+    app = createApp({ ...ctx, demoLoginEnabled: true, imageSearchApiKey: 'fixture', visualSearchAiChatClient: chat })
+    db = app.locals.db
   })
-
-  return { app, ctx, db }
-}
-
-describe('public visual search AI similarity api', () => {
-  const cleanups = []
 
   afterEach(() => {
-    while (cleanups.length > 0) {
-      cleanups.pop()()
-    }
+    vi.unstubAllGlobals()
+    db.close()
+    ctx.cleanup()
   })
 
-  it('asks the configured chat model to score product similarity from recognition labels and product text', async () => {
-    const aiChatClient = vi.fn()
-    const visualSearchAiChatClient = vi.fn(async () => ({
-      content: JSON.stringify({
-        labels: ['主粮包装'],
-        items: [
-          { id: 'p-001', aiSimilarity: 92 },
-          { id: 'p-004', aiSimilarity: 24 }
-        ]
-      }),
-      model: 'deepseek-test-model',
-      usage: { prompt_tokens: 120, completion_tokens: 32, total_tokens: 152 }
-    }))
-    const { app } = createSeededApp(cleanups, { aiChatClient, visualSearchAiChatClient })
-
-    const response = await request(app)
-      .post('/api/public/visual-search/similarity')
-      .send({
-        recognition: {
-          labels: ['tabby cat', 'packet package'],
-          keywords: ['tabby', 'cat', 'packet', 'package'],
-          petType: 'cat',
-          categoryHints: ['food', 'clean'],
-          displayLabels: ['猫粮', '主粮包装']
-        },
-        products: [
-          {
-            id: 'p-001',
-            title: '鲜肉全价猫粮',
-            subtitle: '低敏冷鲜配方',
-            tags: ['猫粮', '主粮'],
-            petType: 'cat',
-            category: 'food'
-          },
-          {
-            id: 'p-004',
-            title: '羽毛逗猫棒套装',
-            subtitle: '互动消耗',
-            tags: ['玩具', '逗猫']
-          }
-        ]
-      })
-
-    expect(response.status).toBe(200)
-    expect(response.body.data).toEqual({
-      aiSimilarities: {
-        'p-001': 92,
-        'p-004': 24
-      },
-      labels: ['主粮包装'],
-      model: 'deepseek-test-model',
-      usage: { prompt_tokens: 120, completion_tokens: 32, total_tokens: 152 }
-    })
-
-    expect(aiChatClient).not.toHaveBeenCalled()
-    expect(visualSearchAiChatClient).toHaveBeenCalledOnce()
-    const payload = visualSearchAiChatClient.mock.calls[0][0]
-    const promptText = payload.messages.map((item) => item.content).join('\n')
-
-    expect(payload.model).toBe('image-search-test-model')
-    expect(payload.responseFormat).toEqual({ type: 'json_object' })
-    expect(payload.thinking).toEqual({ type: 'disabled' })
-    expect(promptText).toContain('tabby cat')
-    expect(promptText).toContain('packet package')
-    expect(promptText).toContain('"petType":"猫咪"')
-    expect(promptText).toContain('"displayLabels":["猫粮","主粮包装"]')
-    expect(promptText).toContain('识别结果的展示标签、分类提示或适用宠物与商品明显一致')
-    expect(promptText).toContain('鲜肉全价猫粮')
-    expect(promptText).toContain('低敏冷鲜配方')
-    expect(promptText).toContain('猫粮')
-    expect(promptText).toContain('主粮')
-    expect(promptText).toContain('"categoryHints":["主粮","洗护"]')
-    expect(promptText).toContain('"category":"主粮"')
-    expect(promptText).not.toContain('"categoryHints":["food","clean"]')
-    expect(promptText).not.toContain('"category":"food"')
-    expect(promptText).not.toContain('reason')
-    expect(promptText).not.toContain('原因')
+  it('attaches the query, every published product, its variants, cover and gallery in one request', async () => {
+    copyFileSync(fixture, join(ctx.uploadDir, 'detail.webp'))
+    db.prepare('INSERT INTO product_images (id,product_id,image_url,sort_order) VALUES (?,?,?,1)')
+      .run('detail', 'p-001', '/uploads/detail.webp')
+    await request(app).post(route).send({ imageDataUrl, products: [{ id: 'forged' }] }).expect(200)
+    expect(chat).toHaveBeenCalledTimes(1)
+    const [payload] = chat.mock.calls[0]
+    expect(payload).toMatchObject({ model: 'deepseek-flash', responseFormat: { type: 'json_object' } })
+    const blocks = payload.messages[1].content
+    const photos = blocks.filter(b => b.type === 'image_url')
+    expect(photos).toHaveLength(16)
+    for (const photo of photos) expect(photo.image_url.url.startsWith('data:image/jpeg;base64,')).toBe(true)
+    const descriptions = blocks.slice(2).filter(b => b.type === 'text').map(b => JSON.parse(b.text))
+    expect(descriptions).toHaveLength(14)
+    expect(descriptions[0]).toMatchObject({ id: 'p-001', title: '鲜肉全价猫粮', available: true, imageCount: 2 })
+    expect(descriptions[0].specs.length).toBeGreaterThan(0)
+    expect(descriptions[0].summary.length).toBeGreaterThan(0)
+    expect(blocks.slice(3, 5).map(b => b.type)).toEqual(['image_url', 'image_url'])
+    expect(descriptions.find(p => p.id === 'p-008').available).toBe(false)
+    expect(descriptions.at(-1).id).toBe('p-014')
   })
 
-  it('keeps obvious category and pet matches out of extremely low AI scores', async () => {
-    const visualSearchAiChatClient = vi.fn(async () => ({
-      content: JSON.stringify({
-        labels: ['宠物玩具'],
-        items: [
-          { id: 'toy-dog', aiSimilarity: 5 },
-          { id: 'food-dog', aiSimilarity: 5 }
-        ]
-      }),
-      model: 'deepseek-test-model',
-      usage: null
-    }))
-    const { app } = createSeededApp(cleanups, { visualSearchAiChatClient })
-
-    const response = await request(app)
-      .post('/api/public/visual-search/similarity')
-      .send({
-        recognition: {
-          petType: 'dog',
-          categoryHints: ['toy'],
-          displayLabels: ['宠物玩具']
-        },
-        products: [
-          {
-            id: 'toy-dog',
-            title: '耐咬洁齿棒',
-            tags: ['狗玩具'],
-            petType: 'dog',
-            category: 'toy'
-          },
-          {
-            id: 'food-dog',
-            title: '低敏全犬种狗粮',
-            tags: ['狗粮'],
-            petType: 'dog',
-            category: 'food'
-          }
-        ]
-      })
-
-    expect(response.status).toBe(200)
-    expect(response.body.data.aiSimilarities).toMatchObject({
-      'toy-dog': 85,
-      'food-dog': 5
-    })
+  it('excludes hidden listings and disabled categories from the images and text', async () => {
+    db.exec("UPDATE categories SET is_enabled=0 WHERE id='cat-litter'")
+    db.exec("UPDATE products SET status='inactive' WHERE id='p-001'")
+    await request(app).post(route).send({ imageDataUrl }).expect(200)
+    const blocks = chat.mock.calls[0][0].messages[1].content.slice(2)
+    const products = blocks.filter(block => block.type === 'text').map(block => JSON.parse(block.text))
+    expect(products.map(item => item.id)).not.toContain('p-001')
+    expect(products.map(item => item.id)).not.toContain('p-003')
+    expect(blocks.filter(block => block.type === 'image_url')).toHaveLength(products.length)
   })
 
-  it('recognizes an uploaded product image with the compact vision model prompt', async () => {
-    const visionChatClient = vi.fn(async () => ({
-      content: [
-        '```json',
-        JSON.stringify({
-          labels: ['疯狂的小狗全价犬粮'],
-          keywords: ['狗粮', '小型犬'],
-          petType: 'dog',
-          categoryHints: ['food'],
-          displayLabels: ['鸡肉&鱼油']
-        }),
-        '```'
-      ].join('\n'),
-      model: 'vision-test-model',
-      usage: { prompt_tokens: 80, completion_tokens: 28, total_tokens: 108 }
-    }))
-    const { app } = createSeededApp(cleanups, { visionChatClient })
-
-    const response = await request(app)
-      .post('/api/public/visual-search/recognize')
-      .send({
-        imageDataUrl: 'data:image/png;base64,aGVsbG8='
-      })
-
-    expect(response.status).toBe(200)
-    expect(response.body.data).toEqual({
-      source: 'vision',
-      labels: ['疯狂的小狗全价犬粮'],
-      keywords: ['狗粮', '小型犬'],
-      petType: 'dog',
-      categoryHints: ['food'],
-      displayLabels: ['狗粮', '犬粮包装', '鸡肉&鱼油'],
-      model: 'vision-test-model',
-      usage: { prompt_tokens: 80, completion_tokens: 28, total_tokens: 108 }
+  it('uses the latest inventory and prices, ignores unknown IDs and never boosts low scores', async () => {
+    chat.mockImplementationOnce(() => {
+      db.exec("UPDATE products SET stock=0 WHERE id='p-001'")
+      db.exec("UPDATE products SET member_price=32 WHERE id='p-002'")
+      db.exec("UPDATE categories SET is_enabled=0 WHERE id='cat-litter'")
+      db.exec("UPDATE products SET stock=2,stock_status='inStock' WHERE id='p-008'")
+      return { content: JSON.stringify({
+        labels: ['小食', '小食', '冻干'],
+        matches: [
+          { id: 'p-001', score: 99 }, { id: 'p-003', score: 98 }, { id: 'p-008', score: 100 },
+          { id: 'p-002', score: 12 }, { id: 'unknown', score: 88 }, { id: 'p-004', score: 120 },
+          { id: 'p-002', score: 42, reason: '鸡肉小食', price: 1 }
+        ]
+      }) }
     })
+    const { body } = await request(app).post(route).send({ sampleCover: '/images/products/cat-food.webp' }).expect(200)
+    expect(body.data.labels).toEqual(['小食', '冻干'])
+    expect(body.data.matches).toHaveLength(1)
+    expect(body.data.matches[0]).toMatchObject({ score: 42, reason: '鸡肉小食', product: { id: 'p-002', member_price: 32 } })
+  })
 
-    expect(visionChatClient).toHaveBeenCalledOnce()
-    const payload = visionChatClient.mock.calls[0][0]
-    const promptText = payload.messages.map((message) => (
-      Array.isArray(message.content)
-        ? message.content.map((part) => part.text || '').join('\n')
-        : message.content
-    )).join('\n')
+  it('sends remaining images and the complete descriptions when a file is broken', async () => {
+    db.exec("UPDATE products SET cover_url='/uploads/missing.png' WHERE id='p-001'")
+    const { body } = await request(app).post(route).send({ imageDataUrl }).expect(200)
+    expect(body.data).toMatchObject({ matches: [], missingImages: 1 })
+    expect(JSON.parse(chat.mock.calls[0][0].messages[1].content[2].text)).toMatchObject({ id: 'p-001', imageCount: 1 })
+  })
 
-    expect(payload.model).toBe('vision-test-model')
-    expect(payload.maxTokens).toBeLessThanOrEqual(220)
-    expect(payload.temperature).toBe(0)
-    expect(payload.responseFormat).toEqual({ type: 'json_object' })
-    expect(payload.thinking).toEqual({ type: 'disabled' })
-    expect(payload.messages[1].content[1]).toEqual({
-      type: 'image_url',
-      image_url: { url: 'data:image/png;base64,aGVsbG8=' }
-    })
-    expect(promptText).toContain('最多 3 个')
-    expect(promptText).not.toContain('三个可能的物品')
-    expect(promptText).not.toContain('分析过程')
+  it('rejects invalid photos and arbitrary sample URLs before sending anything', async () => {
+    await request(app).post(route).send({ imageDataUrl: 'data:image/jpeg;base64,ZmFrZQ==' }).expect(400)
+    await request(app).post(route).send({ sampleCover: 'https://example.com/invalid.jpg' }).expect(400)
+    expect(chat).not.toHaveBeenCalled()
+  })
+
+  it('handles an empty catalog and rejects too many photos without partial matching', async () => {
+    db.exec('UPDATE products SET stock=0')
+    const { body } = await request(app).post(route).send({ imageDataUrl }).expect(200)
+    expect(body.data.matches).toEqual([])
+    db.exec("UPDATE products SET stock=1 WHERE id='p-001'")
+    const add = db.prepare("INSERT INTO product_images (id,product_id,image_url,sort_order) VALUES (?,'p-001',?,?)")
+    db.transaction(() => {
+      for (let i = 0; i < 599; i++) add.run('extra-' + i, '/uploads/' + i + '.png', i)
+    })()
+    await request(app).post(route).send({ imageDataUrl }).expect(413)
+    expect(chat).not.toHaveBeenCalled()
+  })
+
+  it('reports invalid JSON and missing configuration separately from no matches', async () => {
+    chat.mockResolvedValueOnce({ content: 'not JSON' })
+    await request(app).post(route).send({ imageDataUrl }).expect(502)
+    app.locals.config.imageSearchApiKey = ''
+    await request(app).post(route).send({ imageDataUrl }).expect(503)
+    expect(chat).toHaveBeenCalledTimes(1)
+  })
+
+  it('makes only one official API call even on upstream errors', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response('{"error":{"message":"private content"}}', { status: 500 }))
+    vi.stubGlobal('fetch', fetch)
+    const api = createApp({ ...ctx, database: db, imageSearchApiKey: 'fixture' })
+    const response = await request(api).post(route).send({ imageDataUrl }).expect(502)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch.mock.calls[0][0]).toBe('https://api.deepseek.com/chat/completions')
+    expect(response.text).not.toContain('private content')
   })
 })

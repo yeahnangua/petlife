@@ -18,7 +18,6 @@
 		match status 200 206 304
 	}
 	header /images/* Cache-Control "public, max-age=86400"
-	header /assets/mobilenet-v2/* Cache-Control "public, max-age=86400"
 	@entry path / /index.html /sw.js /offline.html /manifest.webmanifest
 	header @entry Cache-Control "no-cache"
 }

@@ -29,7 +29,7 @@ function parseJsonArray(value) {
   return JSON.parse(value)
 }
 
-function mapProduct(row) {
+export function mapProduct(row) {
   return {
     id: row.id,
     category_id: row.category_id,

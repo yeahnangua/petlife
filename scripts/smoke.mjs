@@ -8,7 +8,14 @@ import { preview } from './local-preview.mjs'
 const engine = process.env.SMOKE_BROWSER || 'chromium'
 const browserType = { chromium, firefox, webkit }[engine]
 if (!browserType?.launch) throw new Error('Choose chromium, firefox or webkit')
-const { shop, admin, ctx, db, close } = await preview()
+const photoCalls = []
+const { shop, admin, ctx, db, close } = await preview({
+  visualSearchAiChatClient: async ({ model, messages }) => {
+    const content = messages[1].content
+    photoCalls.push({ model, images: content.filter(block => block.type === 'image_url').length })
+    return { content: JSON.stringify({ labels: ['猫粮'], matches: [{ id: 'p-001', score: 98, reason: '包装与查询图一致' }] }) }
+  }
+})
 let browser
 
 const issues = []
@@ -51,29 +58,30 @@ try {
   const photoRequests = []
   photoPage.on('request', request => photoRequests.push(request.method() + ' ' + new URL(request.url()).pathname))
   await photoPage.goto(shop + '/search', { waitUntil: 'networkidle' })
-  assert.equal(photoRequests.some(url => url.includes('mobilenet-v2')), false)
+  assert.equal(photoRequests.some(url => url.startsWith('POST ')), false)
   await photoPage.locator('input[type=file]').setInputFiles({
     name: 'unreadable.png', mimeType: 'image/png', buffer: Buffer.from('invalid')
   })
   await photoPage.getByText('图片无法识别').waitFor()
   await photoPage.locator('input[type=file]').setInputFiles(resolve('public/images/products/cat-food.webp'))
   await photoPage.getByText('确认识别').waitFor()
-  assert.equal(photoRequests.some(url => url.includes('mobilenet-v2')), false)
+  assert.equal(photoRequests.some(url => url.startsWith('POST ')), false)
   await photoPage.getByText('确认识别').click()
   await photoPage.locator('.search__results').waitFor({ timeout: 60000 })
   assert.match(await photoPage.locator('.search__card h3').first().innerText(), /猫粮/)
-  assert.equal(photoRequests.some(url => url.startsWith('POST ')), false)
-  assert.ok(photoRequests.some(url => url.includes('/mobilenet-v2/group1-shard')))
+  assert.deepEqual(photoRequests.filter(url => url.startsWith('POST ')), ['POST /api/public/visual-search/recognize'])
+  assert.deepEqual(photoCalls, [{ model: 'deepseek-flash', images: 115 }])
+  await photoPage.getByText('包装与查询图一致').waitFor()
   const history = await photoPage.evaluate(() => JSON.parse(localStorage.petlifeVisualSearchHistory))
   assert.match(history[0].thumbUrl, /^data:image\/jpeg;base64,/)
   assert.ok(history[0].thumbUrl.length < 100000)
-  await checkPage(photoPage, 'local-vision')
+  await checkPage(photoPage, 'deepseek-vision')
   await photoPage.locator('.search__card').first().press('Enter')
   await photoPage.waitForURL('**/#/product/p-001')
-  assert.equal(photoRequests.filter(url => url === 'GET /api/public/visual-search/catalog').length, 2)
+  assert.equal(photoRequests.filter(url => url === 'GET /api/public/visual-search/catalog').length, 0)
   await photoPage.close()
   db.exec("DELETE FROM products WHERE id LIKE 'before-photo-%'")
-  console.log('Passed cross-page on-demand MobileNet, local photo recognition, compact history and keyboard navigation')
+  console.log('Passed single-request full catalog photo matching, compact history and keyboard navigation')
   // Exercise the intro and subsequent data changes with motion enabled.
   const category = await openPage(390, 844)
   await category.emulateMedia({ reducedMotion: 'no-preference' })

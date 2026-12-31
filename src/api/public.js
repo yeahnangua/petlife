@@ -51,20 +51,8 @@ export function recognizeVisualSearchImage(payload, { signal } = {}) {
   })
 }
 
-export function scoreVisualSearchProducts(payload, { signal } = {}) {
-  return request('/api/public/visual-search/similarity', {
-    signal,
-    method: 'POST',
-    body: payload
-  })
-}
-
 export function getReviews(kind, id, page) {
   return request(withQuery(`/api/public/reviews/${kind}/${encodeURIComponent(id)}`, { page }))
-}
-
-export function getVisualSearchOptions() {
-  return request('/api/public/visual-search/options')
 }
 
 export const getPriceHistory = id => request('/api/public/products/' + encodeURIComponent(id) + '/prices')

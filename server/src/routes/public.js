@@ -5,7 +5,7 @@ import { lookup } from '../controllers/favoriteController.js'
 import { Router } from 'express'
 import { createRateLimiter } from '../middleware/rateLimit.js'
 import { createAiConsult } from '../controllers/aiConsultController.js'
-import { visualCatalog, getVisualSearchOptions, recognizeVisualSearch, scoreVisualSearch } from '../controllers/visualSearchController.js'
+import { visualCatalog, recognizeVisualSearch } from '../controllers/visualSearchController.js'
 import {
   getProduct,
   getService,
@@ -33,9 +33,7 @@ export function createPublicRouter() {
   router.get('/stores/:id/slots', listStoreSlots)
   router.post('/ai-consult', createRateLimiter({ max: 20 }), createAiConsult)
   router.get('/visual-search/catalog', visualCatalog)
-  router.get('/visual-search/options', getVisualSearchOptions)
   router.post('/visual-search/recognize', createRateLimiter({ max: 20 }), recognizeVisualSearch)
-  router.post('/visual-search/similarity', createRateLimiter({ max: 40 }), scoreVisualSearch)
 
   return router
 }

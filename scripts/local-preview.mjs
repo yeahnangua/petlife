@@ -29,7 +29,7 @@ function samplePriceHistory(db) {
   }
 }
 
-export async function preview({ samplePrices = false } = {}) {
+export async function preview({ samplePrices = false, livePhotoSearch = false, visualSearchAiChatClient } = {}) {
   const ctx = createTestContext()
   ctx.adminKey = randomUUID()
   const servers = []
@@ -45,7 +45,9 @@ export async function preview({ samplePrices = false } = {}) {
 
   try {
     const api = createApp({
-      ...ctx, demoLoginEnabled: true, aiApiKey: '', imageSearchApiKey: '', visionApiKey: '',
+      ...ctx, demoLoginEnabled: true, aiApiKey: '',
+      ...(!livePhotoSearch && { imageSearchApiKey: visualSearchAiChatClient ? 'fixture' : '' }),
+      visualSearchAiChatClient,
       wechatOfficialAccountAppId: '', wechatOfficialAccountAppSecret: '', wechatOfficialAccountToken: ''
     })
     db = api.locals.db
@@ -78,7 +80,7 @@ export async function preview({ samplePrices = false } = {}) {
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
-  const { shop, admin, ctx, close } = await preview({ samplePrices: true })
+  const { shop, admin, ctx, close } = await preview({ samplePrices: true, livePhotoSearch: true })
   console.log('商城', shop + '/', '\n后台', admin + '/', '\n临时后台口令', ctx.adminKey)
   console.log('已启用独立演示数据，含模拟调价记录。按 Ctrl+C 退出并清理。')
   process.once('SIGINT', close)

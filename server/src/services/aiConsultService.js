@@ -273,11 +273,13 @@ async function requestChatCompletionOnce(config, payload) {
         response_format: payload.responseFormat,
         ...(payload.thinking ? { thinking: payload.thinking } : {})
       }),
-      signal: controller.signal
+      signal: payload.signal ? AbortSignal.any([payload.signal, controller.signal]) : controller.signal
     })
     const data = await parseJsonResponse(response)
 
     if (!response.ok) {
+      // An upstream error may echo part of an uploaded photo.
+      if (payload.containsImages) throw new AppError(502, 50200, '图片识别服务暂时不可用')
       logAiUpstreamError({ response, data, baseUrl, model: payload.model })
       throw createAiUpstreamError(response, data)
     }
@@ -307,19 +309,19 @@ async function requestChatCompletionOnce(config, payload) {
   }
 }
 
-export function createSiliconFlowChatClient(config) {
+export function createSiliconFlowChatClient(config, { maxAttempts = MAX_AI_REQUEST_ATTEMPTS } = {}) {
   return async function requestChatCompletion(payload) {
     if (!config.aiApiKey) {
       throw new AppError(500, 50010, 'AI service is not configured')
     }
 
     let lastError = null
-    for (let attempt = 1; attempt <= MAX_AI_REQUEST_ATTEMPTS; attempt += 1) {
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
         return await requestChatCompletionOnce(config, payload)
       } catch (error) {
         lastError = error
-        if (attempt === MAX_AI_REQUEST_ATTEMPTS || !isRetriableAiError(error)) {
+        if (attempt === maxAttempts || !isRetriableAiError(error)) {
           throw error
         }
       }
