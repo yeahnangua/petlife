@@ -5,7 +5,7 @@ import { listTimeSlots, listEnabledTimeSlots } from '../repositories/timeSlotRep
 import { AppError } from '../utils/appError.js'
 import { requireDateString, requireString } from '../utils/validators.js'
 import { getStoreDateTime, isStoreSlotStarted } from '../utils/storeTime.js'
-import { promoteWaitlist, reconcileWaitlist } from './bookingWaitlist.js'
+import { reconcileQueues, reconcileWaitlist } from './bookingWaitlist.js'
 
 // The calendar, the public listing and both write paths use the same limits.
 // Zero pauses new admissions without removing the existing appointments.
@@ -33,6 +33,38 @@ function daySlots(date, slots, { usedBySlot, limits, heldBySlot, waitingBySlot }
 function storeWeek(now) {
   const start = Date.parse(getStoreDateTime(now).date + 'T00:00:00Z')
   return Array.from({ length: 7 }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10))
+}
+
+// Dashboard demand always follows the live store week, even when browsing a past report.
+export function weeklyDemand(db) {
+  return db.transaction(() => {
+    const now = new Date()
+    const dates = storeWeek(now)
+    const { scopes } = reconcileQueues(db, now)
+    if (!scopes.length) return []
+    const names = new Map(listActiveStores(db).map(store => [store.id, store.name]))
+    const branches = new Map()
+    for (const slot of scopes) {
+      const index = dates.indexOf(slot.booking_date)
+      const id = slot.store_id
+      if (index < 0 || !names.has(id)) continue
+      if (!branches.has(id)) {
+        branches.set(id, {
+          id, name: names.get(id), waiting: 0, held: 0, expandable: 0,
+          days: dates.map(date => ({ date, waiting: 0, held: 0 }))
+        })
+      }
+      const branch = branches.get(id)
+      branch.waiting += slot.waiting
+      branch.held += slot.held
+      branch.days[index].waiting += slot.waiting
+      branch.days[index].held += slot.held
+      // Reconciliation has already closed inactive and started queues.
+      const target = demandCapacity({ ...slot, enabled: true }, MAX_CAPACITY)
+      branch.expandable += target - slot.capacity
+    }
+    return [...branches.values()].sort((a, b) => b.expandable - a.expandable || b.waiting - a.waiting || a.id.localeCompare(b.id))
+  }).immediate()
 }
 
 // Service types currently share each branch's appointment capacity. Return
@@ -158,8 +190,8 @@ function writeLimits(db, storeId, entries, now) {
   for (const { date, slot, target } of entries) {
     if (target === null || target === slot.base) clear.run(storeId, date, slot.id)
     else set.run(storeId, date, slot.id, target)
-    if (slot.waiting) promoteWaitlist(db, storeId, date, slot.id, now)
   }
+  if (entries.some(({ slot }) => slot.waiting)) reconcileWaitlist(db, now)
 }
 
 export function changeLimit(db, payload = {}) {

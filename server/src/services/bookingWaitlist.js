@@ -87,6 +87,12 @@ function expireOffers(db, stamp, scope = null) {
 }
 
 export function reconcileWaitlist(db, now = new Date()) {
+  return reconcileQueues(db, now).offered
+}
+
+// Read occupancy once across all live queues. Only slots that can offer a seat
+// need to read individual entries, even when many branches are fully booked.
+export function reconcileQueues(db, now = new Date()) {
   const run = () => {
     const at = clock(now)
     const stamp = toStoreUtcStamp(at)
@@ -99,15 +105,30 @@ export function reconcileWaitlist(db, now = new Date()) {
         ) OR NOT EXISTS (SELECT 1 FROM stores WHERE id=queue.store_id AND status='active')
         OR (service_id<>'' AND NOT EXISTS (SELECT 1 FROM services WHERE id=queue.service_id AND status='active'))
       )`).run(stamp, date, date, time.slice(0, 5))
-    const scopes = db.prepare(`SELECT DISTINCT store_id, booking_date, time_slot_id
-      FROM booking_waitlist
-      WHERE status='waiting' OR (status='offered' AND expires_at <= ?)`).all(stamp)
     expireOffers(db, stamp)
+    const scopes = db.prepare(`
+      SELECT q.store_id, q.booking_date, q.time_slot_id, t.start_time,
+        COALESCE(l.capacity, t.capacity) AS capacity,
+        SUM(q.status='waiting') AS waiting, SUM(q.status='offered') AS held,
+        (SELECT COUNT(*) FROM bookings b WHERE b.store_id=q.store_id AND b.booking_date=q.booking_date
+          AND b.time_slot_id=q.time_slot_id AND b.status!='cancelled') AS used
+      FROM booking_waitlist q
+      JOIN time_slots t ON t.id=q.time_slot_id
+      LEFT JOIN store_slot_limits l ON l.store_id=q.store_id AND l.booking_date=q.booking_date
+        AND l.time_slot_id=q.time_slot_id
+      WHERE q.status IN ('waiting','offered')
+      GROUP BY q.store_id, q.booking_date, q.time_slot_id
+    `).all()
     let offered = 0
     for (const scope of scopes) {
-      offered += promoteWaitlist(db, scope.store_id, scope.booking_date, scope.time_slot_id, at)
+      const open = freeSeats(scope.capacity, scope.used, scope.held)
+      if (!open || !scope.waiting) continue
+      const count = offerSeats(db, scope.store_id, scope.booking_date, scope.time_slot_id, scope.start_time, open, at)
+      scope.waiting -= count
+      scope.held += count
+      offered += count
     }
-    return offered
+    return { scopes, offered }
   }
   return db.inTransaction ? run() : db.transaction(run).immediate()
 }
@@ -127,13 +148,17 @@ export function promoteWaitlist(db, storeId, bookingDate, timeSlotId, now = new 
   if (!capacity) return 0
   const open = freeSeats(capacity, range.usedBySlot.get(key), range.heldBySlot.get(key))
   if (open <= 0) return 0
+  return offerSeats(db, storeId, bookingDate, timeSlotId, slot.start_time, open, at)
+}
 
+function offerSeats(db, storeId, bookingDate, timeSlotId, startTime, open, at) {
+  const stamp = toStoreUtcStamp(at)
   const waiting = db.prepare(`SELECT id, user_id, store_name_snapshot, slot_label_snapshot
     FROM booking_waitlist WHERE store_id=? AND booking_date=? AND time_slot_id=? AND status='waiting'
     ORDER BY created_at, id LIMIT ?`).all(storeId, bookingDate, timeSlotId, open)
   if (!waiting.length) return 0
 
-  const startsAt = Date.parse(bookingDate + 'T' + slot.start_time + '+08:00')
+  const startsAt = Date.parse(bookingDate + 'T' + startTime + '+08:00')
   const expires = new Date(Math.min(startsAt, at.getTime() + WAITLIST_OFFER_MINUTES * 60000))
   const expiresStamp = toStoreUtcStamp(expires)
   const expiry = getStoreDateTime(expires)

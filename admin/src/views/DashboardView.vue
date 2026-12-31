@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import IconSvg from '@/components/IconSvg.vue'
 import ActivityTrend from '@/components/ActivityTrend.vue'
 import CatalogInsights from '@/components/CatalogInsights.vue'
+import BranchDemand from '@/components/BranchDemand.vue'
 import { getDashboard } from '@/api/operations'
 import { downloadActivity } from '@/utils/activityReport'
 import { dayOffset, validDay } from '../../../src/lib/care.js'
@@ -99,6 +100,7 @@ onBeforeUnmount(() => ++sequence)
           <IconSvg name="arrow-right" :size="14" />
         </RouterLink>
       </nav>
+      <BranchDemand v-if="summary.demand?.length" :branches="summary.demand" />
       <section class="report">
         <header class="report-head">
           <h2>经营趋势</h2>

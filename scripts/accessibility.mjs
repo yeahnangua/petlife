@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
 import { updateSupport } from '../server/src/services/support.js'
 import { applyReturn } from '../server/src/services/productReturns.js'
+import { storeDay } from '../server/tests/helpers/dates.js'
 import { preview } from './local-preview.mjs'
 
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
@@ -68,6 +69,7 @@ async function audit(base, paths) {
     await page.goto(base + path, { waitUntil: 'networkidle' })
     assert.equal(new URL(page.url()).hash.split('?')[0], '#' + path.split('?')[0], site + path)
     await page.locator('main').first().waitFor()
+    if (site === 'admin' && path === '/') await page.locator('.demand nav').waitFor()
     if (site === 'shop' && path === '/products') {
       const picks = page.locator('.plist .compare-toggle')
       for (let i = 0; i < 3; i++) await picks.nth(i).click()
@@ -137,6 +139,12 @@ async function audit(base, paths) {
 }
 
 try {
+  // A paused shift retains its queue. Audit both customer and staff views with real demand.
+  const queuedDay = storeDay(2)
+  db.prepare("INSERT INTO store_slot_limits VALUES('store-1', ?, 't-2', 0)").run(queuedDay)
+  db.prepare(`INSERT INTO booking_waitlist(user_id, store_id, store_name_snapshot, booking_date,
+    time_slot_id, slot_label_snapshot, start_snapshot, service_id, service_title_snapshot)
+    VALUES ('u_demo_001', 'store-1', '生活馆', ?, 't-2', '11:30', '11:30', 's-001', '基础洗护')`).run(queuedDay)
   const ticket = applyReturn(db, 'u_demo_001', 'order_item_001', {
     reason: '商品破损', previous: 0, quantity: 1, note: '包装情况' + 'a'.repeat(180)
   })

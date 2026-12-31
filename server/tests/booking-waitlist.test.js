@@ -365,6 +365,42 @@ describe('booking waitlist', () => {
     expect(detail(db, 'u_a', entry.id).status).toBe('offered')
   })
 
+  it('summarizes live branch demand after expiry, including paused queues and excluding other weeks', async () => {
+    const { app, db, ctx } = createSeededApp(cleanups)
+    const pet = addUser(db, 'u_c')
+    addUser(db, 'u_a')
+    addUser(db, 'u_b')
+    const load = async () => {
+      const res = await request(app).get('/api/admin/dashboard').query({ end: storeDay(-8) })
+        .set('x-admin-key', ctx.adminKey).expect(200)
+      return res.body.data.demand
+    }
+    expect(await load()).toEqual([])
+    const fill = fillSlot(db, 'u_c', pet)
+    join(db, 'u_a')
+    join(db, 'u_b')
+    fillSlot(db, 'u_c', pet, { date: storeDay(7) })
+    join(db, 'u_b', { booking_date: storeDay(7) })
+    fillSlot(db, 'u_c', pet, { storeId: 'store-2' })
+    join(db, 'u_b', { store_id: 'store-2' })
+    db.prepare("INSERT INTO store_slot_limits VALUES ('store-2', ?, ?, 0)").run(DATE, SLOT)
+    const branches = await load()
+    expect(branches).toMatchObject([
+      { id: STORE, waiting: 2, held: 0, expandable: 2 },
+      { id: 'store-2', waiting: 1, held: 0, expandable: 0 }
+    ])
+    expect(branches[0].days).toHaveLength(7)
+    expect(branches[0].days[1]).toEqual({ date: DATE, waiting: 2, held: 0 })
+    expect(JSON.stringify(branches)).not.toMatch(/user_id|pet_id|phone|booking_id|u_a|u_b/)
+    db.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(fill)
+    expect((await load())[0]).toMatchObject({ id: STORE, waiting: 1, held: 1, expandable: 1 })
+    db.exec("UPDATE booking_waitlist SET expires_at='2000-01-01 00:00:00' WHERE status='offered'")
+    db.exec("UPDATE stores SET status='inactive' WHERE id='store-2'")
+    expect(await load()).toMatchObject([{ id: STORE, waiting: 0, held: 1, expandable: 0 }])
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(1)
+    expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(1)
+  })
+
   it('recomputes per-shift demand inside the transaction and agrees with the public week', () => {
     const { db } = createSeededDb(cleanups)
     const later = storeDay(2)
