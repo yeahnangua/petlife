@@ -673,7 +673,8 @@ export function updateAdminTimeSlot(db, slotId, payload) {
     // Apply each cutoff and capacity change before another edit can supersede it.
     const at = new Date()
     let impact
-    if (current.start_time !== record.start_time || current.is_enabled !== record.is_enabled) {
+    if (current.start_time !== record.start_time || current.is_enabled !== record.is_enabled ||
+        (record.is_enabled && record.capacity > current.capacity)) {
       impact = reconcileCatalogWaitlist(db, 'slot', current, record, at)
     } else if (current.capacity !== record.capacity) {
       reconcileWaitlist(db, at)

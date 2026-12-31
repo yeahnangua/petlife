@@ -134,6 +134,11 @@ async function audit(base, paths) {
       const review = page.getByRole('alertdialog', { name: '请核对候补变更' })
       await review.getByText(/将结束 2 条候补/).waitFor()
       await review.getByText(/向 1 位顾客发送/).waitFor()
+      await review.getByText('查看 2 场明细').press('Enter')
+      const sessions = review.getByRole('listitem')
+      await sessions.nth(1).waitFor()
+      assert.ok((await sessions.first().innerText()).includes(storeDay(1) + ' 11:30'))
+      assert.ok((await sessions.last().innerText()).includes(storeDay(2) + ' 11:30'))
     }
     if (path === '/pets') {
       await page.locator('.journal header').first().waitFor()

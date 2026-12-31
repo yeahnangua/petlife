@@ -715,6 +715,110 @@ describe('booking waitlist', () => {
     expect(inboxFor(db, 'u_d', 'waitlist.closed')).toHaveLength(1)
   })
 
+  it('rechecks the next customer for a released service hold even when the closing queue is unchanged', async () => {
+    const { app, db, ctx } = createSeededApp(cleanups)
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    for (const id of ['u_a', 'u_b', 'u_d', 'u_e']) addUser(db, id)
+    const first = join(db, 'u_a')
+    const second = join(db, 'u_b', { service_id: 's-002' })
+    const third = join(db, 'u_d', { service_id: 's-002' })
+    cancelUserBooking(db, 'u_c', fill)
+    const retire = review => request(app).delete('/api/admin/services/' + first.service_id)
+      .query({ waitlist_review: review }).set('x-admin-key', ctx.adminKey)
+    const preview = await retire('check').expect(409)
+    expect(preview.body.data).toMatchObject({
+      customers: 2, held: 1, waiting: 0, ending: 1, promoted: 1,
+      sessions: [{ store_id: STORE, booking_date: DATE, start_time: '11:30', held: 1, ending: 1, promoted: 1,
+        after: { waiting: 1, remaining: 0 } }]
+    })
+    expect(JSON.stringify(preview.body.data)).not.toMatch(/u_a|u_b|u_d|entries|user_id/)
+    expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(0)
+    leaveBookingWaitlist(db, 'u_b', second.id)
+    join(db, 'u_e', { service_id: 's-002' })
+    const changed = await retire(preview.body.data.review).expect(409)
+    expect(changed.body.data).toMatchObject({ customers: 2, sessions: preview.body.data.sessions })
+    expect(changed.body.data.review).not.toBe(preview.body.data.review)
+    expect(detail(db, 'u_a', first.id).status).toBe('offered')
+    expect(detail(db, 'u_d', third.id).status).toBe('waiting')
+    expect(inboxFor(db, 'u_a', 'waitlist.closed')).toHaveLength(0)
+    await retire(changed.body.data.review).expect(200)
+    expect(inboxFor(db, 'u_a', 'waitlist.closed')).toHaveLength(1)
+    expect(inboxFor(db, 'u_d', 'waitlist.offered')).toHaveLength(1)
+    expect(detail(db, 'u_d', third.id).status).toBe('offered')
+  })
+
+  it('reviews only default-capacity promotions, grouping days and counting each recipient once', async () => {
+    const { app, db, ctx } = createSeededApp(cleanups)
+    const pet = addUser(db, 'u_c')
+    addUser(db, 'u_a')
+    addUser(db, 'u_b')
+    const later = storeDay(3)
+    for (const date of [later, DATE]) {
+      fillSlot(db, 'u_c', pet, { date })
+      join(db, 'u_a', { booking_date: date })
+    }
+    const last = join(db, 'u_b')
+    const other = fillSlot(db, 'u_c', pet, { storeId: 'store-2' })
+    db.prepare("INSERT INTO store_slot_limits VALUES('store-2', ?, 't-2', 1)").run(DATE)
+    const untouched = join(db, 'u_b', { store_id: 'store-2' })
+    const slot = getAdminTimeSlots(db).find(item => item.id === SLOT)
+    const expand = (review, changes = {}) => request(app).put('/api/admin/time-slots/' + SLOT)
+      .send({ ...slot, capacity: 2, waitlist_review: review, ...changes }).set('x-admin-key', ctx.adminKey)
+    const preview = await expand('check').expect(409)
+    expect(preview.body.data).toMatchObject({
+      customers: 1, waiting: 3, promoted: 2, ending: 0, shortened: 0,
+      sessions: [
+        { store_id: STORE, booking_date: DATE, waiting: 2, promoted: 1, after: { waiting: 1, remaining: 0 } },
+        { store_id: STORE, booking_date: later, waiting: 1, promoted: 1, after: { waiting: 0, remaining: 0 } }
+      ]
+    })
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(0)
+    expect(getAdminTimeSlots(db).find(item => item.id === SLOT)).toEqual(slot)
+    const moved = await expand(preview.body.data.review, { start_time: '11:35' }).expect(409)
+    expect(moved.body.data).toMatchObject({ customers: 2, waiting: 4, promoted: 2 })
+    expect(moved.body.data.sessions).toHaveLength(3)
+    leaveBookingWaitlist(db, 'u_b', last.id)
+    join(db, 'u_b')
+    const updated = await expand(preview.body.data.review).expect(409)
+    expect(updated.body.data.sessions).toEqual(preview.body.data.sessions)
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(0)
+    await expand(updated.body.data.review).expect(200)
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(2)
+    expect(inboxFor(db, 'u_a', 'waitlist.time')).toHaveLength(0)
+    expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(0)
+    expect(detail(db, 'u_b', untouched.id).status).toBe('waiting')
+    expect(slotAt(db)).toMatchObject({ held: 1, waiting: 1, remaining: 0 })
+    cancelUserBooking(db, 'u_c', other)
+    expect(detail(db, 'u_b', untouched.id).status).toBe('offered')
+  })
+
+  it('starts new holds at confirmation and excludes unrelated expiry on an overridden shift', async () => {
+    const { app, db, ctx } = createSeededApp(cleanups)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    cleanups.push(() => vi.useRealTimers())
+    vi.setSystemTime(new Date(DATE + 'T09:00:00+08:00'))
+    const pet = addUser(db, 'u_c')
+    for (const id of ['u_a', 'u_b', 'u_d']) addUser(db, id)
+    fillSlot(db, 'u_c', pet)
+    join(db, 'u_a')
+    const other = fillSlot(db, 'u_c', pet, { storeId: 'store-2' })
+    db.prepare("INSERT INTO store_slot_limits VALUES('store-2', ?, 't-2', 1)").run(DATE)
+    join(db, 'u_b', { store_id: 'store-2' })
+    join(db, 'u_d', { store_id: 'store-2' })
+    cancelUserBooking(db, 'u_c', other)
+    const slot = getAdminTimeSlots(db).find(item => item.id === SLOT)
+    const expand = review => request(app).put('/api/admin/time-slots/' + SLOT)
+      .send({ ...slot, capacity: 3, waitlist_review: review }).set('x-admin-key', ctx.adminKey)
+    const preview = await expand('check').expect(409)
+    expect(preview.body.data).toMatchObject({ customers: 1, promoted: 1,
+      sessions: [{ store_id: STORE, after: { remaining: 1, waiting: 0 } }] })
+    vi.setSystemTime(new Date(DATE + 'T09:35:00+08:00'))
+    await expand(preview.body.data.review).expect(200)
+    expect(inboxSummary(db, 'u_a').tasks.seats.deadline).toBe(DATE + ' 02:05:00')
+    expect(slotAt(db)).toMatchObject({ held: 1, waiting: 0, remaining: 1 })
+    expect(inboxFor(db, 'u_d', 'waitlist.offered')).toHaveLength(1)
+  })
+
   it('rolls back a closure and its notices together, skipping offers past their deadline on retry', () => {
     const { db } = createSeededDb(cleanups)
     const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))

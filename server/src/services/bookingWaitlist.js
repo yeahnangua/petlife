@@ -109,8 +109,8 @@ const closures = {
   slot: { column: 'time_slot_id', reason: '时段已停用' }
 }
 
-// The admin console opts in with "check". Only counts and an opaque snapshot
-// leave the transaction, even when a replacement queue has the same size.
+// The admin console opts in with "check". Customer and entry identifiers stay
+// inside the transaction, even when a replacement queue has the same size.
 export function verifyWaitlistReview(expected, impact) {
   if (expected === undefined || (!impact.entries.length && expected === 'check')) return
   const { entries, ...summary } = impact
@@ -120,6 +120,39 @@ export function verifyWaitlistReview(expected, impact) {
   throw new AppError(409, 40913, message, { ...summary, review })
 }
 
+function sessionKey(row) {
+  return JSON.stringify([row.store_id, row.booking_date, row.time_slot_id])
+}
+
+function emptyImpact() {
+  return { waiting: 0, held: 0, ending: 0, shortened: 0, promoted: 0 }
+}
+
+function reviewSession(row, storeName, start) {
+  return {
+    store_id: row.store_id, store_name: storeName, booking_date: row.booking_date,
+    time_slot_id: row.time_slot_id, start_time: start, ...emptyImpact()
+  }
+}
+
+function summarizeSessions(sessions) {
+  const ordered = [...sessions.values()].sort((a, b) =>
+    a.booking_date.localeCompare(b.booking_date) || a.start_time.localeCompare(b.start_time) ||
+    a.store_id.localeCompare(b.store_id) || a.time_slot_id.localeCompare(b.time_slot_id))
+  const totals = emptyImpact()
+  for (const field of Object.keys(totals)) {
+    for (const session of ordered) totals[field] += session[field]
+  }
+  return { ...totals, sessions: ordered }
+}
+
+function slotChanges(previous, next) {
+  const changes = []
+  if (previous.start_time !== next.start_time) changes.push(previous.start_time + ' → ' + next.start_time)
+  if (previous.capacity !== next.capacity) changes.push('默认容量 ' + previous.capacity + ' → ' + next.capacity)
+  return changes.join(' · ')
+}
+
 // Run inside the catalog writer's transaction, before offering any released seats.
 // A later opening must not revive a queue that ended between scheduler ticks.
 export function reconcileCatalogWaitlist(db, kind, previous, nextSlot = null, at = new Date()) {
@@ -127,18 +160,17 @@ export function reconcileCatalogWaitlist(db, kind, previous, nextSlot = null, at
   const stamp = toStoreUtcStamp(at)
   const { date, time } = getStoreDateTime(at)
   const started = (day, start) => day < date || (day === date && start <= time.slice(0, 5))
-  const entries = db.prepare(`SELECT q.id, q.user_id, q.booking_date, q.status, q.expires_at,
-      q.store_name_snapshot, t.start_time
+  const capacityOnly = nextSlot?.is_enabled && previous.is_enabled && previous.start_time === nextSlot.start_time
+  const entries = capacityOnly ? [] : db.prepare(`SELECT q.id, q.user_id, q.store_id, q.booking_date, q.time_slot_id,
+      q.status, q.expires_at, COALESCE(s.name, q.store_name_snapshot) AS store_name, t.start_time
     FROM booking_waitlist q JOIN time_slots t ON t.id=q.time_slot_id
+    LEFT JOIN stores s ON s.id=q.store_id
     WHERE q.${column}=? AND q.status IN ('waiting','offered') ORDER BY q.id`).all(previous.id)
   const close = db.prepare(`UPDATE booking_waitlist SET status='expired', closed_at=?, close_reason=? WHERE id=?`)
   const notify = db.prepare('INSERT INTO inbox(user_id, event, source, summary, created_at) VALUES(?, ?, ?, ?, ?)')
   const customers = new Set()
-  const impact = {
-    entries: [], waiting: 0, held: 0, ending: 0, shortened: 0,
-    item: previous.name || previous.title || previous.label,
-    change: nextSlot?.is_enabled ? previous.start_time + ' → ' + nextSlot.start_time : reason
-  }
+  const sessions = new Map()
+  const snapshot = []
   for (const entry of entries) {
     const before = kind === 'slot' ? previous.start_time : entry.start_time
     if (started(entry.booking_date, before) || (kind === 'slot' && !previous.is_enabled) ||
@@ -146,31 +178,62 @@ export function reconcileCatalogWaitlist(db, kind, previous, nextSlot = null, at
       close.run(stamp, '', entry.id)
       continue
     }
-    const where = entry.store_name_snapshot + ' · ' + entry.booking_date + ' ' + before
+    const where = entry.store_name + ' · ' + entry.booking_date + ' ' + before
+    const key = sessionKey(entry)
+    if (!sessions.has(key)) sessions.set(key, reviewSession(entry, entry.store_name, before))
+    const session = sessions.get(key)
     customers.add(entry.user_id)
-    impact.entries.push([entry.id, entry.status, entry.expires_at])
-    if (entry.status === 'offered') impact.held++
-    else impact.waiting++
+    snapshot.push([entry.id, entry.status, entry.expires_at])
+    if (entry.status === 'offered') session.held++
+    else session.waiting++
     if (nextSlot?.is_enabled && !started(entry.booking_date, nextSlot.start_time)) {
       if (entry.status === 'offered') {
         const opening = new Date(entry.booking_date + 'T' + nextSlot.start_time + ':00+08:00')
-        if (entry.expires_at > toStoreUtcStamp(opening)) impact.shortened++
+        if (entry.expires_at > toStoreUtcStamp(opening)) session.shortened++
       }
       notify.run(entry.user_id, 'waitlist.time', String(entry.id), where + ' 调整至 ' + nextSlot.start_time, stamp)
       continue
     }
-    impact.ending++
+    session.ending++
     const explanation = nextSlot?.is_enabled ? '开场时间已提前，场次已开始' : reason
     close.run(stamp, explanation, entry.id)
     notify.run(entry.user_id, 'waitlist.closed', String(entry.id), where + ' · ' + explanation, stamp)
   }
-  reconcileWaitlist(db, at)
-  return { ...impact, customers: customers.size }
+  // Reconciliation also processes unrelated expirations. Only review new offers
+  // in the changed sessions, including other services inheriting released seats.
+  const revision = db.prepare(`SELECT revision FROM store_slot_revisions
+    WHERE store_id=? AND booking_date=? AND time_slot_id=?`).pluck()
+  reconcileQueues(db, at, (scope, offers) => {
+    const key = sessionKey(scope)
+    if (capacityOnly && scope.time_slot_id === previous.id && !scope.overridden) {
+      const session = reviewSession(scope, offers[0].store_name, scope.start_time)
+      session.waiting = scope.waiting
+      session.held = scope.held
+      sessions.set(key, session)
+    }
+    const session = sessions.get(key)
+    if (!session || (kind === 'service' && !session.held)) return
+    session.promoted = offers.length
+    session.after = {
+      waiting: scope.waiting - offers.length,
+      remaining: freeSeats(scope.capacity, scope.used, scope.held + offers.length)
+    }
+    // The revision catches changes behind the recipients as well. A new
+    // hold's deadline runs from the eventual save, so leave it out of the review.
+    const version = revision.get(scope.store_id, scope.booking_date, scope.time_slot_id)
+    snapshot.push(['promoted', version, offers.map(offer => offer.id)])
+    for (const offer of offers) customers.add(offer.user_id)
+  })
+  return {
+    ...summarizeSessions(sessions), kind, entries: snapshot, customers: customers.size,
+    item: previous.name || previous.title || previous.label,
+    change: nextSlot?.is_enabled ? slotChanges(previous, nextSlot) : reason
+  }
 }
 
 // Read occupancy once across all live queues. Only slots that can offer a seat
 // need to read individual entries, even when many branches are fully booked.
-export function reconcileQueues(db, now = new Date()) {
+export function reconcileQueues(db, now = new Date(), onOffers) {
   const run = () => {
     const at = clock(now)
     const stamp = toStoreUtcStamp(at)
@@ -192,7 +255,7 @@ export function reconcileQueues(db, now = new Date()) {
     expireOffers(db, stamp)
     const scopes = db.prepare(`
       SELECT q.store_id, q.booking_date, q.time_slot_id, t.start_time,
-        COALESCE(l.capacity, t.capacity) AS capacity,
+        COALESCE(l.capacity, t.capacity) AS capacity, l.capacity IS NOT NULL AS overridden,
         SUM(q.status='waiting') AS waiting, SUM(q.status='offered') AS held,
         (SELECT COUNT(*) FROM bookings b WHERE b.store_id=q.store_id AND b.booking_date=q.booking_date
           AND b.time_slot_id=q.time_slot_id AND b.status!='cancelled') AS used
@@ -202,15 +265,17 @@ export function reconcileQueues(db, now = new Date()) {
         AND l.time_slot_id=q.time_slot_id
       WHERE q.status IN ('waiting','offered')
       GROUP BY q.store_id, q.booking_date, q.time_slot_id
+      ORDER BY q.store_id, q.booking_date, q.time_slot_id
     `).all()
     let offered = 0
     for (const scope of scopes) {
       const open = freeSeats(scope.capacity, scope.used, scope.held)
       if (!open || !scope.waiting) continue
-      const count = offerSeats(db, scope.store_id, scope.booking_date, scope.time_slot_id, open, at)
-      scope.waiting -= count
-      scope.held += count
-      offered += count
+      const offers = offerSeats(db, scope.store_id, scope.booking_date, scope.time_slot_id, open, at)
+      if (offers.length) onOffers?.(scope, offers)
+      scope.waiting -= offers.length
+      scope.held += offers.length
+      offered += offers.length
     }
     return { scopes, offered }
   }
@@ -232,7 +297,7 @@ export function promoteWaitlist(db, storeId, bookingDate, timeSlotId, now = new 
   if (!capacity) return 0
   const open = freeSeats(capacity, range.usedBySlot.get(key), range.heldBySlot.get(key))
   if (open <= 0) return 0
-  return offerSeats(db, storeId, bookingDate, timeSlotId, open, at)
+  return offerSeats(db, storeId, bookingDate, timeSlotId, open, at).length
 }
 
 function offerDeadline(entry) {
@@ -287,7 +352,7 @@ function offerSeats(db, storeId, bookingDate, timeSlotId, open, at) {
     JOIN time_slots t ON t.id=q.time_slot_id
     WHERE q.store_id=? AND q.booking_date=? AND q.time_slot_id=? AND q.status='waiting'
     ORDER BY q.created_at, q.id LIMIT ?`).all(storeId, bookingDate, timeSlotId, open)
-  if (!waiting.length) return 0
+  if (!waiting.length) return []
 
   const opening = waiting[0]
   const startsAt = Date.parse(bookingDate + 'T' + opening.start_time + '+08:00')
@@ -302,7 +367,7 @@ function offerSeats(db, storeId, bookingDate, timeSlotId, open, at) {
     offer.run(stamp, expiresStamp, row.id)
     notify.run(row.user_id, String(row.id), summary, stamp)
   }
-  return waiting.length
+  return waiting
 }
 
 // Fetch the owner's eligible visits once, only when there is a hold to use.
