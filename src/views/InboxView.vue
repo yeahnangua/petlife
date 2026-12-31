@@ -17,6 +17,7 @@ const labels = {
   'order.readyForPickup': '备货完成，凭自提码到店取货',
   'order.pendingReceipt': '订单已发货', 'order.completed': '订单已完成', 'order.cancelled': '订单已取消',
   'booking.pendingService': '到店时间已更改', 'booking.completed': '服务已完成', 'booking.cancelled': '预约已取消',
+  'waitlist.closed': '商家调整安排，候补已结束', 'waitlist.time': '候补开场时间有调整',
   'return.approved': '退货申请已通过，请查看交回方式',
   'return.rejected': '退货申请未通过，请查看商家说明',
   'return.received': '商家已验收退货，请查看处理结果',
@@ -49,7 +50,9 @@ function present(row) {
   }
   let title = labels[row.event]
   if (type === 'support') title = action === 'close' ? '商家已结束咨询' : '商家回复了你的咨询'
-  if (type === 'waitlist') title = waitlistTitles[row.waitlist_status] || '候补名额通知'
+  if (type === 'waitlist' && !title) {
+    title = row.close_reason ? '保留名额已结束' : waitlistTitles[row.waitlist_status] || '候补名额通知'
+  }
   return { ...row, title, type, icon: icons[type], path: paths[type], time: formatStoreTime(row.created_at).slice(0, 16) }
 }
 

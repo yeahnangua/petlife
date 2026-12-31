@@ -3,7 +3,7 @@ import { legacyCategory, serviceCategories } from '../utils/serviceCategory.js'
 import { recordMovement } from './inventory.js'
 import { isLowStock } from '../utils/inventory.js'
 import { checkStoreChange } from './storePickup.js'
-import { reconcileWaitlist } from './bookingWaitlist.js'
+import { reconcileCatalogWaitlist, reconcileWaitlist } from './bookingWaitlist.js'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../utils/appError.js'
 import {
@@ -567,7 +567,7 @@ export function updateAdminService(db, serviceId, payload) {
       updated_at: now()
     })
     replaceServiceImages(db, serviceId, service.image_urls)
-    if (existing.status === 'active' && service.status === 'inactive') reconcileWaitlist(db)
+    if (existing.status === 'active' && service.status === 'inactive') reconcileCatalogWaitlist(db, 'service', existing)
   })
 
   transaction.immediate()
@@ -582,7 +582,7 @@ export function deleteAdminService(db, serviceId, revision) {
     if (countBookingsByServiceId(db, serviceId) > 0 || hasWaitlistForService(db, serviceId)) {
       if (service.status !== 'inactive') {
         updateServiceStatus(db, { id: serviceId, status: 'inactive', updated_at: now() })
-        reconcileWaitlist(db)
+        reconcileCatalogWaitlist(db, 'service', service)
       }
       return mapService(db, ensureServiceExists(db, serviceId))
     }
@@ -618,7 +618,7 @@ export function updateAdminStore(db, storeId, payload) {
     const store = validateStorePayload(payload, current)
     checkStoreChange(db, current, store)
     updateStore(db, { id: storeId, ...store, updated_at: now() })
-    if (current.status === 'active' && store.status === 'inactive') reconcileWaitlist(db)
+    if (current.status === 'active' && store.status === 'inactive') reconcileCatalogWaitlist(db, 'store', current)
     return mapStore(ensureStoreExists(db, storeId))
   }).immediate()
 }
@@ -630,7 +630,7 @@ export function deleteAdminStore(db, storeId, revision) {
     checkStoreChange(db, current)
     if (countBookingsByStoreId(db, storeId) > 0 || hasWaitlistAtStore(db, storeId) || db.prepare('SELECT 1 FROM order_pickups WHERE store_id=? LIMIT 1').get(storeId)) {
       updateStoreStatus(db, { id: storeId, status: 'inactive', updated_at: now() })
-      reconcileWaitlist(db)
+      reconcileCatalogWaitlist(db, 'store', current)
       return mapStore(ensureStoreExists(db, storeId))
     }
     deleteStore(db, storeId)
@@ -668,8 +668,9 @@ export function updateAdminTimeSlot(db, slotId, payload) {
     updateTimeSlot(db, record)
     // Apply each cutoff and capacity change before another edit can supersede it.
     const at = new Date()
-    if (current.start_time !== record.start_time || current.capacity !== record.capacity ||
-        current.is_enabled !== record.is_enabled) {
+    if (current.start_time !== record.start_time || current.is_enabled !== record.is_enabled) {
+      reconcileCatalogWaitlist(db, 'slot', current, record, at)
+    } else if (current.capacity !== record.capacity) {
       reconcileWaitlist(db, at)
     }
     if (record.capacity < current.capacity) {
@@ -690,7 +691,7 @@ export function deleteAdminTimeSlot(db, slotId, revision) {
     verifyRemoval(current, revision)
     if (countBookingsByTimeSlotId(db, slotId) > 0 || hasWaitlistAtTimeSlot(db, slotId)) {
       updateTimeSlotEnabled(db, { id: slotId, is_enabled: 0, updated_at: now() })
-      reconcileWaitlist(db)
+      reconcileCatalogWaitlist(db, 'slot', current)
       return mapTimeSlot(ensureTimeSlotExists(db, slotId))
     }
 

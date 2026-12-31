@@ -183,6 +183,7 @@ onBeforeUnmount(() => {
             <span role="timer" class="waitlist__countdown" :aria-label="'剩余 ' + countdown(offerLeft(entry))">{{ countdown(offerLeft(entry)) }}</span>
           </div>
           <h3 class="waitlist__time">{{ waitlistTime(entry) }}</h3>
+          <p v-if="entry.original_start_time" class="waitlist__change">登记时为 {{ entry.original_start_time }}，请核对新时间和保留期限。</p>
           <p class="waitlist__where"><IconSvg name="location" :size="14" />{{ entry.store_name }}</p>
           <p v-if="entry.service_title" class="waitlist__service">{{ entry.service_title }}</p>
           <p class="waitlist__deadline">
@@ -212,6 +213,7 @@ onBeforeUnmount(() => {
           <div class="waitlist__row">
             <div>
               <h3 class="waitlist__time">{{ waitlistTime(entry) }}</h3>
+              <p v-if="entry.original_start_time" class="waitlist__change">登记时为 {{ entry.original_start_time }}，开场时间已调整。</p>
               <p class="waitlist__where"><IconSvg name="location" :size="14" />{{ entry.store_name }}</p>
               <p v-if="entry.service_title" class="waitlist__service">{{ entry.service_title }}</p>
               <p class="waitlist__joined">{{ recordTime(entry.created_at) }} 登记</p>
@@ -246,6 +248,7 @@ onBeforeUnmount(() => {
             <span>
               <strong>原候补 {{ waitlistTime(entry) }}</strong>
               <small>{{ entry.store_name }}{{ entry.service_title ? ' · ' + entry.service_title : '' }}</small>
+              <small v-if="entry.close_reason" class="waitlist__change">{{ entry.close_reason }}</small>
               <small v-if="entry.closed_at">{{ recordTime(entry.closed_at) }} 结束</small>
             </span>
             <RouterLink v-if="entry.status === 'booked' && entry.booking_id" :to="'/bookings/' + entry.booking_id">查看预约</RouterLink>
@@ -297,6 +300,7 @@ onBeforeUnmount(() => {
 .waitlist__history span { display: grid; gap: 2px; min-width: 0; }
 .waitlist__history strong { font-size: var(--text-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .waitlist__history small { color: var(--color-text-mute); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.waitlist .waitlist__change { color: #884315; font-size: var(--text-sm); line-height: 1.5; }
 .waitlist__history a { color: var(--color-primary-deep); font-size: var(--text-sm); font-weight: var(--weight-semibold); white-space: nowrap; }
 .waitlist__state { font-style: normal; font-size: var(--text-xs); color: var(--color-text-mute); white-space: nowrap; }
 .waitlist__state--booked { color: var(--color-primary-deep); }

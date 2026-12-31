@@ -59,7 +59,8 @@ function mapEntry(row, now) {
   return {
     id: row.id,
     status: row.status,
-    status_label: STATUS_LABELS[row.status] ?? row.status,
+    status_label: row.close_reason ? '已结束' : STATUS_LABELS[row.status] ?? row.status,
+    ...(row.close_reason ? { close_reason: row.close_reason } : {}),
     ...(row.paused && active ? { paused: true } : {}),
     store_id: row.store_id,
     store_name: original?.store_name_snapshot || row.store_name,
@@ -67,6 +68,8 @@ function mapEntry(row, now) {
     time_slot_id: row.time_slot_id,
     slot_label: original?.slot_label_snapshot || row.slot_label,
     start_time: original?.start_snapshot ?? row.start_time ?? '',
+    ...(active && row.start_snapshot && row.start_snapshot !== row.start_time
+      ? { original_start_time: row.start_snapshot } : {}),
     service_id: row.service_id || '',
     service_title: original?.service_title_snapshot || row.service_title || '',
     created_at: row.created_at,
@@ -97,6 +100,46 @@ function expireOffers(db, stamp, scope = null) {
 
 export function reconcileWaitlist(db, now = new Date()) {
   return reconcileQueues(db, now).offered
+}
+
+const closures = {
+  store: { column: 'store_id', reason: '门店已暂停营业' },
+  service: { column: 'service_id', reason: '服务已下架' },
+  slot: { column: 'time_slot_id', reason: '时段已停用' }
+}
+
+// Run inside the catalog writer's transaction, before offering any released seats.
+// A later opening must not revive a queue that ended between scheduler ticks.
+export function reconcileCatalogWaitlist(db, kind, previous, nextSlot = null, at = new Date()) {
+  const { column, reason } = closures[kind]
+  const stamp = toStoreUtcStamp(at)
+  const { date, time } = getStoreDateTime(at)
+  const started = (day, start) => day < date || (day === date && start <= time.slice(0, 5))
+  const entries = db.prepare(`SELECT q.id, q.user_id, q.booking_date, q.status, q.expires_at,
+      q.store_name_snapshot, t.start_time
+    FROM booking_waitlist q JOIN time_slots t ON t.id=q.time_slot_id
+    WHERE q.${column}=? AND q.status IN ('waiting','offered') ORDER BY q.id`).all(previous.id)
+  const close = db.prepare(`UPDATE booking_waitlist SET status='expired', closed_at=?, close_reason=? WHERE id=?`)
+  const notify = db.prepare('INSERT INTO inbox(user_id, event, source, summary, created_at) VALUES(?, ?, ?, ?, ?)')
+  for (const entry of entries) {
+    const before = kind === 'slot' ? previous.start_time : entry.start_time
+    if (started(entry.booking_date, before) || (kind === 'slot' && !previous.is_enabled) ||
+        (entry.status === 'offered' && (!entry.expires_at || entry.expires_at <= stamp))) {
+      close.run(stamp, '', entry.id)
+      continue
+    }
+    const where = entry.store_name_snapshot + ' · ' + entry.booking_date + ' ' + before
+    if (nextSlot?.is_enabled && !started(entry.booking_date, nextSlot.start_time)) {
+      if (before !== nextSlot.start_time) {
+        notify.run(entry.user_id, 'waitlist.time', String(entry.id), where + ' 调整至 ' + nextSlot.start_time, stamp)
+      }
+      continue
+    }
+    const explanation = nextSlot?.is_enabled ? '开场时间已提前，场次已开始' : reason
+    close.run(stamp, explanation, entry.id)
+    notify.run(entry.user_id, 'waitlist.closed', String(entry.id), where + ' · ' + explanation, stamp)
+  }
+  reconcileWaitlist(db, at)
 }
 
 // Read occupancy once across all live queues. Only slots that can offer a seat
@@ -166,19 +209,23 @@ export function promoteWaitlist(db, storeId, bookingDate, timeSlotId, now = new 
   return offerSeats(db, storeId, bookingDate, timeSlotId, open, at)
 }
 
+function offerDeadline(entry) {
+  const expiry = getStoreDateTime(new Date(entry.expires_at.replace(' ', 'T') + 'Z'))
+  return expiry.date.slice(5).replace('-', '/') + ' ' + expiry.time.slice(0, 5)
+}
+
 function noticeSummary(entry) {
   const time = scheduledAt({
     booking_date: entry.booking_date, start_snapshot: entry.start_time, time_slot_label_snapshot: entry.slot_label
   })
   const where = entry.store_name + ' · ' + time
-  if (entry.status !== 'offered') return '原候补 ' + where
-  const expiry = getStoreDateTime(new Date(entry.expires_at.replace(' ', 'T') + 'Z'))
-  return where + ' 候补名额已保留，请在 ' + expiry.date.slice(5).replace('-', '/') + ' ' + expiry.time.slice(0, 5) + ' 前完成预约'
+  if (entry.status !== 'offered') return ['原候补 ' + where, entry.close_reason].filter(Boolean).join(' · ')
+  return where + ' 候补名额已保留，请在 ' + offerDeadline(entry) + ' 前完成预约'
 }
 
 // Resolve just this page of notifications. Keep the original delivery text in the inbox table.
 export function presentWaitlistNotices(db, userId, messages) {
-  const notices = messages.filter(item => item.event === 'waitlist.offered')
+  const notices = messages.filter(item => item.event.startsWith('waitlist.'))
   if (!notices.length) return
   const ids = notices.map(item => item.source)
   const rows = db.prepare(`${ENTRY_SELECT} WHERE w.user_id=? AND w.id IN (${ids.map(() => '?').join(',')})`)
@@ -188,7 +235,20 @@ export function presentWaitlistNotices(db, userId, messages) {
   for (const notice of notices) {
     const row = entries.get(notice.source)
     notice.waitlist_status = row?.status ?? null
-    notice.summary = row ? noticeSummary(mapEntry(row, now)) : '请打开我的候补查看最新记录'
+    if (!row) {
+      notice.summary = '请打开我的候补查看最新记录'
+      continue
+    }
+    const entry = mapEntry(row, now)
+    if (entry.close_reason) notice.close_reason = entry.close_reason
+    if (notice.event === 'waitlist.offered') notice.summary = noticeSummary(entry)
+    if (notice.event === 'waitlist.time') {
+      // Keep the actual change as history, with the current outcome on each read.
+      const active = entry.status === 'offered' || entry.status === 'waiting'
+      if (!active) notice.summary += ' · ' + entry.status_label
+      else if (!notice.summary.endsWith(entry.start_time)) notice.summary += ' · 当前开场 ' + entry.start_time
+      if (entry.status === 'offered') notice.summary += '，请在 ' + offerDeadline(entry) + ' 前完成预约'
+    }
   }
 }
 
