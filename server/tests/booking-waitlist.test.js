@@ -254,6 +254,23 @@ describe('booking waitlist', () => {
     expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(0)
   })
 
+  it('shortens an existing hold when a shift moves earlier and never extends it again', () => {
+    const { db } = createSeededDb(cleanups)
+    const at = new Date(DATE + 'T11:15:00+08:00')
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    addUser(db, 'u_a')
+    join(db, 'u_a', {}, at)
+    db.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").run(fill)
+    const current = () => listBookingWaitlist(db, 'u_a', at).list[0]
+    expect(current().expires_in_seconds).toBe(900)
+    const change = db.prepare('UPDATE time_slots SET start_time=? WHERE id=?')
+    change.run('11:17', SLOT)
+    expect(current()).toMatchObject({ start_time: '11:17', expires_in_seconds: 120 })
+    change.run('11:45', SLOT)
+    expect(current()).toMatchObject({ start_time: '11:45', expires_in_seconds: 120 })
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(1)
+  })
+
   it('checks the displayed slot before joining a queue without changing the existing visit', () => {
     const { db } = createSeededDb(cleanups)
     const original = fillSlot(db, 'u_a', addUser(db, 'u_a'), { slotId: 't-3' })
@@ -299,6 +316,11 @@ describe('booking waitlist', () => {
     const [message] = inboxFor(db, 'u_a', 'waitlist.offered')
     expect(message.summary).toContain('新门店名称 · ' + DATE + ' 11:45')
 
+    db.prepare('UPDATE time_slots SET start_time=? WHERE id=?').run('11:50', SLOT)
+    const [live] = listInbox(db, 'u_a', {}).list
+    expect(live).toMatchObject({ waitlist_status: 'offered', source: String(original.id) })
+    expect(live.summary).toContain('新门店名称 · ' + DATE + ' 11:50')
+
     const closed = leaveBookingWaitlist(db, 'u_a', original.id, new Date(), 'offered')
     expect(closed).toMatchObject({
       status: 'cancelled', store_name: original.store_name, service_title: original.service_title,
@@ -306,6 +328,11 @@ describe('booking waitlist', () => {
     })
     db.prepare('UPDATE time_slots SET label=?, start_time=? WHERE id=?').run('午间', '12:00', SLOT)
     expect(listBookingWaitlist(db, 'u_a').list).toEqual([closed])
+    const [past] = listInbox(db, 'u_a', {}).list
+    expect(past.waitlist_status).toBe('cancelled')
+    expect(past.summary).toContain(original.store_name + ' · ' + DATE + ' 11:30')
+    expect(past.summary).not.toContain('前完成预约')
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toEqual([message])
   })
 
   it('keeps every active queue visible and limits only closed history', () => {
@@ -342,6 +369,16 @@ describe('booking waitlist', () => {
     expect(mixed[2]).toMatchObject({ id: source.id, status: 'cancelled' })
     db.prepare("UPDATE booking_waitlist SET closed_at=NULL, created_at='2001-01-01 00:00:00' WHERE id=?").run(source.id)
     expect(all().map(row => row.id)).not.toContain(source.id)
+    const linked = (user, id) => listBookingWaitlist(db, user, new Date(), { fromWaitlist: String(id) }).list
+    expect(linked('u_a', source.id).at(-1)).toMatchObject({ id: source.id, status: 'cancelled' })
+    expect(linked('u_a', source.id).slice(0, -1)).toEqual(all())
+    expect(linked('u_a', oldest.id)).toEqual(all())
+    db.prepare(`INSERT INTO booking_waitlist(user_id, store_id, store_name_snapshot, booking_date,
+      time_slot_id, slot_label_snapshot, status) SELECT 'u_b', store_id, '另一家店', booking_date,
+      time_slot_id, slot_label_snapshot, 'cancelled' FROM booking_waitlist WHERE user_id='u_a'`).run()
+    const other = linked('u_b', source.id)
+    expect(other).toHaveLength(60)
+    expect(other.map(row => row.id)).not.toContain(source.id)
   })
 
   it('returns only the owner’s occupied slot keys for the current store week including the last day', () => {
@@ -436,6 +473,15 @@ describe('booking waitlist', () => {
     expect(result.list[0].event).toBe('waitlist.offered')
     expect(result.tasks.seats).toEqual({ count: 1, deadline: expect.any(String) })
     expect(inboxSummary(db, 'u_c').tasks.seats).toBeNull()
+    db.prepare("INSERT INTO inbox(user_id, event, source, summary) VALUES ('u_c', 'waitlist.offered', ?, '旧通知')")
+      .run(result.list[0].source)
+    const [unlinked] = listInbox(db, 'u_c', {}).list
+    expect(unlinked.waitlist_status).toBeNull()
+    expect(unlinked.summary).not.toContain(DATE)
+    db.prepare("UPDATE booking_waitlist SET expires_at=NULL WHERE user_id='u_a'").run()
+    const refreshed = listInbox(db, 'u_a', {})
+    expect(refreshed.list[0].waitlist_status).toBe('expired')
+    expect(refreshed.tasks.seats).toBeNull()
   })
 
   it('hands an unclaimed offer to the next waiter when the first one leaves', () => {

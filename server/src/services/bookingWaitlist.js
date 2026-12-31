@@ -9,6 +9,7 @@ import { bookingStart, canReschedule, getStoreDateTime, isStoreSlotStarted, sche
 import { requireDateString, requireString } from '../utils/validators.js'
 
 export const WAITLIST_OFFER_MINUTES = 30
+const HISTORY_LIMIT = 60
 
 const STATUS_LABELS = {
   waiting: '候补中',
@@ -87,11 +88,11 @@ function readEntry(db, id, now) {
 function expireOffers(db, stamp, scope = null) {
   if (scope) {
     return db.prepare(`UPDATE booking_waitlist SET status='expired', closed_at=?
-      WHERE store_id=? AND booking_date=? AND time_slot_id=? AND status='offered' AND expires_at <= ?`)
+      WHERE store_id=? AND booking_date=? AND time_slot_id=? AND status='offered' AND (expires_at IS NULL OR expires_at <= ?)`)
       .run(stamp, scope.storeId, scope.bookingDate, scope.timeSlotId, stamp).changes
   }
   return db.prepare(`UPDATE booking_waitlist SET status='expired', closed_at=?
-    WHERE status='offered' AND expires_at <= ?`).run(stamp, stamp).changes
+    WHERE status='offered' AND (expires_at IS NULL OR expires_at <= ?)`).run(stamp, stamp).changes
 }
 
 export function reconcileWaitlist(db, now = new Date()) {
@@ -113,6 +114,12 @@ export function reconcileQueues(db, now = new Date()) {
         ) OR NOT EXISTS (SELECT 1 FROM stores WHERE id=queue.store_id AND status='active')
         OR (service_id<>'' AND NOT EXISTS (SELECT 1 FROM services WHERE id=queue.service_id AND status='active'))
       )`).run(stamp, date, date, time.slice(0, 5))
+    // A time edit can move opening ahead of a deadline already issued to a customer.
+    // A later edit must never restore time that has already been lost.
+    db.prepare(`UPDATE booking_waitlist AS q
+      SET expires_at=datetime(q.booking_date || 'T' || slot.start_time || ':00+08:00')
+      FROM time_slots AS slot WHERE q.status='offered' AND q.time_slot_id=slot.id
+        AND q.expires_at > datetime(q.booking_date || 'T' || slot.start_time || ':00+08:00')`).run()
     expireOffers(db, stamp)
     const scopes = db.prepare(`
       SELECT q.store_id, q.booking_date, q.time_slot_id, t.start_time,
@@ -159,10 +166,36 @@ export function promoteWaitlist(db, storeId, bookingDate, timeSlotId, now = new 
   return offerSeats(db, storeId, bookingDate, timeSlotId, open, at)
 }
 
+function noticeSummary(entry) {
+  const time = scheduledAt({
+    booking_date: entry.booking_date, start_snapshot: entry.start_time, time_slot_label_snapshot: entry.slot_label
+  })
+  const where = entry.store_name + ' · ' + time
+  if (entry.status !== 'offered') return '原候补 ' + where
+  const expiry = getStoreDateTime(new Date(entry.expires_at.replace(' ', 'T') + 'Z'))
+  return where + ' 候补名额已保留，请在 ' + expiry.date.slice(5).replace('-', '/') + ' ' + expiry.time.slice(0, 5) + ' 前完成预约'
+}
+
+// Resolve just this page of notifications. Keep the original delivery text in the inbox table.
+export function presentWaitlistNotices(db, userId, messages) {
+  const notices = messages.filter(item => item.event === 'waitlist.offered')
+  if (!notices.length) return
+  const ids = notices.map(item => item.source)
+  const rows = db.prepare(`${ENTRY_SELECT} WHERE w.user_id=? AND w.id IN (${ids.map(() => '?').join(',')})`)
+    .all(userId, ...ids)
+  const entries = new Map(rows.map(row => [String(row.id), row]))
+  const now = new Date()
+  for (const notice of notices) {
+    const row = entries.get(notice.source)
+    notice.waitlist_status = row?.status ?? null
+    notice.summary = row ? noticeSummary(mapEntry(row, now)) : '请打开我的候补查看最新记录'
+  }
+}
+
 function offerSeats(db, storeId, bookingDate, timeSlotId, open, at) {
   const stamp = toStoreUtcStamp(at)
   const waiting = db.prepare(`SELECT q.id, q.user_id, q.booking_date, s.name AS store_name,
-      t.start_time AS start_snapshot, t.label AS time_slot_label_snapshot
+      t.start_time, t.label AS slot_label
     FROM booking_waitlist q
     JOIN stores s ON s.id=q.store_id
     JOIN time_slots t ON t.id=q.time_slot_id
@@ -171,16 +204,14 @@ function offerSeats(db, storeId, bookingDate, timeSlotId, open, at) {
   if (!waiting.length) return 0
 
   const opening = waiting[0]
-  const startsAt = Date.parse(bookingDate + 'T' + opening.start_snapshot + '+08:00')
+  const startsAt = Date.parse(bookingDate + 'T' + opening.start_time + '+08:00')
   const expires = new Date(Math.min(startsAt, at.getTime() + WAITLIST_OFFER_MINUTES * 60000))
   const expiresStamp = toStoreUtcStamp(expires)
-  const expiry = getStoreDateTime(expires)
   const offer = db.prepare(`UPDATE booking_waitlist
     SET status='offered', offered_at=?, expires_at=? WHERE id=? AND status='waiting'`)
   const notify = db.prepare(`INSERT INTO inbox(user_id, event, source, summary, created_at)
     VALUES(?, 'waitlist.offered', ?, ?, ?)`)
-  const summary = opening.store_name + ' · ' + scheduledAt(opening) +
-    ' 候补名额已保留，请在 ' + expiry.date.slice(5).replace('-', '/') + ' ' + expiry.time.slice(0, 5) + ' 前完成预约'
+  const summary = noticeSummary({ ...opening, status: 'offered', expires_at: expiresStamp })
   for (const row of waiting) {
     offer.run(stamp, expiresStamp, row.id)
     notify.run(row.user_id, String(row.id), summary, stamp)
@@ -212,8 +243,7 @@ function addRescheduleOptions(db, userId, list, at) {
 
 export function listBookingWaitlist(db, userId, now = new Date(), { weekOnly = false, fromWaitlist } = {}) {
   const at = clock(now)
-  // An alternative opening can replace a queue outside the seven-day picker.
-  const sourceId = weekOnly && fromWaitlist != null ? entryId(fromWaitlist) : null
+  const sourceId = fromWaitlist == null ? null : entryId(fromWaitlist)
   return db.transaction(() => {
     reconcileWaitlist(db, at)
     const week = storeWeek(at)
@@ -229,8 +259,13 @@ export function listBookingWaitlist(db, userId, now = new Date(), { weekOnly = f
       addRescheduleOptions(db, userId, list, at)
       // A history limit must never hide a live hold or a place in the queue.
       const history = db.prepare(`${ENTRY_SELECT} WHERE w.user_id=? AND w.status NOT IN ('waiting','offered')
-        ORDER BY COALESCE(NULLIF(w.closed_at, ''), w.created_at) DESC, w.id DESC LIMIT 60`).all(userId)
+        ORDER BY COALESCE(NULLIF(w.closed_at, ''), w.created_at) DESC, w.id DESC LIMIT ?`).all(userId, HISTORY_LIMIT)
       for (const row of history) list.push(mapEntry(row, at))
+      // Old inbox links can point beyond the recent history window.
+      if (sourceId && history.length === HISTORY_LIMIT && !list.some(entry => entry.id === sourceId)) {
+        const linked = db.prepare(`${ENTRY_SELECT} WHERE w.user_id=? AND w.id=?`).get(userId, sourceId)
+        if (linked) list.push(mapEntry(linked, at))
+      }
     }
     const bookedSlots = db.prepare(`SELECT DISTINCT store_id, booking_date, time_slot_id FROM bookings
       WHERE user_id=? AND status!='cancelled' AND booking_date BETWEEN ? AND ?

@@ -1,6 +1,6 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { rescheduleBooking } from '@/api/user'
 import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -9,11 +9,16 @@ import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import WaitlistOpenings from '@/components/WaitlistOpenings.vue'
 import WaitlistMove from '@/components/WaitlistMove.vue'
 import { useToast } from '@/composables/useToast'
-import { countdown, offerSecondsLeft, reschedulePayload, storeClock, waitlistBookingLink, waitlistTime } from '@/lib/waitlist'
+import {
+  countdown, offerSecondsLeft, reschedulePayload, storeClock, waitlistBookingLink, waitlistEntryId, waitlistTime
+} from '@/lib/waitlist'
 import { formatStoreTime } from '@/lib/storeTime'
 import { useWaitlistStore } from '@/stores/waitlist'
 
 const router = useRouter()
+const route = useRoute()
+const page = ref(null)
+const linkedId = computed(() => waitlistEntryId(route.query.entry))
 const { success } = useToast()
 const waitlist = useWaitlistStore()
 const busy = ref(null)
@@ -27,6 +32,7 @@ const reloadedFor = new Set()
 let timer
 let lastRefresh = 0
 let alive = true
+let located = false
 
 const offered = computed(() => waitlist.list.filter(item => item.status === 'offered'))
 const currentOffer = computed(() => offered.value.find(item => item.id === moving.value?.id))
@@ -36,6 +42,11 @@ const historyPreviewSize = 8
 const historyExpanded = ref(false)
 const visibleHistory = computed(() => historyExpanded.value ? history.value : history.value.slice(0, historyPreviewSize))
 const empty = computed(() => waitlist.loaded && !waitlist.list.length)
+const linkedEntry = computed(() => linkedId.value && waitlist.list.find(item => String(item.id) === linkedId.value))
+
+function linkTarget(entry) {
+  if (entry.id === linkedEntry.value?.id) return { 'aria-current': 'true', tabindex: -1 }
+}
 
 function offerLeft(entry) {
   return offerSecondsLeft(entry.expires_at, now.value + waitlist.clockOffset)
@@ -45,10 +56,28 @@ function recordTime(utc) {
 }
 async function load() {
   lastRefresh = Date.now()
-  await waitlist.fetch()
+  const id = linkedId.value
+  await waitlist.fetch('all', id)
+  if (!alive || id !== linkedId.value || waitlist.loading) return
   now.value = Date.now()
   checking.value = false
+  // Locate the linked record once. Background refreshes should leave keyboard focus alone.
+  if (located || !linkedEntry.value || waitlist.error) return
+  located = true
+  if (history.value.indexOf(linkedEntry.value) >= historyPreviewSize) historyExpanded.value = true
+  await nextTick()
+  const target = page.value?.querySelector('[aria-current="true"]')
+  target?.focus({ preventScroll: true })
+  target?.scrollIntoView?.({ block: 'center' })
 }
+watch(linkedId, () => {
+  if (route.path !== '/waitlist') return
+  located = false
+  notice.value = ''
+  checking.value = true
+  historyExpanded.value = false
+  load()
+})
 async function move(visit) {
   const entry = moving.value
   if (busy.value || !entry || !offerLeft(entry)) return
@@ -116,7 +145,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="waitlist page-pad" :aria-busy="checking || waitlist.loading">
+  <section ref="page" class="waitlist page-pad" :aria-busy="checking || waitlist.loading">
     <header class="waitlist__head">
       <h1>我的候补</h1>
       <button type="button" class="waitlist__refresh" :disabled="waitlist.loading" @click="load">
@@ -125,6 +154,9 @@ onBeforeUnmount(() => {
       <p>按登记顺序递补，名额最多保留 {{ waitlist.offerMinutes }} 分钟，最晚到开场前。请留意消息中心。</p>
     </header>
     <p v-if="notice" class="waitlist__notice" role="status">{{ notice }}</p>
+    <p v-if="linkedId && !checking && !waitlist.error && !linkedEntry" class="waitlist__notice" role="status">
+      找不到这条候补记录，请核对当前账号。
+    </p>
     <p v-if="waitlist.error && waitlist.list.length" role="alert">刷新失败，当前显示上次的候补信息。请稍后重试。</p>
     <WaitlistMove v-if="moving" :entry="moving" :current="currentOffer" :seconds="offerLeft(moving)"
       :saving="Boolean(busy)" @close="moving = null" @confirm="move" />
@@ -145,7 +177,7 @@ onBeforeUnmount(() => {
           <h2 id="waitlist-offered">为你保留的名额</h2>
           <span>{{ offered.length }} 个待确认</span>
         </header>
-        <article v-for="entry in offered" :key="entry.id" class="waitlist__card waitlist__card--offer">
+        <article v-for="entry in offered" :key="entry.id" v-bind="linkTarget(entry)" class="waitlist__card waitlist__card--offer">
           <div class="waitlist__card-top">
             <span class="waitlist__badge"><IconSvg name="clock" :size="13" :stroke="2" />候补成功</span>
             <span role="timer" class="waitlist__countdown" :aria-label="'剩余 ' + countdown(offerLeft(entry))">{{ countdown(offerLeft(entry)) }}</span>
@@ -176,7 +208,7 @@ onBeforeUnmount(() => {
           <h2 id="waitlist-waiting">候补中</h2>
           <span>{{ waiting.length }} 个时段</span>
         </header>
-        <article v-for="entry in waiting" :key="entry.id" class="waitlist__card waitlist__queue surface-card">
+        <article v-for="entry in waiting" :key="entry.id" v-bind="linkTarget(entry)" class="waitlist__card waitlist__queue surface-card">
           <div class="waitlist__row">
             <div>
               <h3 class="waitlist__time">{{ waitlistTime(entry) }}</h3>
@@ -206,11 +238,11 @@ onBeforeUnmount(() => {
           <h2 id="waitlist-history">最近记录</h2>
           <button v-if="history.length > historyPreviewSize" type="button" class="waitlist__refresh"
             aria-controls="waitlist-records" :aria-expanded="historyExpanded" @click="historyExpanded = !historyExpanded">
-            {{ historyExpanded ? '收起记录' : '查看最近 ' + history.length + ' 条' }}
+            {{ historyExpanded ? '收起记录' : '展开 ' + history.length + ' 条记录' }}
           </button>
         </header>
         <ul id="waitlist-records" class="waitlist__history surface-card">
-          <li v-for="entry in visibleHistory" :key="entry.id">
+          <li v-for="entry in visibleHistory" :key="entry.id" v-bind="linkTarget(entry)">
             <span>
               <strong>原候补 {{ waitlistTime(entry) }}</strong>
               <small>{{ entry.store_name }}{{ entry.service_title ? ' · ' + entry.service_title : '' }}</small>
@@ -260,6 +292,8 @@ onBeforeUnmount(() => {
 .waitlist__history { margin: 0; padding: var(--space-2) var(--space-4); list-style: none; display: grid; border-radius: var(--radius-lg); }
 .waitlist__history li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; }
 .waitlist__history li + li { border-top: 1px solid var(--color-border-soft); }
+.waitlist [aria-current="true"] { outline: 2px solid var(--color-primary-deep); outline-offset: 3px; scroll-margin-top: 80px; }
+.waitlist__history li[aria-current="true"] { margin: 5px -6px; padding-inline: 6px; border-radius: var(--radius-sm); background: var(--color-primary-tint); }
 .waitlist__history span { display: grid; gap: 2px; min-width: 0; }
 .waitlist__history strong { font-size: var(--text-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .waitlist__history small { color: var(--color-text-mute); font-size: var(--text-xs); overflow-wrap: anywhere; }

@@ -5,6 +5,7 @@ import { getPriceTargets, setPriceTarget, getInbox, getWatches, readMessages, se
 import { useInboxStore } from '@/stores/inbox'
 import { catalogImage } from '@/lib/catalogImage'
 import { formatStoreTime } from '@/lib/storeTime'
+import { waitlistLink } from '@/lib/waitlist'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 
@@ -16,12 +17,17 @@ const labels = {
   'order.readyForPickup': '备货完成，凭自提码到店取货',
   'order.pendingReceipt': '订单已发货', 'order.completed': '订单已完成', 'order.cancelled': '订单已取消',
   'booking.pendingService': '到店时间已更改', 'booking.completed': '服务已完成', 'booking.cancelled': '预约已取消',
-  'waitlist.offered': '候补名额已保留，请尽快确认',
   'return.approved': '退货申请已通过，请查看交回方式',
   'return.rejected': '退货申请未通过，请查看商家说明',
   'return.received': '商家已验收退货，请查看处理结果',
   'product.price': '关注的商品已到目标价',
   'coupon.issued': '商家送你一张优惠券', 'product.restock': '等候的商品已到货'
+}
+const waitlistTitles = {
+  offered: '候补名额已保留，请尽快确认',
+  booked: '候补已转为预约',
+  expired: '候补名额已过期',
+  cancelled: '已放弃候补名额'
 }
 const icons = { order: 'order', booking: 'calendar', waitlist: 'clock', product: 'box', support: 'chat', coupon: 'coupon', return: 'box' }
 const filter = computed(() => ['unread', 'watches', 'prices'].includes(route.query.filter) ? route.query.filter : 'all')
@@ -39,9 +45,11 @@ function present(row) {
   const id = encodeURIComponent(row.source)
   const paths = {
     product: '/product/' + id, coupon: '/coupons', order: '/orders/' + id, booking: '/bookings/' + id,
-    support: '/support/' + kind + '/' + id, waitlist: '/waitlist', return: '/returns/' + id
+    support: '/support/' + kind + '/' + id, waitlist: waitlistLink(row.source), return: '/returns/' + id
   }
-  const title = type === 'support' ? (action === 'close' ? '商家已结束咨询' : '商家回复了你的咨询') : labels[row.event]
+  let title = labels[row.event]
+  if (type === 'support') title = action === 'close' ? '商家已结束咨询' : '商家回复了你的咨询'
+  if (type === 'waitlist') title = waitlistTitles[row.waitlist_status] || '候补名额通知'
   return { ...row, title, type, icon: icons[type], path: paths[type], time: formatStoreTime(row.created_at).slice(0, 16) }
 }
 

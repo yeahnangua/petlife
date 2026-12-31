@@ -5,7 +5,7 @@ import { sameOpening, selection } from '@/lib/openings'
 import { slotText } from '@/lib/storeTime'
 import {
   activeOffer, activeWaiting, canBookSlot, canJoinWaitlist as acceptsQueue,
-  countdown, offerSecondsLeft, slotAvailabilityText, waitlistTime
+  countdown, offerSecondsLeft, slotAvailabilityText, waitlistEntryId, waitlistLink, waitlistTime
 } from '@/lib/waitlist'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -79,10 +79,7 @@ watch(selectedOffer, (current, previous) => {
     previous.time_slot_id === bookingStore.slotId) clearLostHold()
 })
 const leaveOriginal = ref(false)
-const fromWaitlist = computed(() => {
-  const id = route.query.fromWaitlist
-  return typeof id === 'string' && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? id : undefined
-})
+const fromWaitlist = computed(() => waitlistEntryId(route.query.fromWaitlist))
 const originalQueue = computed(() => {
   const source = fromWaitlist.value
   if (!source) return null
@@ -99,6 +96,7 @@ watch(() => originalQueue.value?.status, status => {
 })
 const waitlistBusy = ref(null)
 const waitlistMessage = ref('')
+const messageEntryId = ref(null)
 watch(() => [bookingStore.storeId, bookingStore.date], () => { waitlistMessage.value = '' })
 const hasWaitlistSlots = computed(() => bookingStore.timeSlots.some(slot => canJoinWaitlist(slot) || waitingForSlot(slot)))
 const expiredHandled = new Set()
@@ -127,9 +125,11 @@ async function onJoinWaitlist(slot) {
   if (waitlistBusy.value) return
   waitlistBusy.value = slot.id
   waitlistMessage.value = ''
+  messageEntryId.value = null
   try {
     const mine = await bookingStore.joinWaitlist(slot.id)
     if (bookingStore.storeId !== mine.store_id || bookingStore.date !== mine.booking_date) return
+    messageEntryId.value = mine.id
     waitlistMessage.value = mine.status === 'offered' ? '名额已保留，请选择时段完成预约'
       : slotText(slot) + ' 已加入候补，当前第 ' + mine.position + ' 位'
   } catch (error) {
@@ -144,6 +144,7 @@ async function onLeaveWaitlist(entry) {
   if (!entry || waitlistBusy.value) return
   waitlistBusy.value = entry.time_slot_id
   waitlistMessage.value = ''
+  messageEntryId.value = entry.id
   try {
     await bookingStore.leaveWaitlist(entry.id)
     waitlistMessage.value = '已取消候补'
@@ -479,7 +480,7 @@ async function submitBooking() {
             <button type="button" :disabled="waitlist.loading || bookingStore.loading" @click="refreshOffers">重新核对</button>
           </p>
           <p v-if="waitlistMessage" class="booking__waitlist-note" role="status">
-            {{ waitlistMessage }} <RouterLink to="/waitlist">查看我的候补 →</RouterLink>
+            {{ waitlistMessage }} <RouterLink :to="waitlistLink(messageEntryId)">查看我的候补 →</RouterLink>
           </p>
           <p v-if="selectedOffer && selectedOfferLeft" class="booking__offer">
             候补名额已为你保留，请在 <strong>{{ countdown(selectedOfferLeft) }}</strong> 内提交预约
@@ -492,7 +493,7 @@ async function submitBooking() {
             </span>
           </label>
           <p v-else-if="originalQueue?.status === 'offered'" class="booking__waitlist-note">
-            原时段 {{ waitlistTime(originalQueue) }} 已为你保留。<RouterLink to="/waitlist">查看我的候补</RouterLink>
+            原时段 {{ waitlistTime(originalQueue) }} 已为你保留。<RouterLink :to="waitlistLink(originalQueue.id)">查看我的候补</RouterLink>
           </p>
           <p v-if="hasWaitlistSlots && !originalQueue" class="booking__waitlist-help">
             满员时段可登记候补。按顺序递补，最多保留 {{ waitlist.offerMinutes }} 分钟，最晚到开场前。请留意消息中心。

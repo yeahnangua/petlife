@@ -6,7 +6,7 @@ import { adaptStoreSlot } from '@/adapters/catalog'
 import { buildStoreDates, slotText, withStoreWeek } from '@/lib/storeTime'
 import {
   activeOffer, activeWaiting, canBookSlot, canJoinWaitlist, countdown, offerSecondsLeft, reschedulePayload,
-  slotAvailabilityText
+  slotAvailabilityText, waitlistLink
 } from '@/lib/waitlist'
 import { useWaitlistStore } from '@/stores/waitlist'
 import BottomSheet from './BottomSheet.vue'
@@ -22,6 +22,7 @@ const loading = ref(false)
 const saving = ref(false)
 const message = ref('')
 const notice = ref('')
+const joinedId = ref(null)
 const now = ref(Date.now())
 let version = 0
 let timer
@@ -116,6 +117,7 @@ async function save() {
         confirmation: { slot: slot.label, start: slot.start }
       })
       selected.value = null
+      joinedId.value = entry.id
       notice.value = entry.status === 'offered' ? '名额已保留，请选择时段确认改期'
         : slotText(slot) + ' 已加入候补，当前第 ' + entry.position + ' 位。原预约仍有效。'
       return
@@ -171,7 +173,7 @@ async function save() {
       <p v-else-if="selected?.offer">名额已保留，剩余 <strong role="timer">{{ countdown(secondsLeft(selected.offer)) }}</strong>。确认后释放原时段。</p>
       <p v-else-if="!notice">保留原门店、服务和优惠，改期成功后才释放原时段。</p>
       <div class="move__actions">
-        <RouterLink v-if="(hasQueue || notice) && !saving" to="/waitlist">查看我的候补</RouterLink>
+        <RouterLink v-if="(hasQueue || notice) && !saving" :to="waitlistLink(notice ? joinedId : selected?.offer?.id)">查看我的候补</RouterLink>
         <button class="button-primary" :disabled="!selected || expired || loading || saving" @click="save">
           {{ saving ? '处理中…' : selected?.join ? '登记候补' : '确认改期' }}
         </button>

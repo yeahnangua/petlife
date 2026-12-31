@@ -34,7 +34,7 @@ export const useWaitlistStore = defineStore('waitlist', {
       this.loading = true
       try {
         const { view, fromWaitlist } = this
-        const data = await getWaitlist(view === 'week' ? { view, fromWaitlist } : undefined)
+        const data = await getWaitlist(view === 'week' || fromWaitlist ? { view, fromWaitlist } : undefined)
         if (this.request !== request) return this.list
         this.clockOffset = Number.isFinite(data.server_time) ? data.server_time - Date.now() : 0
         this.list = data.list || []

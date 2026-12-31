@@ -2,6 +2,15 @@ import { formatStoreTime, slotText } from './storeTime'
 
 export const WAITLIST_OFFER_MINUTES = 30
 
+export function waitlistEntryId(value) {
+  return typeof value === 'string' && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? value : undefined
+}
+
+export function waitlistLink(id) {
+  const entry = waitlistEntryId(String(id))
+  return entry ? '/waitlist?entry=' + entry : '/waitlist'
+}
+
 export function offerDeadline(expiresAt) {
   if (!expiresAt) return null
   const instant = Date.parse(expiresAt.replace(' ', 'T') + 'Z')

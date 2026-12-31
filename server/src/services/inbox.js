@@ -1,6 +1,6 @@
 import { careSummary } from './petCare.js'
 import { AppError } from '../utils/appError.js'
-import { reconcileWaitlist } from './bookingWaitlist.js'
+import { presentWaitlistNotices, reconcileWaitlist } from './bookingWaitlist.js'
 
 const pageSize = 20
 
@@ -48,6 +48,7 @@ export function listInbox(db, user, { before, filter = 'all' }) {
       ${params.before ? 'AND id<@before' : ''} ORDER BY id DESC LIMIT @limit`).all(params)
     const more = list.length > pageSize
     if (more) list.pop()
+    presentWaitlistNotices(db, user, list)
     return { ...summary, list, before: more ? list.at(-1).id : null }
   })()
 }

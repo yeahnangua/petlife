@@ -76,7 +76,7 @@ async function audit(base, paths) {
       await page.locator('.alternatives__slots').waitFor()
       const records = page.locator('#waitlist-records li')
       assert.equal(await records.count(), 8)
-      await page.getByRole('button', { name: '查看最近 9 条' }).press('Enter')
+      await page.getByRole('button', { name: '展开 9 条记录' }).press('Enter')
       await records.nth(8).waitFor()
     }
     if (path.endsWith('?reschedule')) {

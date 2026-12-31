@@ -3,7 +3,7 @@ import CatalogGallery from '@/components/CatalogGallery.vue'
 import { checkoutError } from '@/lib/checkout'
 import { selection, sameOpening } from '@/lib/openings'
 import { slotText } from '@/lib/storeTime'
-import { activeOffer, activeWaiting, canJoinWaitlist, slotAvailabilityText, waitlistConfirmLink } from '@/lib/waitlist'
+import { activeOffer, activeWaiting, canJoinWaitlist, slotAvailabilityText, waitlistConfirmLink, waitlistLink } from '@/lib/waitlist'
 import VerifiedReviews from '@/components/VerifiedReviews.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -55,9 +55,9 @@ const slotChoices = computed(() => {
   return timeSlots.value.map(slot => {
     if (slot.started || !auth.isAuthenticated || waitlist.error) return { slot }
     const offer = activeOffer(waitlist.list, store, date, slot.id)
-    if (offer) return { slot, queue: '查看保留名额' }
+    if (offer) return { slot, entryId: offer.id, queue: '查看保留名额' }
     const waiting = activeWaiting(waitlist.list, store, date, slot.id)
-    if (waiting) return { slot, queue: '候补第 ' + waiting.position + ' 位' }
+    if (waiting) return { slot, entryId: waiting.id, queue: '候补第 ' + waiting.position + ' 位' }
     return { slot, booked: waitlist.hasBooking(store, date, slot.id) }
   })
 })
@@ -305,7 +305,7 @@ function bookService() {
         </div>
         <p v-else-if="!timeSlots.length" class="sdetail__slot-state">门店暂未安排时段</p>
         <div v-else class="sdetail__slots" :aria-busy="catalogStore.loading.slots">
-          <div v-for="{ slot, queue, booked } in slotChoices" :key="slot.id" class="sdetail__slot-cell">
+          <div v-for="{ slot, queue, entryId, booked } in slotChoices" :key="slot.id" class="sdetail__slot-cell">
             <button type="button"
             :disabled="!slot.available" :aria-pressed="preferred?.slot === slot.id"
             @click="selectSlot(slot)"
@@ -315,7 +315,7 @@ function bookService() {
               {{ slotText(slot) }}
               <small>{{ slotAvailabilityText(slot, booked) }}</small>
             </button>
-            <RouterLink v-if="queue" to="/waitlist" class="sdetail__waitlist" :aria-label="slotText(slot) + ' ' + queue">
+            <RouterLink v-if="queue" :to="waitlistLink(entryId)" class="sdetail__waitlist" :aria-label="slotText(slot) + ' ' + queue">
               {{ queue }}
             </RouterLink>
             <RouterLink
