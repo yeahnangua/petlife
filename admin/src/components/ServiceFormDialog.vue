@@ -184,6 +184,9 @@ async function generateServiceIntro() {
         <option v-for="item in publishStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
       </select>
     </label>
+    <p v-if="initialValue?.status === 'active' && form.status === 'inactive'" class="catalog-warning dialog-card__full" role="status">
+      下架后，该服务的排队和保留名额将立即结束。释放的名额将按顺序递补给其他服务的候补顾客。
+    </p>
     <h4>定价（元）与时长</h4>
     <label>
       <span>价格</span>

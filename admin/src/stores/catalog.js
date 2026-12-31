@@ -248,12 +248,12 @@ export const useCatalogStore = defineStore('admin-catalog', {
         this.saving.store = false
       }
     },
-    async removeStore(id) {
+    async removeStore(id, revision) {
       this.saving.store = true
       this.error = ''
 
       try {
-        const data = await deleteStore(id)
+        const data = await deleteStore(id, revision)
         this.stores = data.item.status ? upsertById(this.stores, data.item) : removeById(this.stores, data.item.id)
         return data.item
       } catch (error) {
@@ -294,12 +294,12 @@ export const useCatalogStore = defineStore('admin-catalog', {
         this.saving.timeSlot = false
       }
     },
-    async removeTimeSlot(id) {
+    async removeTimeSlot(id, revision) {
       this.saving.timeSlot = true
       this.error = ''
 
       try {
-        const data = await deleteTimeSlot(id)
+        const data = await deleteTimeSlot(id, revision)
         this.timeSlots = data.item.is_enabled !== undefined ? upsertById(this.timeSlots, data.item) : removeById(this.timeSlots, data.item.id)
         return data.item
       } catch (error) {

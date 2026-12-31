@@ -117,8 +117,8 @@ export function updateStore(id, payload) {
   })
 }
 
-export function deleteStore(id) {
-  return request(`/api/admin/stores/${id}`, {
+export function deleteStore(id, revision) {
+  return request(withQuery(`/api/admin/stores/${encodeURIComponent(id)}`, { revision }), {
     method: 'DELETE'
   })
 }
@@ -141,8 +141,8 @@ export function updateTimeSlot(id, payload) {
   })
 }
 
-export function deleteTimeSlot(id) {
-  return request(`/api/admin/time-slots/${id}`, {
+export function deleteTimeSlot(id, revision) {
+  return request(withQuery(`/api/admin/time-slots/${encodeURIComponent(id)}`, { revision }), {
     method: 'DELETE'
   })
 }

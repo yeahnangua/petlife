@@ -70,3 +70,4 @@ h3 { font-size: 16px; }
 }
 
 .catalog-notice { padding: 12px 16px; background: #e1f1e8; color: #205038; border-radius: 12px; overflow-wrap: anywhere; }
+.catalog-warning { padding: 12px 16px; background: #fff1ea; color: #81311b; border-radius: 12px; }

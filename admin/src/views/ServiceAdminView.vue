@@ -94,7 +94,7 @@ async function submitService(payload) {
         <div class="admin-table__actions">
           <button type="button" @click="edit(item)">编辑</button>
           <RemoveCatalogItem :item="item" label="删除/下架" :disabled="catalogStore.saving.service"
-            description="有预约记录时只下架，否则会永久删除。" :action="remove" />
+            description="有预约或候补记录时将下架服务，结束该服务的排队和保留名额。无记录时将永久删除。" :action="remove" />
         </div>
       </article>
     </div>

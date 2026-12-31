@@ -45,6 +45,9 @@ function submit() {
         <option v-for="item in publishStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
       </select>
     </label>
+    <p v-if="initialValue?.status === 'active' && form.status === 'inactive'" class="catalog-warning dialog-card__full" role="status">
+      下架后，该店所有时段的排队和保留名额将立即结束。
+    </p>
     <section class="pickup dialog-card__full">
       <label><input v-model="form.pickup_enabled" type="checkbox" />接受到店自提</label>
       <p>营业中的门店可接收免运费自提订单。商品共用商城库存，备货后通知顾客凭码取货。关闭开关不影响已接订单。</p>

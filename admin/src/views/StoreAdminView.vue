@@ -90,6 +90,7 @@ onMounted(() => {
         <div class="admin-table__actions">
           <button type="button" @click="catalogStore.openDialog('store', item)">编辑</button>
           <RemoveCatalogItem :item="item" label="删除/下架" :disabled="catalogStore.saving.store"
+            description="有预约、候补或自提记录时将下架门店，结束该店的排队和保留名额。无记录时将永久删除。"
             :action="catalogStore.removeStore" />
         </div>
       </article>

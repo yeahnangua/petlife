@@ -33,7 +33,8 @@ function addCustomer(id) {
 }
 
 async function session(width, token) {
-  const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' })
+  const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' })
+  const page = await context.newPage()
   page.setDefaultTimeout(10000)
   page.on('pageerror', error => errors.push(error.message))
   if (token) {
@@ -51,7 +52,8 @@ try {
   const at = '2026-01-01 00:00:00'
   const slot = db.prepare("SELECT * FROM time_slots WHERE id='t-2'").get()
   const store = db.prepare("SELECT * FROM stores WHERE id='store-1'").get()
-  for (const n of [1, 2]) {
+  const outsideWeek = storeDay(10)
+  for (const n of [1, 2, 3, 4]) {
     db.prepare(`INSERT INTO bookings(id, booking_no, user_id, pet_id, pet_name_snapshot, pet_type_snapshot,
         service_id, service_title_snapshot, service_cover_snapshot, service_price_snapshot,
         store_id, store_name_snapshot, time_slot_id, time_slot_label_snapshot, start_snapshot, duration_snapshot,
@@ -59,7 +61,7 @@ try {
       VALUES (?, ?, 'u_wait_fill', 'pet_u_wait_fill', '团子', 'cat', 's-001', '基础洗护 · 标准套餐',
         '/images/services/bath.svg', 108, 'store-1', ?, 't-2', ?, ?, 60, ?, 'pendingService', '待服务',
         '13800000001', '', ?, ?)`)
-      .run('booking_wait_fill_' + n, 'BKW' + n + Date.now(), store.name, slot.label, slot.start_time, day, at, at)
+      .run('booking_wait_fill_' + n, 'BKW' + n + Date.now(), store.name, slot.label, slot.start_time, n <= 2 ? day : outsideWeek, at, at)
   }
 
   addCustomer('u_wait_a')
@@ -333,7 +335,24 @@ try {
   assert.deepEqual(readVisit(), prior)
   assert.equal(original(), 'offered')
   await useHold.click()
-  db.prepare("UPDATE time_slots SET start_time='11:35' WHERE id='t-2'").run()
+  const catalog = await counter.context().newPage()
+  catalog.setDefaultTimeout(10000)
+  catalog.on('pageerror', error => errors.push(error.message))
+  await catalog.setViewportSize({ width: 320, height: 760 })
+  await catalog.goto(admin + '/time-slots')
+  await catalog.locator('article.admin-table__row').filter({ hasText: '11:30' }).getByText('编辑').click()
+  const editor = catalog.getByRole('dialog', { name: '编辑时段' })
+  await editor.getByLabel('开始时间').fill('11:35')
+  await editor.getByLabel('默认容量').fill('1')
+  const save = editor.getByRole('button', { name: '保存时段' })
+  await save.click()
+  await editor.getByRole('alert').filter({ hasText: outsideWeek + ' 11:35 已约 2 位' }).waitFor()
+  assert.equal(db.prepare("SELECT start_time FROM time_slots WHERE id='t-2'").pluck().get(), '11:30')
+  assert.ok(await editor.evaluate(el => el.scrollWidth <= el.clientWidth))
+  await editor.getByLabel('默认容量').fill('2')
+  await save.click()
+  await editor.waitFor({ state: 'hidden' })
+  await catalog.close()
   await transfer.getByRole('button', { name: '确认改期' }).click()
   await first.getByText(/预约或候补名额已变化/).waitFor()
   assert.equal(original(), 'offered')

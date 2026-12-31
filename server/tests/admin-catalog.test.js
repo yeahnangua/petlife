@@ -501,6 +501,29 @@ describe('admin upload and catalog apis', () => {
     expect(db.prepare("SELECT status FROM services WHERE id='s-001'").get().status).toBe('active')
   })
 
+  it('rejects stale slot saves and removals even when a second editor restored the same values', async () => {
+    const { app, ctx, db } = createSeededApp(cleanups)
+    const path = '/api/admin/time-slots'
+    const url = path + '/t-2'
+    const read = async () => (await withAdminKey(ctx, request(app).get(path)).expect(200))
+      .body.data.list.find(item => item.id === 't-2')
+    const update = data => withAdminKey(ctx, request(app).put(url).send(data))
+    const before = await read()
+    expect(before.revision).toBe(0)
+    const first = await update({ ...before, capacity: 3 }).expect(200)
+    expect(first.body.data.item.revision).toBe(1)
+    await update({ ...before, revision: 1 }).expect(200)
+    await update({ ...before, is_enabled: false }).expect(409)
+    await withAdminKey(ctx, request(app).delete(url).query({ revision: 0 })).expect(409)
+    expect(await read()).toMatchObject({ ...before, revision: 2, updated_at: expect.any(String) })
+    const removed = await withAdminKey(ctx, request(app).delete(url).query({ revision: 2 })).expect(200)
+    expect(removed.body.data.item).toMatchObject({ is_enabled: false, revision: 3 })
+    await update({ ...before, revision: 2 }).expect(409)
+    db.exec("UPDATE stores SET revision=1 WHERE id='store-1'")
+    await withAdminKey(ctx, request(app).delete('/api/admin/stores/store-1?revision=0')).expect(409)
+    expect(db.prepare("SELECT status FROM stores WHERE id='store-1'").pluck().get()).toBe('active')
+  })
+
   it('rejects stale inventory and stale edits in the same second, without replacing photos', async () => {
     const { app, ctx, db } = createSeededApp(cleanups)
     const load = async () => (await withAdminKey(ctx, request(app).get('/api/admin/products')).expect(200))

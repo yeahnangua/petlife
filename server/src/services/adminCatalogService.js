@@ -218,6 +218,7 @@ function mapStore(row) {
 function mapTimeSlot(row) {
   return {
     id: row.id,
+    revision: row.revision ?? 0,
     label: row.label,
     start_time: row.start_time,
     end_time: row.end_time,
@@ -622,9 +623,10 @@ export function updateAdminStore(db, storeId, payload) {
   }).immediate()
 }
 
-export function deleteAdminStore(db, storeId) {
+export function deleteAdminStore(db, storeId, revision) {
   return db.transaction(() => {
     const current = ensureStoreExists(db, storeId)
+    verifyRemoval(current, revision)
     checkStoreChange(db, current)
     if (countBookingsByStoreId(db, storeId) > 0 || hasWaitlistAtStore(db, storeId) || db.prepare('SELECT 1 FROM order_pickups WHERE store_id=? LIMIT 1').get(storeId)) {
       updateStoreStatus(db, { id: storeId, status: 'inactive', updated_at: now() })
@@ -659,6 +661,9 @@ export function updateAdminTimeSlot(db, slotId, payload) {
   const slot = validateTimeSlotPayload(payload)
   return db.transaction(() => {
     const current = ensureTimeSlotExists(db, slotId)
+    if (payload.revision !== undefined && requireInteger(payload.revision, 'revision') !== current.revision) {
+      throw new AppError(409, 40912, '时段已被其他人修改，请重新载入并核对最新设置。')
+    }
     const record = { id: slotId, ...slot, is_enabled: slot.is_enabled ? 1 : 0, updated_at: now() }
     updateTimeSlot(db, record)
     // Apply each cutoff and capacity change before another edit can supersede it.
@@ -675,13 +680,14 @@ export function updateAdminTimeSlot(db, slotId, payload) {
           `候补保留 ${held} 位，默认容量至少为 ${total} 位。`)
       }
     }
-    return mapTimeSlot({ ...current, ...record })
+    return mapTimeSlot(ensureTimeSlotExists(db, slotId))
   }).immediate()
 }
 
-export function deleteAdminTimeSlot(db, slotId) {
+export function deleteAdminTimeSlot(db, slotId, revision) {
   return db.transaction(() => {
-    ensureTimeSlotExists(db, slotId)
+    const current = ensureTimeSlotExists(db, slotId)
+    verifyRemoval(current, revision)
     if (countBookingsByTimeSlotId(db, slotId) > 0 || hasWaitlistAtTimeSlot(db, slotId)) {
       updateTimeSlotEnabled(db, { id: slotId, is_enabled: 0, updated_at: now() })
       reconcileWaitlist(db)

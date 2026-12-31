@@ -88,6 +88,7 @@ export function updateTimeSlot(db, slot) {
         capacity = @capacity,
         sort_order = @sort_order,
         is_enabled = @is_enabled,
+        revision = revision + 1,
         updated_at = @updated_at
       WHERE id = @id
     `
@@ -100,6 +101,7 @@ export function updateTimeSlotEnabled(db, slot) {
       UPDATE time_slots
       SET
         is_enabled = @is_enabled,
+        revision = revision + 1,
         updated_at = @updated_at
       WHERE id = @id
     `

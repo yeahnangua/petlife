@@ -18,7 +18,7 @@ const storefront = [
 ]
 const operations = [
   '/login', '/', '/orders', '/bookings', '/products', '/products?ledger', '/products?editor', '/services?editor', '/products?upload', '/stores', '/services',
-  '/categories', '/time-slots', '/coupons', '/reviews', '/schedule', '/schedule?mode=week', '/stock-plan', '/stock-plan?receipt', '/markdowns', '/support', '/support/order/order_001'
+  '/categories', '/time-slots', '/time-slots?editor', '/coupons', '/reviews', '/schedule', '/schedule?mode=week', '/stock-plan', '/stock-plan?receipt', '/markdowns', '/support', '/support/order/order_001'
 ]
 const widths = [320, 390, 768, 1024, 1360]
 const failures = []
