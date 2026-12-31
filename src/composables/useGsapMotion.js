@@ -1,45 +1,47 @@
-import { nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { watch } from 'vue'
 import { gsap } from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
-
-let pluginsRegistered = false
-
-function registerPlugins() {
-  if (pluginsRegistered) return
-  gsap.registerPlugin(ScrollTrigger)
-  pluginsRegistered = true
-}
-
-export function shouldSkipMotion(root) {
-  return (
-    !root ||
-    import.meta.env.MODE === 'test' ||
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  )
-}
 
 export function createMotionContext(root, setup) {
-  if (shouldSkipMotion(root)) return null
-
-  registerPlugins()
-  return gsap.context(() => setup({ gsap, ScrollTrigger }), root)
+  if (!root || import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    return null
+  }
+  return gsap.context(() => setup({ gsap, root }), root)
 }
 
 export function useGsapMotion(rootRef, setup, sources = []) {
-  let context = null
-
-  async function run(setupMotion = setup) {
-    await nextTick()
-    context?.revert()
-    context = createMotionContext(rootRef.value, setupMotion)
-    if (context) ScrollTrigger.refresh()
-  }
-
-  onMounted(run)
-  sources.forEach((source) => watch(source, () => run(), { flush: 'post' }))
-  onUnmounted(() => context?.revert())
-
-  return { refresh: run }
+  // Template refs become available after rendering, including delayed v-if content.
+  watch([rootRef, ...sources], ([root], _, cleanup) => {
+    const context = createMotionContext(root, setup)
+    if (!context) return
+    const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const revert = () => context.revert()
+    preference?.addEventListener?.('change', revert, { once: true })
+    cleanup(() => {
+      preference?.removeEventListener?.('change', revert)
+      revert()
+    })
+  }, { flush: 'post' })
 }
 
-export { gsap, ScrollTrigger }
+export function useListMotion(rootRef, { heading, controls, results, items }) {
+  let intro
+  useGsapMotion(rootRef, ({ gsap }) => {
+    intro = gsap.timeline({ defaults: { duration: 0.22, ease: 'power2.out', clearProps: 'transform,opacity' } })
+      .from(heading, { y: 6, opacity: 0.72 })
+      .from(controls, { y: 5, opacity: 0.76 }, 0.055)
+  })
+
+  // Late data and subsequent filters only animate the result region, without a second intro.
+  useGsapMotion(rootRef, ({ gsap, root }) => {
+    const list = root.querySelector(results)
+    if (!list || !items()?.length) return
+    gsap.from(list, {
+      delay: Math.max(0, 0.11 - (intro?.time() ?? 0.11)),
+      y: 4,
+      opacity: 0.78,
+      duration: 0.2,
+      ease: 'power2.out',
+      clearProps: 'transform,opacity'
+    })
+  }, [items])
+}

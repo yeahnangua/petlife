@@ -24,7 +24,9 @@ describe('GSAP motion regressions', () => {
   it('animates product summary before the spec and notes blocks', () => {
     const source = readSource('src/views/ProductDetailView.vue')
 
-    expect(source).toContain(".from('.detail__spec-entry, .detail__notes'")
+    const summary = source.indexOf(".from('.detail__summary'")
+    expect(summary).toBeGreaterThan(-1)
+    expect(source.indexOf(".from('.detail__spec-entry, .detail__notes'")).toBeGreaterThan(summary)
     expect(source).not.toContain("ScrollTrigger.batch('.detail__spec-entry, .detail__notes")
   })
 
@@ -39,8 +41,9 @@ describe('GSAP motion regressions', () => {
     const source = readSource('src/views/ProductDetailView.vue')
 
     expect(source).toContain('gap: var(--space-4);')
-    expect(source).toContain(".from('.detail__spec-entry, .detail__notes', { autoAlpha: 0, duration: 0.28 }")
-    expect(source).not.toContain(".from('.detail__spec-entry, .detail__notes', {\n        autoAlpha: 0,\n        y: 30")
+    const specTween = source.split('\n').find(line => line.includes(".from('.detail__spec-entry, .detail__notes'"))
+    expect(specTween).toBeDefined()
+    expect(specTween).not.toMatch(/\by:|autoAlpha: 0\b/)
   })
 
   it('keeps AI consult at viewport height and scrolls only the message area', () => {
@@ -62,90 +65,13 @@ describe('GSAP motion regressions', () => {
     expect(source).toContain('overflow: hidden;')
   })
 
-  it('adds the shared GSAP motion helper to category, service, and order pages', () => {
-    const pages = [
-      'src/views/CategoryView.vue',
-      'src/views/ServiceView.vue',
-      'src/views/OrderListView.vue'
-    ]
-
-    pages.forEach((path) => {
-      const source = readSource(path)
-
-      expect(source).toMatch(/import \{[^}]*useGsapMotion[^}]*\} from '@\/composables\/useGsapMotion'/)
-      expect(source).toContain('const motionRoot = ref(null)')
-      expect(source).toContain('useGsapMotion(')
+  it.each(['Category', 'ProductList', 'Service', 'OrderList'])(
+    'keeps %s results visible while loading and animates them separately from the toolbar', (page) => {
+      const source = readSource('src/views/' + page + 'View.vue')
+      expect(source).toContain('useListMotion(motionRoot, {')
       expect(source).toContain('ref="motionRoot"')
-    })
-  })
-
-  it('replays only the result stack when filters change on motion-enabled catalog pages', () => {
-    const categorySource = readSource('src/views/CategoryView.vue')
-    const serviceSource = readSource('src/views/ServiceView.vue')
-    const orderSource = readSource('src/views/OrderListView.vue')
-
-    expect(categorySource).toContain('watch(categoryResultKey, animateCategoryResults')
-    expect(categorySource).toContain("querySelectorAll('.category__grid > *')")
-    expect(serviceSource).toContain('watch(serviceListKey, animateServiceResults')
-    expect(serviceSource).toContain("querySelectorAll('.service__list > *')")
-    expect(orderSource).toContain('watch(orderListKey, animateOrderResults')
-    expect(orderSource).toContain("querySelectorAll('.orders__stack > *')")
-  })
-
-  it('starts order cards shortly after the order filters begin entering', () => {
-    const source = readSource('src/views/OrderListView.vue')
-
-    expect(source).toContain('const orderIntroComplete = ref(false)')
-    expect(source).toContain('const orderIntroPending = ref(false)')
-    expect(source).toContain('let pendingOrderResults = false')
-    expect(source).toContain('function releaseOrderCards()')
-    expect(source).toContain("const currentOrderItems = gsap.utils.toArray('.orders__stack > *')")
-    expect(source).toContain('currentOrderItems.some((item) => !orderItems.includes(item))')
-    expect(source).toContain('orderIntroPending.value = false')
-    expect(source).toContain('pendingOrderResults = false')
-    expect(source).toContain("'orders--intro-pending': orderIntroPending")
-    expect(source).toContain('.orders--intro-pending .orders__stack > *')
-    expect(source).toContain(".from('.orders__status'")
-    expect(source).toContain('gsap.set(orderItems')
-    expect(source).toContain('if (!orderIntroComplete.value)')
-    expect(source).toContain('pendingOrderResults = true')
-    expect(source).toContain(".call(releaseOrderCards, null, '<0.14')")
-    expect(source).toContain('tl.to(orderItems')
-    expect(source).toContain("}, '<0.02')")
-    expect(source).not.toContain("}, '-=0.08')")
-    expect(source).toContain("clearProps: 'transform,opacity,visibility'")
-  })
-
-  it('starts service cards shortly after the service filters begin entering', () => {
-    const source = readSource('src/views/ServiceView.vue')
-
-    expect(source).toContain('const serviceIntroComplete = ref(false)')
-    expect(source).toContain('const serviceIntroPending = ref(false)')
-    expect(source).toContain('let pendingServiceResults = false')
-    expect(source).toContain('function releaseServiceCards()')
-    expect(source).toContain("const currentServiceItems = gsap.utils.toArray('.service__list > *')")
-    expect(source).toContain('currentServiceItems.some((item) => !serviceItems.includes(item))')
-    expect(source).toContain('serviceIntroPending.value = false')
-    expect(source).toContain('pendingServiceResults = false')
-    expect(source).toContain("'service--intro-pending': serviceIntroPending")
-    expect(source).toContain('.service--intro-pending .service__list > *')
-    expect(source).toContain(".from('.service__categories'")
-    expect(source).toContain('gsap.set(serviceItems')
-    expect(source).toContain('if (!serviceIntroComplete.value)')
-    expect(source).toContain('pendingServiceResults = true')
-    expect(source).toContain(".call(releaseServiceCards, null, '<0.14')")
-    expect(source).toContain('tl.to(serviceItems')
-    expect(source).toContain("}, '<0.02')")
-    expect(source).not.toContain("}, '-=0.08')")
-    expect(source).toContain("clearProps: 'transform,opacity,visibility'")
-  })
-
-  it('keeps incoming category results visible during motion and releases the tween on route changes', () => {
-    const source = readSource('src/views/CategoryView.vue')
-    expect(source).toContain('shouldSkipMotion(motionRoot.value)')
-    expect(source).toContain('cleanup(() => tween.revert())')
-    expect(source).toContain("clearProps: 'transform,opacity,visibility'")
-    expect(source).not.toContain('visibility: hidden')
-    expect(source).not.toMatch(/autoAlpha: 0[, }]/)
-  })
+      expect(source).toContain('page-staged')
+      expect(source).not.toMatch(/intro-pending|visibility: hidden|autoAlpha: 0\b/)
+    }
+  )
 })

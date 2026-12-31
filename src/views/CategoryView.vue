@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import CompareTray from '@/components/CompareTray.vue'
@@ -9,7 +9,7 @@ import ProductTools from '@/components/ProductTools.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import ChipSwitch from '@/components/ChipSwitch.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
-import { gsap, useGsapMotion, shouldSkipMotion } from '@/composables/useGsapMotion'
+import { useListMotion } from '@/composables/useGsapMotion'
 import { useDragScroll } from '@/composables/useDragScroll'
 import { useProductBrowser } from '@/composables/useProductBrowser'
 import { productPets } from '@/content/catalog'
@@ -24,30 +24,16 @@ const categories = computed(() => [
 
 followCategory(scroller)
 
-useGsapMotion(motionRoot, ({ gsap }) => {
-  gsap.from('.category__head, .category__chips', {
-    y: 8, autoAlpha: 0.65, duration: 0.24, stagger: 0.04, ease: 'power2.out',
-    clearProps: 'transform,opacity,visibility'
-  })
+useListMotion(motionRoot, {
+  heading: '.category__head',
+  controls: '.category__chips, .tools',
+  results: '.category__grid',
+  items: () => store.loading.products ? null : store.productList
 })
-
-// Keep real results visible and interactive even if delivery overlaps the intro.
-const categoryResultKey = computed(() => store.productList)
-watch(categoryResultKey, animateCategoryResults, { flush: 'post' })
-function animateCategoryResults(items, _, cleanup) {
-  if (!items.length || shouldSkipMotion(motionRoot.value)) return
-  const cards = motionRoot.value.querySelectorAll('.category__grid > *')
-  if (!cards.length) return
-  const tween = gsap.fromTo(cards, { autoAlpha: 0.72, y: 8 }, {
-    autoAlpha: 1, y: 0, duration: 0.22, stagger: { amount: 0.12 },
-    overwrite: 'auto', ease: 'power2.out', clearProps: 'transform,opacity,visibility'
-  })
-  cleanup(() => tween.revert())
-}
 </script>
 
 <template>
-  <div ref="motionRoot" class="category page-pad" data-restore-list="category" :aria-busy="store.loading.products">
+  <div ref="motionRoot" class="category page-staged page-pad" data-restore-list="category" :aria-busy="store.loading.products">
     <header class="category__head">
       <h1 class="font-display">分类选购</h1>
       <ChipSwitch v-model="activePet" :options="productPets" />

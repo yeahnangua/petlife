@@ -154,7 +154,7 @@ async function audit(base, paths) {
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
         return {
           width: document.documentElement.scrollWidth,
-          clipping: [...document.querySelectorAll('dialog[open], .dialog-card fieldset, .specs, .booking__date, .booking__time, .booking__bar-info, .sheet__body, .move button, .transfer button')]
+          clipping: [...document.querySelectorAll('dialog[open], .dialog-card fieldset, .admin-table, .admin-table__row, .specs, .booking__date, .booking__time, .booking__bar-info, .sheet__body, .move button, .transfer button')]
             .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className),
           broken: [...document.images].filter(img => img.complete && !img.naturalWidth).map(img => img.alt)
         }

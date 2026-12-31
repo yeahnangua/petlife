@@ -85,16 +85,12 @@ const selectedSpecLabel = computed(() => {
 
 const soldOut = computed(() => product.value?.stockStatus === 'soldOut' || product.value?.stock === 0)
 
-useGsapMotion(
-  motionRoot,
-  ({ gsap }) => {
-    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
-    tl.from('.detail__slider-wrap', { y: 8, duration: 0.32, clearProps: 'transform' })
-      .from('.detail__summary', { y: 12, duration: 0.35, clearProps: 'transform' }, 0)
-      .from('.detail__spec-entry, .detail__notes', { autoAlpha: 0, duration: 0.28 }, 0.06)
-  },
-  [product]
-)
+useGsapMotion(motionRoot, ({ gsap }) => {
+  gsap.timeline({ defaults: { duration: 0.24, ease: 'power2.out', clearProps: 'transform,opacity' } })
+    .from('.detail__slider-wrap', { opacity: 0.8 })
+    .from('.detail__summary', { opacity: 0.72, y: 6 }, 0.055)
+    .from('.detail__spec-entry, .detail__notes', { opacity: 0.76, stagger: 0.04 }, 0.11)
+})
 
 function chooseSpec(group, option) {
   selectedSpecs[group] = option
@@ -162,7 +158,7 @@ async function confirmSheet() {
     <SkeletonBlock variant="text" :lines="3" />
   </div>
 
-  <div v-else-if="product" ref="motionRoot" class="detail">
+  <div v-else-if="product" ref="motionRoot" class="detail page-staged">
     <CatalogGallery class="detail__slider-wrap" :item="product" label="商品图片">
       <FavoriteButton :product="product" />
       <span v-if="soldOut" class="detail__soldout-flag">已售罄</span>
@@ -170,7 +166,7 @@ async function confirmSheet() {
 
     <div class="detail__content page-pad">
       <!-- 标题与价格 -->
-      <section class="detail__summary surface-card anim-fade-up">
+      <section class="detail__summary surface-card">
         <div class="detail__tags">
           <span v-if="product.badge" class="detail__badge">{{ product.badge }}</span>
           <span v-for="tag in product.tags" :key="tag" class="detail__tag">{{ tag }}</span>
@@ -199,7 +195,7 @@ async function confirmSheet() {
       </section>
 
       <!-- 规格入口 -->
-      <button type="button" class="detail__spec-entry surface-card anim-fade-up" @click="openSheet('')">
+      <button type="button" class="detail__spec-entry surface-card" @click="openSheet('')">
         <span class="detail__spec-entry-label">规格</span>
         <span class="detail__spec-entry-value" :class="{ 'detail__spec-entry-value--unset': !selectedSpecLabel }">
           {{ selectedSpecLabel || '请选择规格' }}{{ quantity > 1 ? ' × ' + quantity : '' }}
@@ -208,7 +204,7 @@ async function confirmSheet() {
       </button>
 
       <!-- 适用与卖点 -->
-      <section v-if="product.suitable || product.summary.length" class="detail__notes surface-card anim-fade-up">
+      <section v-if="product.suitable || product.summary.length" class="detail__notes surface-card">
         <p v-if="product.suitable" class="detail__suitable">
           <IconSvg name="paw" :size="15" :stroke="1.9" />
           {{ product.suitable }}
@@ -226,7 +222,7 @@ async function confirmSheet() {
     </div>
 
       <!-- 相关推荐 -->
-      <section v-if="relatedProducts.length" class="detail__related-block anim-fade-up page-pad">
+      <section v-if="relatedProducts.length" class="detail__related-block page-pad">
         <p class="detail__related-eyebrow">延展搭配</p>
         <h2 class="detail__related-title font-display">相关推荐</h2>
         <div class="product-grid">
@@ -278,10 +274,6 @@ async function confirmSheet() {
 .detail__compare a { font-weight: 650; color: var(--color-primary); padding-block: 6px; }
 .detail {
   padding-bottom: calc(var(--shell-bottom-offset) + var(--action-bar-height) + var(--space-8));
-}
-
-.detail .anim-fade-up {
-  animation: none;
 }
 
 .detail__loading,

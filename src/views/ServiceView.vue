@@ -7,7 +7,7 @@ import ServiceCard from '@/components/ServiceCard.vue'
 import ChipSwitch from '@/components/ChipSwitch.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import IconSvg from '@/components/IconSvg.vue'
-import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
+import { useListMotion } from '@/composables/useGsapMotion'
 import { useDragScroll } from '@/composables/useDragScroll'
 import { serviceCategories } from '@/content/catalog'
 import { useCatalogStore } from '@/stores/catalog'
@@ -18,9 +18,6 @@ const router = useRouter()
 const catalogStore = useCatalogStore()
 const profileStore = useProfileStore()
 const motionRoot = ref(null)
-const serviceIntroComplete = ref(false)
-const serviceIntroPending = ref(false)
-let pendingServiceResults = false
 
 const petOptions = [
   { value: 'cat', label: '猫咪' },
@@ -97,12 +94,6 @@ const calendarLink = computed(() => ({
   }
 }))
 const isInitialServiceLoad = computed(() => catalogStore.loading.services && catalogStore.serviceList.length === 0)
-const serviceListKey = computed(() => [
-  activePet.value,
-  activeCategory.value,
-  currentPage.value,
-  catalogStore.serviceList.map((serviceItem) => serviceItem.id).join(',')
-].join(':'))
 const {
   scroller: categoryScroller,
   isDragging: isDraggingCategories,
@@ -112,111 +103,31 @@ const {
   blockClickAfterDrag: blockCategoryClickAfterDrag
 } = useDragScroll()
 
-useGsapMotion(
-  motionRoot,
-  ({ gsap }) => {
-    serviceIntroComplete.value = false
-    serviceIntroPending.value = true
-
-    const serviceItems = gsap.utils.toArray('.service__list > *')
-    if (serviceItems.length) {
-      gsap.set(serviceItems, { autoAlpha: 0, y: 24, scale: 0.96 })
-    }
-
-    const pager = gsap.utils.toArray('.service__pager')
-
-    function releaseServiceCards() {
-      const currentServiceItems = gsap.utils.toArray('.service__list > *')
-      const shouldAnimatePendingResults = pendingServiceResults
-        && currentServiceItems.some((item) => !serviceItems.includes(item))
-
-      serviceIntroComplete.value = true
-      serviceIntroPending.value = false
-      pendingServiceResults = false
-
-      if (shouldAnimatePendingResults) {
-        animateServiceResults()
-      }
-    }
-
-    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
-
-    tl
-      .from('.service__head', { autoAlpha: 0, y: 18, duration: 0.45 })
-      .from('.service__guarantee-item', { autoAlpha: 0, y: 10, scale: 0.92, duration: 0.3, stagger: 0.05 }, '-=0.16')
-      .from('.service__categories', { autoAlpha: 0, y: 12, scale: 0.97, duration: 0.34 }, '-=0.14')
-      .call(releaseServiceCards, null, '<0.14')
-
-    if (serviceItems.length) {
-      tl.to(serviceItems, {
-        autoAlpha: 1,
-        y: 0,
-        scale: 1,
-        duration: 0.48,
-        stagger: 0.06,
-        ease: 'back.out(1.18)',
-        clearProps: 'transform,opacity,visibility'
-      }, '<0.02')
-    }
-
-    if (pager.length) {
-      tl.from(pager, { autoAlpha: 0, y: 16, scale: 0.96, duration: 0.35 }, '-=0.18')
-    }
-  }
-)
-
-watch(serviceListKey, animateServiceResults, { flush: 'post' })
+useListMotion(motionRoot, {
+  heading: '.service__head',
+  controls: '.service__categories, .service__tools',
+  results: '.service__list',
+  items: () => catalogStore.loading.services ? null : catalogStore.serviceList
+})
 
 watch(filters, load, { immediate: true })
 
 watch(activeCategory, () => {
   nextTick(() => {
     const activeButton = categoryScroller.value?.querySelector('.service__category--active')
-    activeButton?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+    activeButton?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
   })
 })
 
 function goToPage(page) {
   replaceQuery({ page })
 }
-
-async function animateServiceResults() {
-  if (!motionRoot.value || import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-    return
-  }
-
-  await nextTick()
-  const serviceItems = motionRoot.value.querySelectorAll('.service__list > *')
-  if (!serviceItems.length) return
-
-  if (!serviceIntroComplete.value) {
-    pendingServiceResults = true
-    gsap.set(serviceItems, { autoAlpha: 0, y: 24, scale: 0.96 })
-    return
-  }
-
-  gsap.fromTo(
-    serviceItems,
-    { autoAlpha: 0, y: 24, scale: 0.96 },
-    {
-      autoAlpha: 1,
-      y: 0,
-      scale: 1,
-      duration: 0.44,
-      stagger: 0.06,
-      ease: 'power3.out',
-      overwrite: true,
-      clearProps: 'transform,opacity,visibility'
-    }
-  )
-}
 </script>
 
 <template>
   <div
     ref="motionRoot"
-    class="service" data-restore-list="service" :aria-busy="catalogStore.loading.services"
-    :class="{ 'service--intro-pending': serviceIntroPending }"
+    class="service page-staged" data-restore-list="service" :aria-busy="catalogStore.loading.services"
   >
     <!-- 头部 -->
     <header class="service__head page-pad">
@@ -411,14 +322,6 @@ async function animateServiceResults() {
   font-weight: var(--weight-medium);
 }
 
-.service__head,
-.service__guarantee-item,
-.service__categories,
-.service__list > *,
-.service__pager {
-  will-change: transform, opacity;
-}
-
 .service__body {
   display: grid;
   gap: var(--space-4);
@@ -535,11 +438,6 @@ async function animateServiceResults() {
   font-size: var(--text-lg);
 }
 
-.service--intro-pending .service__list > * {
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(24px) scale(0.96);
-}
 .service__head { position: relative; background: #e1f1ed; overflow: hidden; border-radius: 0 0 26px 26px; }
 .service__head-row { flex-wrap: wrap; }
 .service__body { padding-top: 20px; }

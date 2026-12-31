@@ -39,6 +39,11 @@ const start = computed(() => rows.value[0]?.day || '')
 const end = computed(() => rows.value.at(-1)?.day || '')
 const today = computed(() => summary.value?.today || end.value)
 const historical = computed(() => end.value < today.value)
+// Match the native date field without shifting a Beijing calendar day across time zones.
+const dateFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' })
+function displayDay(day) {
+  return validDay(day) ? dateFormat.format(new Date(day)) : '—'
+}
 const daysQuery = computed(() => route.query.days === '30' ? 30 : 7)
 const endQuery = computed(() => validDay(route.query.end) ? route.query.end : undefined)
 let sequence = 0
@@ -113,11 +118,11 @@ onBeforeUnmount(() => ++sequence)
           </header>
           <div v-if="rows.length" class="dates">
             <button aria-label="上一个周期" :disabled="loading || start <= '1900-02-01'" @click="move(-1)"><IconSvg name="back" :size="17" /></button>
-            <span>{{ start }} 至</span>
+            <span>{{ displayDay(start) }} 至</span>
             <input type="date" :value="end" aria-label="统计截止日期" :min="'1900-02-01'" :max="today" :disabled="loading" @change="jump($event.target.value)" />
             <button aria-label="下一个周期" :disabled="loading || !historical" @click="move(1)"><IconSvg name="arrow-right" :size="17" /></button>
             <button v-if="historical" :disabled="loading" @click="jump(today)">回到今天</button>
-            <small v-if="summary.previous?.length">上期 {{ summary.previous[0].day }} 至 {{ summary.previous.at(-1).day }}</small>
+            <small v-if="summary.previous?.length">上期 {{ displayDay(summary.previous[0].day) }} 至 {{ displayDay(summary.previous.at(-1).day) }}</small>
           </div>
         </div>
         <div class="overview">

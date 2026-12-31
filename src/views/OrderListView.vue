@@ -1,19 +1,16 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import OrderCard from '@/components/OrderCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
-import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
+import { useListMotion } from '@/composables/useGsapMotion'
 import { useAccountStore } from '@/stores/account'
 
 const route = useRoute()
 const router = useRouter()
 const accountStore = useAccountStore()
 const motionRoot = ref(null)
-const orderIntroComplete = ref(false)
-const orderIntroPending = ref(false)
-let pendingOrderResults = false
 
 const search = ref('')
 
@@ -88,98 +85,18 @@ const visibleOrders = computed(() => {
   })
 })
 
-const orderListKey = computed(() => [
-  activeKind.value,
-  activeStatus.value,
-  visibleOrders.value.map((order) => order.id).join(',')
-].join(':'))
-
-useGsapMotion(
-  motionRoot,
-  ({ gsap }) => {
-    orderIntroComplete.value = false
-    orderIntroPending.value = true
-
-    const orderItems = gsap.utils.toArray('.orders__stack > *')
-    if (orderItems.length) {
-      gsap.set(orderItems, { autoAlpha: 0, y: 24, scale: 0.96 })
-    }
-
-    function releaseOrderCards() {
-      const currentOrderItems = gsap.utils.toArray('.orders__stack > *')
-      const shouldAnimatePendingResults = pendingOrderResults
-        && currentOrderItems.some((item) => !orderItems.includes(item))
-
-      orderIntroComplete.value = true
-      orderIntroPending.value = false
-      pendingOrderResults = false
-
-      if (shouldAnimatePendingResults) {
-        animateOrderResults()
-      }
-    }
-
-    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
-
-    tl
-      .from('.orders__head', { autoAlpha: 0, y: 16, duration: 0.42 })
-      .from('.orders__kind', { autoAlpha: 0, y: 12, scale: 0.96, duration: 0.32 }, '-=0.16')
-      .from('.orders__status', { autoAlpha: 0, y: 12, scale: 0.97, duration: 0.3 }, '-=0.14')
-      .call(releaseOrderCards, null, '<0.14')
-
-    if (orderItems.length) {
-      tl.to(orderItems, {
-        autoAlpha: 1,
-        y: 0,
-        scale: 1,
-        duration: 0.46,
-        stagger: Math.min(0.06, 0.3 / orderItems.length),
-        ease: 'back.out(1.16)',
-        clearProps: 'transform,opacity,visibility'
-      }, '<0.02')
-    }
-  }
-)
-
-watch(orderListKey, animateOrderResults, { flush: 'post' })
-
-async function animateOrderResults() {
-  if (!motionRoot.value || import.meta.env.MODE === 'test' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-    return
-  }
-
-  await nextTick()
-  const orderItems = motionRoot.value.querySelectorAll('.orders__stack > *')
-  if (!orderItems.length) return
-
-  if (!orderIntroComplete.value) {
-    pendingOrderResults = true
-    gsap.set(orderItems, { autoAlpha: 0, y: 22, scale: 0.97 })
-    return
-  }
-
-  gsap.fromTo(
-    orderItems,
-    { autoAlpha: 0, y: 22, scale: 0.97 },
-    {
-      autoAlpha: 1,
-      y: 0,
-      scale: 1,
-      duration: 0.4,
-      stagger: Math.min(0.05, 0.3 / orderItems.length),
-      ease: 'power3.out',
-      overwrite: true,
-      clearProps: 'transform,opacity,visibility'
-    }
-  )
-}
+useListMotion(motionRoot, {
+  heading: '.orders__head',
+  controls: '.orders__kind, .orders__status, .orders__search',
+  results: '.orders__stack',
+  items: () => accountStore.loading ? null : visibleOrders.value
+})
 </script>
 
 <template>
   <div
     ref="motionRoot"
-    class="orders page-pad" data-restore-list="orders" :aria-busy="accountStore.loading"
-    :class="{ 'orders--intro-pending': orderIntroPending }"
+    class="orders page-staged page-pad" data-restore-list="orders" :aria-busy="accountStore.loading"
   >
     <header class="orders__head refill-entry">
       <p class="orders__eyebrow">ORDERS</p>
@@ -264,13 +181,6 @@ async function animateOrderResults() {
   font-weight: var(--weight-semibold);
 }
 
-.orders__head,
-.orders__kind,
-.orders__status,
-.orders__stack > * {
-  will-change: transform, opacity;
-}
-
 .orders__kind {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -325,11 +235,5 @@ async function animateOrderResults() {
 .orders__stack {
   display: grid;
   gap: var(--space-3);
-}
-
-.orders--intro-pending .orders__stack > * {
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(22px) scale(0.97);
 }
 </style>

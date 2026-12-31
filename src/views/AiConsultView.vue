@@ -5,7 +5,6 @@ import { sendAiConsultMessage } from '@/api/public'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
-import { gsap, useGsapMotion } from '@/composables/useGsapMotion'
 import {
   clearAiConsultHistory,
   loadAiConsultHistory,
@@ -47,28 +46,6 @@ const quickQuestions = computed(() => (hasProductContext.value ? productQuestion
 const FAKE_STREAM_CHAR_DELAY_MS = 24
 const RECOMMENDATION_REVEAL_DELAY_MS = 500
 const scheduledTimers = new Set()
-
-useGsapMotion(
-  motionRoot,
-  ({ gsap }) => {
-    gsap.timeline({ defaults: { ease: 'power3.out' } })
-      .from('.consult__assistant', { autoAlpha: 0, y: 22, scale: 0.96, filter: 'blur(7px)', duration: 0.58 })
-      .from('.consult__avatar', { rotation: -12, scale: 0.72, duration: 0.48, ease: 'back.out(1.8)' }, '-=0.25')
-      .from('.consult__product, .consult__quick', { autoAlpha: 0, y: 18, duration: 0.44, stagger: 0.08 }, '-=0.18')
-      .from('.consult__chip', { autoAlpha: 0, y: 14, scale: 0.88, duration: 0.34, stagger: 0.045, ease: 'back.out(1.7)' }, '-=0.2')
-      .from('.consult__messages > .consult__message', { autoAlpha: 0, y: 20, duration: 0.42 }, '-=0.1')
-      .from('.consult__composer', { autoAlpha: 0, y: 24, scale: 0.96, duration: 0.42 }, '-=0.2')
-
-    gsap.to('.consult__avatar', {
-      y: -4,
-      duration: 1.8,
-      repeat: -1,
-      yoyo: true,
-      ease: 'sine.inOut'
-    })
-  },
-  [product]
-)
 
 function scheduleTimer(callback, delay) {
   const timer = setTimeout(() => {
@@ -149,7 +126,6 @@ function finishAssistantResponse(message, recommendations = []) {
       sending.value = false
       persistMessages()
       scrollMessages()
-      nextTick(animateLatestRecommendation)
     }, RECOMMENDATION_REVEAL_DELAY_MS)
     return
   }
@@ -221,7 +197,6 @@ async function sendMessage(text = inputText.value) {
   sending.value = true
   persistMessages()
   scrollMessages()
-  animateLatestMessage()
 
   try {
     const response = await sendAiConsultMessage({
@@ -240,43 +215,10 @@ async function sendMessage(text = inputText.value) {
     )
   }
 }
-
-function animateLatestMessage() {
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || import.meta.env.MODE === 'test') {
-    return
-  }
-
-  const message = motionRoot.value?.querySelector('.consult__messages .consult__message:last-child')
-  if (!message) return
-  gsap.fromTo(message, { autoAlpha: 0, y: 16, scale: 0.98 }, {
-    autoAlpha: 1,
-    y: 0,
-    scale: 1,
-    duration: 0.28,
-    ease: 'power2.out',
-    overwrite: true
-  })
-}
-
-function animateLatestRecommendation() {
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || import.meta.env.MODE === 'test') {
-    return
-  }
-
-  gsap.from(motionRoot.value?.querySelectorAll('.consult__message:last-child .consult__recommendation-card') || [], {
-    autoAlpha: 0,
-    y: 18,
-    scale: 0.92,
-    duration: 0.36,
-    stagger: 0.07,
-    ease: 'back.out(1.7)',
-    overwrite: true
-  })
-}
 </script>
 
 <template>
-  <div ref="motionRoot" class="consult">
+  <div ref="motionRoot" class="consult page-staged">
     <div class="consult__body page-pad">
       <section class="consult__messages" aria-live="polite">
         <section class="consult__hero">
@@ -417,6 +359,14 @@ function animateLatestRecommendation() {
 </template>
 
 <style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .consult__hero { animation: fade-up var(--dur-base) var(--ease-out); }
+  .consult__mode, .consult__product, .consult__quick { animation: fade-up var(--dur-base) var(--ease-out) 55ms backwards; }
+  .consult__composer { animation: fade-up var(--dur-base) var(--ease-out) 110ms backwards; }
+  .consult__message--user:nth-last-child(2), .consult__recommendations { animation: fade-up 180ms var(--ease-out); }
+  .consult__message--assistant:last-child { animation: fade-up 180ms var(--ease-out) 60ms backwards; }
+}
+
 .consult {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;

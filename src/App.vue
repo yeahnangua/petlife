@@ -88,18 +88,10 @@ const shellBottomOffset = computed(() =>
   padding-bottom: 0;
 }
 
-.fade-slide-enter-active,
-.fade-slide-leave-active {
-  transition: opacity 120ms ease-out;
-}
-
-.fade-slide-enter-from {
-  opacity: 0;
-
-}
-
-.fade-slide-leave-to {
-  opacity: 0;
-
+@media (prefers-reduced-motion: no-preference) {
+  .fade-slide-leave-active { transition: opacity 70ms ease-in; }
+  .fade-slide-leave-to { opacity: .7; }
+  .fade-slide-enter-active:not(.page-staged) { transition: opacity 150ms var(--ease-out); }
+  .fade-slide-enter-from:not(.page-staged) { opacity: .65; }
 }
 </style>

@@ -70,7 +70,7 @@ watch([pet, shelf], ([value, next], [last]) => {
 </script>
 
 <template>
-  <div class="home page-pad" data-restore-list="home" :aria-busy="catalog.loading.home || catalog.loading.homeServices">
+  <div class="home page-staged page-pad" data-restore-list="home" :aria-busy="catalog.loading.home || catalog.loading.homeServices">
     <div class="welcome">
       <section
         class="campaign" :data-image="banner.image" aria-label="本期精选"
@@ -211,8 +211,8 @@ watch([pet, shelf], ([value, next], [last]) => {
   .shelves { order: 3; width: 100%; margin: 0; }
 }
 @media (max-width: 650px) {
-  .shelves { flex-wrap: nowrap; gap: 5px; }
-  .shelves button { font-size: 12px; flex: auto; padding: 0 4px; min-height: 34px; }
+  .shelves { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .shelves button { font-size: 12px; padding: 0 2px; min-height: 36px; }
   .home .home__ai-pick { display: none; }
 }
 .campaign {
@@ -262,7 +262,7 @@ watch([pet, shelf], ([value, next], [last]) => {
 }
 .home__quick-icon {
   width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
-  background: #ffede2; transition: transform .24s var(--ease-spring);
+  background: #ffede2; transition: transform var(--dur-base) var(--ease-out);
 }
 .home__quick-icon::before {
   content: ""; width: 89%; height: 89%;
@@ -274,12 +274,16 @@ watch([pet, shelf], ([value, next], [last]) => {
 .home__quick-item:nth-child(5) span { background: #fff0dd; }
 .home__quick-item:nth-child(6) span { background: #ddf5e9; }
 .home__quick-item:nth-child(8) span { background: #ffe6e3; }
-.home__quick-item:hover span { transform: translateY(-4px) rotate(-8deg); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .home__quick-item:hover span { transform: translateY(-3px); }
+}
 #trending svg { color: var(--brand-orange); margin-left: 4px; vertical-align: top; }
 .assist__icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; color: var(--color-primary); }
 @media (prefers-reduced-motion: no-preference) {
-  .campaign__text { animation: settle .34s var(--ease-out); }
-  @keyframes settle { from { transform: translateY(8px); } }
+  .campaign__text { animation: fade-up 260ms var(--ease-out); }
+  .welcome .agenda { animation: fade-up var(--dur-base) var(--ease-out) 45ms backwards; }
+  .home__quick { animation: fade-up var(--dur-base) var(--ease-out) 90ms backwards; }
+  .home__section[aria-labelledby=trending] { animation: fade-up var(--dur-base) var(--ease-out) 135ms backwards; }
 }
 @media (min-width: 860px) {
   .home__quick-icon { width: clamp(64px, 5.6vw, 76px); height: clamp(64px, 5.6vw, 76px); }
@@ -304,6 +308,7 @@ watch([pet, shelf], ([value, next], [last]) => {
   .campaign__switch span { width: 6px; height: 6px; box-shadow: 0 0 0 1px #fff9; }
   .campaign__switch [aria-pressed=true] span { width: 17px; }
   .home__quick { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .home__quick-item { grid-template-rows: 50px 20px; }
   .home__quick-icon { width: 50px; height: 50px; }
   #trending svg { width: 14px; height: 15px; }
 }

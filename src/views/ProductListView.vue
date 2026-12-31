@@ -10,13 +10,22 @@ import ProductRecovery from '@/components/ProductRecovery.vue'
 import ProductTools from '@/components/ProductTools.vue'
 import ProductPager from '@/components/ProductPager.vue'
 import { productPets } from '@/content/catalog'
+import { useListMotion } from '@/composables/useGsapMotion'
 import { useProductBrowser } from '@/composables/useProductBrowser'
 
 const { store, filters, activePet, activeId, load, update, clear, followCategory } = useProductBrowser()
+const motionRoot = ref(null)
 const input = ref('')
 const chips = ref(null)
 watch(() => filters.value.keyword, value => { input.value = value }, { immediate: true })
 followCategory(chips)
+
+useListMotion(motionRoot, {
+  heading: '.plist__head',
+  controls: '.search-box, .plist__filters, .tools',
+  results: '.plist__grid',
+  items: () => store.loading.products ? null : store.productList
+})
 
 function reset() {
   input.value = ''
@@ -25,7 +34,7 @@ function reset() {
 </script>
 
 <template>
-  <div class="plist page-pad" data-restore-list="product-list" :aria-busy="store.loading.products">
+  <div ref="motionRoot" class="plist page-staged page-pad" data-restore-list="product-list" :aria-busy="store.loading.products">
     <header class="plist__head">
       <h2 class="font-display">挑点好物</h2>
       <ChipSwitch v-model="activePet" :options="productPets" />
@@ -71,10 +80,6 @@ function reset() {
   border-color: var(--color-primary-deep); background: var(--color-primary-deep); color: white; font-weight: 650;
 }
 .plist__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-@media (prefers-reduced-motion: no-preference) {
-  .plist__grid > .product-card { animation: show-product .22s ease-out; }
-  @keyframes show-product { from { opacity: .7; transform: translateY(5px); } }
-}
 @media (max-width: 460px) {
   .plist__head :deep(.chip-switch) { flex: 1; }
   .plist__head :deep(.chip-switch__chip) { flex: 1; min-width: 46px; justify-content: center; padding-inline: 5px; }

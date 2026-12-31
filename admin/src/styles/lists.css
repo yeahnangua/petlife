@@ -88,13 +88,14 @@
   .admin-list-page__filters input { flex: 1 1 180px; }
   .admin-list-page__filters .button-primary { margin-left: auto; }
 }
-@container catalog (max-width: 665px) {
-  .admin-table .admin-table__row { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; padding: 16px; }
+/* Five columns need 630px plus 48px of gaps, 32px of padding and the table border. */
+@container catalog (max-width: 712px) {
+  .admin-table__row { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; padding: 16px; }
   .admin-table__row--head { display: none; }
-  .admin-table article > :first-child, .admin-table__actions { grid-column: 1 / -1; }
+  .admin-table article > :first-child { grid-column: span 2; align-self: center; }
+  .admin-table__actions { grid-area: 1 / 3; align-self: center; }
   .admin-table [data-label]::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 500; color: var(--desk-muted); margin-bottom: 3px; }
   .admin-table [data-label]:first-child::before { display: none; }
-  .admin-table__actions { border-top: 1px dashed var(--desk-line); padding-top: 8px; }
   .admin-table__actions button { min-height: 40px; background: #f2f6f3; }
   .admin-table__actions .destructive { background: #fff4f1; }
 }
@@ -102,6 +103,7 @@
   .admin-list-page__filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .admin-list-page__filters input, .admin-list-page__filters .button-primary { width: 100%; grid-column: 1 / -1; }
   .admin-list-page__filters select { width: 100%; padding-inline: 6px; }
-  .admin-table .admin-table__row { padding: 12px; }
+  .admin-table__row { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
+  .admin-table__actions { grid-area: auto / 1 / auto / -1; border-top: 1px dashed var(--desk-line); padding-top: 8px; }
   .admin-table__row > [data-label="库存"] { grid-row: span 2; }
 }

@@ -174,12 +174,12 @@ function bookService() {
     <SkeletonBlock variant="text" :lines="3" />
   </div>
 
-  <div v-else-if="service" class="sdetail">
+  <div v-else-if="service" class="sdetail page-staged">
     <CatalogGallery class="sdetail__hero" :item="service" label="服务图片" />
 
     <div class="sdetail__content page-pad">
       <!-- 摘要 -->
-      <section class="sdetail__summary surface-card anim-fade-up">
+      <section class="sdetail__summary surface-card">
         <span v-if="service.tagline" class="sdetail__tagline">{{ service.tagline }}</span>
         <h1 class="sdetail__title font-display">{{ service.title }}</h1>
         <div class="sdetail__meta">
@@ -206,7 +206,7 @@ function bookService() {
       </section>
 
       <!-- 服务包含 -->
-      <section v-if="service.includes.length" class="sdetail__panel surface-card anim-fade-up">
+      <section v-if="service.includes.length" class="sdetail__panel surface-card">
         <h2 class="sdetail__panel-title">服务包含</h2>
         <ul class="sdetail__includes">
           <li v-for="item in service.includes" :key="item">
@@ -219,7 +219,7 @@ function bookService() {
       </section>
 
       <!-- 预约门店 -->
-      <section class="sdetail__panel surface-card anim-fade-up">
+      <section class="sdetail__panel surface-card">
         <div class="branch-header">
           <h2 class="sdetail__panel-title">预约门店</h2>
           <RouterLink :to="{ path: '/openings', query: { service: service.id, date: catalogStore.selectedSlotDate || undefined } }">
@@ -254,7 +254,7 @@ function bookService() {
       </section>
 
       <!-- 日期与时段 -->
-      <section v-if="selectedStore" ref="picker" class="sdetail__panel surface-card anim-fade-up">
+      <section v-if="selectedStore" ref="picker" class="sdetail__panel surface-card">
         <div class="sdetail__date-head">
           <h2 class="sdetail__panel-title">预约日期</h2>
           <button v-if="!catalogStore.error.slots" type="button" class="sdetail__refresh"
@@ -331,7 +331,7 @@ function bookService() {
       </section>
 
       <!-- 注意事项 -->
-      <section v-if="service.tips.length" class="sdetail__panel surface-card anim-fade-up">
+      <section v-if="service.tips.length" class="sdetail__panel surface-card">
         <h2 class="sdetail__panel-title">注意事项</h2>
         <ul class="sdetail__tips">
           <li v-for="tip in service.tips" :key="tip">{{ tip }}</li>
@@ -364,6 +364,12 @@ function bookService() {
 </template>
 
 <style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .sdetail__hero { animation: fade-up var(--dur-base) var(--ease-out); }
+  .sdetail__summary { animation: fade-up var(--dur-base) var(--ease-out) 55ms backwards; }
+  .sdetail__panel { animation: fade-up var(--dur-base) var(--ease-out) 110ms backwards; }
+}
+
 .branch-header, .branch-header a { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .branch-header { justify-content: space-between; }
 .branch-header a { min-height: 40px; color: var(--color-primary); font-size: 14px; font-weight: 600; }
