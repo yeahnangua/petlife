@@ -1,5 +1,6 @@
 <script setup>
 import CatalogGallery from '@/components/CatalogGallery.vue'
+import { checkoutError } from '@/lib/checkout'
 import { selection, sameOpening } from '@/lib/openings'
 import { slotText } from '@/lib/storeTime'
 import { activeOffer, activeWaiting, canJoinWaitlist, slotAvailabilityText, waitlistConfirmLink } from '@/lib/waitlist'
@@ -31,16 +32,21 @@ function refreshVisits() {
   if (document.hidden || !auth.isAuthenticated || (waitlist.loading && waitlist.view === 'week')) return
   waitlist.fetch('week')
 }
+function refreshAvailability() {
+  if (document.hidden) return
+  refreshVisits()
+  if (catalogStore.selectedStoreId && !catalogStore.loading.slots && !catalogStore.loading.stores) {
+    catalogStore.fetchServiceSlots()
+  }
+}
 let refreshTimer
 watch(() => auth.user?.id, refreshVisits, { immediate: true })
 onMounted(() => {
-  document.addEventListener('visibilitychange', refreshVisits)
-  refreshTimer = setInterval(() => {
-    if (waitlist.list.some(entry => entry.status === 'waiting' || entry.status === 'offered')) refreshVisits()
-  }, 30000)
+  document.addEventListener('visibilitychange', refreshAvailability)
+  refreshTimer = setInterval(refreshAvailability, 30000)
 })
 onBeforeUnmount(() => {
-  document.removeEventListener('visibilitychange', refreshVisits)
+  document.removeEventListener('visibilitychange', refreshAvailability)
   clearInterval(refreshTimer)
 })
 
@@ -55,29 +61,57 @@ const slotChoices = computed(() => {
     return { slot, booked: waitlist.hasBooking(store, date, slot.id) }
   })
 })
-const preferredSlot = ref('')
+const preferred = ref(null)
 const picker = ref(null)
 const notice = ref('')
 const mustChoose = ref(false)
 const earliest = computed(() => dateOptions.value.find(day => day.earliest))
-watch(() => catalogStore.requests.slots, () => {
-  preferredSlot.value = ''
+// A link and a manual choice both refer to a specific branch, day and start time.
+watch(() => catalogStore.loading.slots, loading => {
+  if (loading || catalogStore.loading.stores || catalogStore.error.slots || !preferred.value?.slot) return
+  const slot = timeSlots.value.find(item => item.id === preferred.value.slot && item.available)
+  if (!sameOpening(preferred.value, catalogStore.selectedStoreId, catalogStore.selectedSlotDate, slot)) {
+    preferred.value = null
+    mustChoose.value = true
+    notice.value = '原门店、日期或时段已变化，请重新选择到店时间'
+  } else if (!preferred.value.start) {
+    // Older links only carry the slot ID. Remember the first verified start.
+    selectSlot(slot)
+  }
+})
+
+function clearChoice() {
+  preferred.value = null
   notice.value = mustChoose.value ? '请重新选择到店时间' : ''
-}, { flush: 'sync' })
+}
 
 function selectSlot(slot) {
-  preferredSlot.value = slot.id
+  preferred.value = {
+    store: catalogStore.selectedStoreId, date: catalogStore.selectedSlotDate,
+    slot: slot.id, start: slot.start
+  }
   notice.value = ''
   mustChoose.value = false
+}
+
+function chooseStore(storeId) {
+  if (storeId !== preferred.value?.store) clearChoice()
+  catalogStore.selectServiceStore(storeId)
+}
+
+function chooseDate(date) {
+  if (date !== preferred.value?.date) clearChoice()
+  catalogStore.selectServiceDate(date)
 }
 
 async function chooseEarliest() {
   const day = earliest.value
   if (!day || catalogStore.loading.slots) return
+  clearChoice()
   const pending = catalogStore.selectServiceDate(day.date)
   const request = catalogStore.requests.slots
   const slots = await pending
-  if (request !== catalogStore.requests.slots || catalogStore.error.slots) return
+  if (request !== catalogStore.requests.slots || catalogStore.error.slots || preferred.value?.slot) return
   const slot = slots.find(item => item.available && item.id === day.earliest.id && item.start === day.earliest.start)
   if (slot) selectSlot(slot)
   else notice.value = '这个时段已变化，请重新选择'
@@ -88,9 +122,8 @@ async function chooseEarliest() {
 const selectedStore = computed(() =>
   storeOptions.value.find((item) => item.id === catalogStore.selectedStoreId) ?? null
 )
-const restoring = ref(false)
 const canBook = computed(() =>
-  Boolean(service.value && !restoring.value && !notice.value && storeOptions.value.length && catalogStore.serviceHasBookableSlot)
+  Boolean(service.value && !notice.value && storeOptions.value.length && catalogStore.serviceHasBookableSlot)
 )
 const bookLabel = computed(() => {
   if (catalogStore.loading.stores) return '正在查询门店…'
@@ -104,38 +137,13 @@ const bookLabel = computed(() => {
 })
 
 const requested = computed(() => selection(route.query))
-let restoreId = 0
-async function restore(load) {
-  const ticket = ++restoreId
-  const original = requested.value
-  restoring.value = true
-  try {
-    await load(original)
-    if (ticket !== restoreId || !original.slot || catalogStore.error.slots || catalogStore.error.stores) return
-    const slot = timeSlots.value.find(item => item.id === original.slot && item.available)
-    if (sameOpening(original, catalogStore.selectedStoreId, catalogStore.selectedSlotDate, slot)) {
-      selectSlot(slot)
-    } else {
-      mustChoose.value = true
-      preferredSlot.value = ''
-      notice.value = '原门店、日期或时段已变化，请重新选择到店时间'
-    }
-  } finally {
-    if (ticket === restoreId) restoring.value = false
-  }
-}
-
 watch(() => route.fullPath, () => {
+  if (route.name !== 'service-detail') return
   mustChoose.value = false
-  if (route.name === 'service-detail') restore(options => catalogStore.fetchServiceDetail(route.params.id, options))
+  notice.value = ''
+  preferred.value = requested.value
+  catalogStore.fetchServiceDetail(route.params.id, requested.value)
 }, { immediate: true })
-
-function retrySlots() {
-  if (requested.value.slot) {
-    return restore(() => catalogStore.fetchServiceSlots())
-  }
-  return catalogStore.fetchServiceSlots()
-}
 
 function bookService() {
   if (!canBook.value) return
@@ -147,7 +155,7 @@ function bookService() {
       dateOptions: dateOptions.value
     },
     {
-      slotId: preferredSlot.value || slotChoices.value.find(item => item.slot.available && !item.booked)?.slot.id,
+      slotId: preferred.value?.slot || slotChoices.value.find(item => item.slot.available && !item.booked)?.slot.id,
       date: catalogStore.selectedSlotDate,
       storeId: catalogStore.selectedStoreId
     }
@@ -221,7 +229,7 @@ function bookService() {
         <p v-if="catalogStore.loading.stores" role="status">正在查询门店…</p>
         <div v-else-if="catalogStore.error.stores" class="sdetail__slot-state" role="alert">
           <p>{{ catalogStore.error.stores }}</p>
-          <button type="button" class="button-secondary" @click="restore(options => catalogStore.fetchServiceStores(null, options))">重新查询门店</button>
+          <button type="button" class="button-secondary" @click="catalogStore.fetchServiceStores(null, requested)">重新查询门店</button>
         </div>
         <p v-else-if="!storeOptions.length">暂时没有提供此服务的门店。</p>
         <button
@@ -229,9 +237,9 @@ function bookService() {
           :key="storeItem.id"
           type="button"
           class="sdetail__store"
-          :disabled="restoring" :aria-pressed="catalogStore.selectedStoreId === storeItem.id"
+          :aria-pressed="catalogStore.selectedStoreId === storeItem.id"
           :class="{ 'sdetail__store--active': catalogStore.selectedStoreId === storeItem.id }"
-          @click="catalogStore.selectServiceStore(storeItem.id)"
+          @click="chooseStore(storeItem.id)"
         >
           <span class="sdetail__store-radio" />
           <span class="sdetail__store-info">
@@ -249,7 +257,10 @@ function bookService() {
       <section v-if="selectedStore" ref="picker" class="sdetail__panel surface-card anim-fade-up">
         <div class="sdetail__date-head">
           <h2 class="sdetail__panel-title">预约日期</h2>
-          <span class="sdetail__date-hint">实时余量 · 北京时间</span>
+          <button v-if="!catalogStore.error.slots" type="button" class="sdetail__refresh"
+            :disabled="catalogStore.loading.slots" @click="refreshAvailability">
+            {{ catalogStore.loading.slots ? '刷新中…' : '刷新余量' }}
+          </button>
         </div>
         <button
           v-if="earliest && !catalogStore.error.slots"
@@ -266,9 +277,9 @@ function bookService() {
             :key="date.date"
             type="button"
             class="sdetail__date"
-            :disabled="restoring" :aria-pressed="catalogStore.selectedSlotDate === date.date"
+            :aria-pressed="catalogStore.selectedSlotDate === date.date"
             :class="{ 'sdetail__date--active': catalogStore.selectedSlotDate === date.date }"
-            @click="catalogStore.selectServiceDate(date.date)"
+            @click="chooseDate(date.date)"
           >
             <span class="sdetail__date-label">{{ date.label }}</span>
             <span class="sdetail__date-week">{{ date.weekday }}</span>
@@ -287,16 +298,16 @@ function bookService() {
           暂时无法核对你的预约和候补。
           <button type="button" class="sdetail__retry" :disabled="waitlist.loading" @click="refreshVisits">重新核对</button>
         </p>
-        <p v-if="catalogStore.loading.slots" role="status" class="sdetail__slot-state">正在查询实时余量…</p>
+        <p v-if="catalogStore.loading.slots && !timeSlots.length" role="status" class="sdetail__slot-state">正在查询实时余量…</p>
         <div v-else-if="catalogStore.error.slots" role="alert" class="sdetail__slot-state">
-          <p>{{ catalogStore.error.slots }}</p>
-          <button type="button" class="sdetail__retry" @click="retrySlots">重新查询</button>
+          <p>{{ checkoutError({ message: catalogStore.error.slots }) }}</p>
+          <button type="button" class="sdetail__retry" @click="refreshAvailability">重新查询</button>
         </div>
         <p v-else-if="!timeSlots.length" class="sdetail__slot-state">门店暂未安排时段</p>
-        <div v-else class="sdetail__slots">
+        <div v-else class="sdetail__slots" :aria-busy="catalogStore.loading.slots">
           <div v-for="{ slot, queue, booked } in slotChoices" :key="slot.id" class="sdetail__slot-cell">
             <button type="button"
-            :disabled="!slot.available" :aria-pressed="preferredSlot === slot.id"
+            :disabled="!slot.available" :aria-pressed="preferred?.slot === slot.id"
             @click="selectSlot(slot)"
             class="sdetail__slot"
             :class="{ 'sdetail__slot--disabled': !slot.available }"
@@ -555,8 +566,16 @@ function bookService() {
   font-weight: var(--weight-semibold);
 }
 
-.sdetail__date-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.sdetail__date-hint { color: var(--color-text-mute); font-size: var(--text-xs); }
+.sdetail__date-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sdetail__refresh {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-primary-deep);
+  background: var(--color-primary-tint);
+}
 .sdetail__dates {
   display: flex;
   gap: var(--space-2);

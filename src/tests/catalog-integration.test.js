@@ -436,6 +436,28 @@ describe('catalog request ordering', () => {
     expect(store.loading.products).toBe(false)
   })
 
+  it('keeps the picker mounted during a refresh but rejects the old seats after switching days', async () => {
+    const store = useCatalogStore()
+    store.currentService = { id: 'service' }
+    const slow = Promise.withResolvers()
+    const original = { id: 'morning', remaining: 1, isAvailable: true }
+    publicApi.getStoreSlots.mockResolvedValueOnce({ list: [original] })
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({ list: [{ id: 'afternoon', remaining: 0, isAvailable: false }] })
+    await store.fetchServiceSlots({ storeId: 'branch', date: '2027-01-02' })
+    const refresh = store.fetchServiceSlots()
+    expect(store.serviceSlots[0].id).toBe('morning')
+    expect(store.serviceHasBookableSlot).toBe(false)
+    const next = store.selectServiceDate('2027-01-03')
+    expect(store.serviceSlots).toEqual([])
+    await next
+    slow.resolve({ list: [original] })
+    await refresh
+    expect(store.serviceSlots[0].id).toBe('afternoon')
+    expect(store.currentService.timeSlots).toEqual(store.serviceSlots)
+    expect(store.serviceHasBookableSlot).toBe(false)
+  })
+
   it('keeps the chosen day when a slower request for another store fails', async () => {
     const store = useCatalogStore()
     store.currentService = { id: 'service' }

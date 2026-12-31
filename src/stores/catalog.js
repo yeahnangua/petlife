@@ -108,7 +108,7 @@ export const useCatalogStore = defineStore('catalog', {
   }),
   getters: {
     categoryTotal: state => state.categories.reduce((sum, item) => sum + (item.count || 0), 0),
-    serviceHasBookableSlot: (state) => state.serviceSlots.some((slot) => slot.available)
+    serviceHasBookableSlot: (state) => !state.loading.slots && state.serviceSlots.some((slot) => slot.available)
   },
   actions: {
     async fetchHomeData(petType = 'cat', options) {
@@ -307,10 +307,15 @@ export const useCatalogStore = defineStore('catalog', {
       if (targetStoreId !== this.selectedStoreId) {
         this.serviceDates = this.serviceDates.map(({ date, label, weekday }) => ({ date, label, weekday }))
       }
+      // Keep the current day's buttons mounted while rechecking the same schedule.
+      const sameSchedule = targetStoreId === this.selectedStoreId && targetDate === this.selectedSlotDate &&
+        targetServiceId === this.currentService?.id
+      if (!sameSchedule) {
+        this.serviceSlots = []
+        if (this.currentService) this.currentService.timeSlots = []
+      }
       this.selectedStoreId = targetStoreId
       this.selectedSlotDate = targetDate
-      this.serviceSlots = []
-      if (this.currentService) this.currentService.timeSlots = []
       const request = ++this.requests.slots
       this.loading.slots = true
       this.error.slots = ''
@@ -341,6 +346,7 @@ export const useCatalogStore = defineStore('catalog', {
         if (request !== this.requests.slots) return []
         this.error.slots = getErrorMessage(error)
         this.serviceSlots = []
+        if (this.currentService) this.currentService.timeSlots = []
         return []
       } finally {
         if (request === this.requests.slots) this.loading.slots = false
