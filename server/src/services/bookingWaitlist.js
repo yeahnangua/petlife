@@ -52,20 +52,24 @@ function entryId(value) {
 
 function mapEntry(row, now) {
   const expiresAt = row.expires_at ? Date.parse(row.expires_at.replace(' ', 'T') + 'Z') : null
+  // Live entries follow the current schedule. History describes the original request.
+  const active = row.status === 'waiting' || row.status === 'offered'
+  const original = active ? null : row
   return {
     id: row.id,
     status: row.status,
     status_label: STATUS_LABELS[row.status] ?? row.status,
-    ...(row.paused && ['waiting', 'offered'].includes(row.status) ? { paused: true } : {}),
+    ...(row.paused && active ? { paused: true } : {}),
     store_id: row.store_id,
-    store_name: row.store_name,
+    store_name: original?.store_name_snapshot || row.store_name,
     booking_date: row.booking_date,
     time_slot_id: row.time_slot_id,
-    slot_label: row.slot_label,
-    start_time: row.start_time || '',
+    slot_label: original?.slot_label_snapshot || row.slot_label,
+    start_time: original?.start_snapshot ?? row.start_time ?? '',
     service_id: row.service_id || '',
-    service_title: row.service_title || '',
+    service_title: original?.service_title_snapshot || row.service_title || '',
     created_at: row.created_at,
+    ...(row.closed_at ? { closed_at: row.closed_at } : {}),
     offered_at: row.offered_at || '',
     expires_at: row.expires_at || '',
     expires_in_seconds: row.status === 'offered' && expiresAt !== null
@@ -127,7 +131,7 @@ export function reconcileQueues(db, now = new Date()) {
     for (const scope of scopes) {
       const open = freeSeats(scope.capacity, scope.used, scope.held)
       if (!open || !scope.waiting) continue
-      const count = offerSeats(db, scope.store_id, scope.booking_date, scope.time_slot_id, scope.start_time, open, at)
+      const count = offerSeats(db, scope.store_id, scope.booking_date, scope.time_slot_id, open, at)
       scope.waiting -= count
       scope.held += count
       offered += count
@@ -152,17 +156,22 @@ export function promoteWaitlist(db, storeId, bookingDate, timeSlotId, now = new 
   if (!capacity) return 0
   const open = freeSeats(capacity, range.usedBySlot.get(key), range.heldBySlot.get(key))
   if (open <= 0) return 0
-  return offerSeats(db, storeId, bookingDate, timeSlotId, slot.start_time, open, at)
+  return offerSeats(db, storeId, bookingDate, timeSlotId, open, at)
 }
 
-function offerSeats(db, storeId, bookingDate, timeSlotId, startTime, open, at) {
+function offerSeats(db, storeId, bookingDate, timeSlotId, open, at) {
   const stamp = toStoreUtcStamp(at)
-  const waiting = db.prepare(`SELECT id, user_id, store_name_snapshot, slot_label_snapshot
-    FROM booking_waitlist WHERE store_id=? AND booking_date=? AND time_slot_id=? AND status='waiting'
-    ORDER BY created_at, id LIMIT ?`).all(storeId, bookingDate, timeSlotId, open)
+  const waiting = db.prepare(`SELECT q.id, q.user_id, q.booking_date, s.name AS store_name,
+      t.start_time AS start_snapshot, t.label AS time_slot_label_snapshot
+    FROM booking_waitlist q
+    JOIN stores s ON s.id=q.store_id
+    JOIN time_slots t ON t.id=q.time_slot_id
+    WHERE q.store_id=? AND q.booking_date=? AND q.time_slot_id=? AND q.status='waiting'
+    ORDER BY q.created_at, q.id LIMIT ?`).all(storeId, bookingDate, timeSlotId, open)
   if (!waiting.length) return 0
 
-  const startsAt = Date.parse(bookingDate + 'T' + startTime + '+08:00')
+  const opening = waiting[0]
+  const startsAt = Date.parse(bookingDate + 'T' + opening.start_snapshot + '+08:00')
   const expires = new Date(Math.min(startsAt, at.getTime() + WAITLIST_OFFER_MINUTES * 60000))
   const expiresStamp = toStoreUtcStamp(expires)
   const expiry = getStoreDateTime(expires)
@@ -170,10 +179,10 @@ function offerSeats(db, storeId, bookingDate, timeSlotId, startTime, open, at) {
     SET status='offered', offered_at=?, expires_at=? WHERE id=? AND status='waiting'`)
   const notify = db.prepare(`INSERT INTO inbox(user_id, event, source, summary, created_at)
     VALUES(?, 'waitlist.offered', ?, ?, ?)`)
+  const summary = opening.store_name + ' · ' + scheduledAt(opening) +
+    ' 候补名额已保留，请在 ' + expiry.date.slice(5).replace('-', '/') + ' ' + expiry.time.slice(0, 5) + ' 前完成预约'
   for (const row of waiting) {
     offer.run(stamp, expiresStamp, row.id)
-    const summary = row.store_name_snapshot + ' · ' + bookingDate + ' ' + row.slot_label_snapshot +
-      ' 候补名额已保留，请在 ' + expiry.date.slice(5).replace('-', '/') + ' ' + expiry.time.slice(0, 5) + ' 前完成预约'
     notify.run(row.user_id, String(row.id), summary, stamp)
   }
   return waiting.length
@@ -220,7 +229,7 @@ export function listBookingWaitlist(db, userId, now = new Date(), { weekOnly = f
       addRescheduleOptions(db, userId, list, at)
       // A history limit must never hide a live hold or a place in the queue.
       const history = db.prepare(`${ENTRY_SELECT} WHERE w.user_id=? AND w.status NOT IN ('waiting','offered')
-        ORDER BY w.id DESC LIMIT 60`).all(userId)
+        ORDER BY COALESCE(NULLIF(w.closed_at, ''), w.created_at) DESC, w.id DESC LIMIT 60`).all(userId)
       for (const row of history) list.push(mapEntry(row, at))
     }
     const bookedSlots = db.prepare(`SELECT DISTINCT store_id, booking_date, time_slot_id FROM bookings

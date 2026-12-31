@@ -285,6 +285,29 @@ describe('booking waitlist', () => {
     expect(rescheduleUserBooking(db, 'u_a', original, move).time_slot_id).toBe(SLOT)
   })
 
+  it('notifies the current opening but keeps the originally requested time and names in history', () => {
+    const { db } = createSeededDb(cleanups)
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    addUser(db, 'u_a')
+    const original = join(db, 'u_a')
+    db.prepare('UPDATE stores SET name=? WHERE id=?').run('新门店名称', STORE)
+    db.prepare('UPDATE services SET title=? WHERE id=?').run('新服务名称', original.service_id)
+    db.prepare('UPDATE time_slots SET start_time=? WHERE id=?').run('11:45', SLOT)
+    cancelUserBooking(db, 'u_c', fill)
+    const [offer] = listBookingWaitlist(db, 'u_a').list
+    expect(offer).toMatchObject({ status: 'offered', start_time: '11:45', store_name: '新门店名称', service_title: '新服务名称' })
+    const [message] = inboxFor(db, 'u_a', 'waitlist.offered')
+    expect(message.summary).toContain('新门店名称 · ' + DATE + ' 11:45')
+
+    const closed = leaveBookingWaitlist(db, 'u_a', original.id, new Date(), 'offered')
+    expect(closed).toMatchObject({
+      status: 'cancelled', store_name: original.store_name, service_title: original.service_title,
+      start_time: original.start_time, slot_label: original.slot_label, closed_at: expect.any(String)
+    })
+    db.prepare('UPDATE time_slots SET label=?, start_time=? WHERE id=?').run('午间', '12:00', SLOT)
+    expect(listBookingWaitlist(db, 'u_a').list).toEqual([closed])
+  })
+
   it('keeps every active queue visible and limits only closed history', () => {
     const { db } = createSeededDb(cleanups)
     addUser(db, 'u_a')
@@ -306,13 +329,19 @@ describe('booking waitlist', () => {
     expect(week(active.at(-1).id)).toEqual(week())
     addUser(db, 'u_b')
     expect(listBookingWaitlist(db, 'u_b', new Date(), { weekOnly: true, fromWaitlist: source.id }).list).toEqual([])
-    db.prepare("UPDATE booking_waitlist SET status='cancelled' WHERE user_id='u_a'").run()
+    const oldest = active.at(-1)
+    db.prepare("UPDATE booking_waitlist SET status='cancelled', closed_at=CURRENT_TIMESTAMP WHERE user_id='u_a' AND id<>?")
+      .run(oldest.id)
+    leaveBookingWaitlist(db, 'u_a', oldest.id, new Date(Date.now() + 60000), 'waiting')
     expect(week(source.id)).toEqual([])
     queue.run(STORE, DATE, SLOT)
     const mixed = all()
     expect(mixed).toHaveLength(61)
     expect(mixed[0]).toMatchObject({ booking_date: DATE, status: 'waiting', position: 1 })
-    expect(mixed[1]).toMatchObject({ id: source.id, status: 'cancelled' })
+    expect(mixed[1]).toMatchObject({ id: oldest.id, status: 'cancelled' })
+    expect(mixed[2]).toMatchObject({ id: source.id, status: 'cancelled' })
+    db.prepare("UPDATE booking_waitlist SET closed_at=NULL, created_at='2001-01-01 00:00:00' WHERE id=?").run(source.id)
+    expect(all().map(row => row.id)).not.toContain(source.id)
   })
 
   it('returns only the owner’s occupied slot keys for the current store week including the last day', () => {

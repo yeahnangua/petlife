@@ -31,15 +31,17 @@ let alive = true
 const offered = computed(() => waitlist.list.filter(item => item.status === 'offered'))
 const currentOffer = computed(() => offered.value.find(item => item.id === moving.value?.id))
 const waiting = computed(() => waitlist.list.filter(item => item.status === 'waiting'))
-const history = computed(() =>
-  waitlist.list.filter(item => !['offered', 'waiting'].includes(item.status)).slice(0, 8))
+const history = computed(() => waitlist.list.filter(item => !['offered', 'waiting'].includes(item.status)))
+const historyPreviewSize = 8
+const historyExpanded = ref(false)
+const visibleHistory = computed(() => historyExpanded.value ? history.value : history.value.slice(0, historyPreviewSize))
 const empty = computed(() => waitlist.loaded && !waitlist.list.length)
 
 function offerLeft(entry) {
   return offerSecondsLeft(entry.expires_at, now.value + waitlist.clockOffset)
 }
-function joinedAt(entry) {
-  return formatStoreTime(entry.created_at).slice(0, 16)
+function recordTime(utc) {
+  return formatStoreTime(utc).slice(0, 16)
 }
 async function load() {
   lastRefresh = Date.now()
@@ -180,7 +182,7 @@ onBeforeUnmount(() => {
               <h3 class="waitlist__time">{{ waitlistTime(entry) }}</h3>
               <p class="waitlist__where"><IconSvg name="location" :size="14" />{{ entry.store_name }}</p>
               <p v-if="entry.service_title" class="waitlist__service">{{ entry.service_title }}</p>
-              <p class="waitlist__joined">{{ joinedAt(entry) }} 登记</p>
+              <p class="waitlist__joined">{{ recordTime(entry.created_at) }} 登记</p>
             </div>
             <span class="waitlist__rank">第 {{ entry.position }} 位</span>
           </div>
@@ -200,12 +202,19 @@ onBeforeUnmount(() => {
       </section>
 
       <section v-if="history.length" class="waitlist__group" aria-labelledby="waitlist-history">
-        <header class="waitlist__group-head"><h2 id="waitlist-history">最近记录</h2></header>
-        <ul class="waitlist__history surface-card">
-          <li v-for="entry in history" :key="entry.id">
+        <header class="waitlist__group-head">
+          <h2 id="waitlist-history">最近记录</h2>
+          <button v-if="history.length > historyPreviewSize" type="button" class="waitlist__refresh"
+            aria-controls="waitlist-records" :aria-expanded="historyExpanded" @click="historyExpanded = !historyExpanded">
+            {{ historyExpanded ? '收起记录' : '查看最近 ' + history.length + ' 条' }}
+          </button>
+        </header>
+        <ul id="waitlist-records" class="waitlist__history surface-card">
+          <li v-for="entry in visibleHistory" :key="entry.id">
             <span>
-              <strong>{{ waitlistTime(entry) }}</strong>
+              <strong>原候补 {{ waitlistTime(entry) }}</strong>
               <small>{{ entry.store_name }}{{ entry.service_title ? ' · ' + entry.service_title : '' }}</small>
+              <small v-if="entry.closed_at">{{ recordTime(entry.closed_at) }} 结束</small>
             </span>
             <RouterLink v-if="entry.status === 'booked' && entry.booking_id" :to="'/bookings/' + entry.booking_id">查看预约</RouterLink>
             <em v-else :class="'waitlist__state waitlist__state--' + entry.status">{{ entry.status_label }}</em>
@@ -252,7 +261,7 @@ onBeforeUnmount(() => {
 .waitlist__history li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; }
 .waitlist__history li + li { border-top: 1px solid var(--color-border-soft); }
 .waitlist__history span { display: grid; gap: 2px; min-width: 0; }
-.waitlist__history strong { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.waitlist__history strong { font-size: var(--text-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .waitlist__history small { color: var(--color-text-mute); font-size: var(--text-xs); overflow-wrap: anywhere; }
 .waitlist__history a { color: var(--color-primary-deep); font-size: var(--text-sm); font-weight: var(--weight-semibold); white-space: nowrap; }
 .waitlist__state { font-style: normal; font-size: var(--text-xs); color: var(--color-text-mute); white-space: nowrap; }

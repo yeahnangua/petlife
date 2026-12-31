@@ -74,6 +74,10 @@ async function audit(base, paths) {
     if (site === 'shop' && path === '/waitlist') {
       await page.getByRole('button', { name: '同店其他时段' }).click()
       await page.locator('.alternatives__slots').waitFor()
+      const records = page.locator('#waitlist-records li')
+      assert.equal(await records.count(), 8)
+      await page.getByRole('button', { name: '查看最近 9 条' }).press('Enter')
+      await records.nth(8).waitFor()
     }
     if (path.endsWith('?reschedule')) {
       await page.getByRole('button', { name: '更改时间' }).click()
@@ -167,6 +171,7 @@ try {
     time_slot_id, slot_label_snapshot, start_snapshot, service_id, service_title_snapshot)
     VALUES ('u_demo_001', 'store-1', '生活馆', ?, 't-2', '11:30', '11:30', 's-001', '基础洗护')`)
   addQueue.run(queuedDay)
+  for (let day = 1; day <= 9; day++) addQueue.run(storeDay(-day))
   const tomorrow = storeDay(1)
   const visit = {
     pet_id: 'pet_001', store_id: 'store-1', service_id: 's-001', booking_date: tomorrow,

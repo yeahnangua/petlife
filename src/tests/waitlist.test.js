@@ -313,9 +313,12 @@ describe('My waitlist page', () => {
     const waiting = { ...entry, id: 12, status: 'waiting', status_label: '候补中', position: 2, expires_at: '', store_name: offered.store_name }
     const history = {
       ...entry, id: 13, status: 'booked', status_label: '已预约', booking_id: 'booking_9',
-      expires_at: '', store_name: offered.store_name, created_at: '2026-01-01 00:00:00'
+      expires_at: '', store_name: offered.store_name, created_at: '2026-01-01 00:00:00', closed_at: '2027-01-02 16:05:00'
     }
-    userApi.getWaitlist.mockResolvedValue({ list: [offered, waiting, history], offer_minutes: 30 })
+    const older = Array.from({ length: 9 }, (_, index) => ({
+      ...history, id: 10 - index, status: 'expired', status_label: '已过期', booking_id: '', closed_at: null
+    }))
+    userApi.getWaitlist.mockResolvedValue({ list: [offered, waiting, history, ...older], offer_minutes: 30 })
     userApi.leaveWaitlist.mockResolvedValue({ entry: { ...offered, status: 'cancelled' } })
 
     const router = createRouter({
@@ -343,6 +346,16 @@ describe('My waitlist page', () => {
     expect(text).toContain('最近记录')
     expect(wrapper.get('.waitlist__actions a').attributes('href')).toContain('waitlist=11')
     expect(wrapper.get('.waitlist__history a').attributes('href')).toContain('/bookings/booking_9')
+    expect(wrapper.get('.waitlist__history li').text()).toContain('原候补 01/03 11:30')
+    expect(wrapper.get('.waitlist__history li').text()).toContain('2027-01-03 00:05 结束')
+    expect(wrapper.findAll('.waitlist__history li')[1].text()).not.toContain('结束')
+    expect(wrapper.findAll('.waitlist__history li')).toHaveLength(8)
+    const more = wrapper.get('button[aria-controls="waitlist-records"]')
+    await more.trigger('click')
+    expect(more.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.findAll('.waitlist__history li')).toHaveLength(10)
+    await more.trigger('click')
+    expect(wrapper.findAll('.waitlist__history li')).toHaveLength(8)
 
     publicApi.getOpenings.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
       dates: ['2027-01-03'], stores: [{ id: entry.store_id, days: [[{ id: 't-1', start: '10:00', remaining: 2 }]] }]

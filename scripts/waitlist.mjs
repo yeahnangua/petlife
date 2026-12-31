@@ -377,6 +377,15 @@ try {
   await first.waitForURL('**/#/bookings/**')
   assert.equal(original(), 'cancelled')
   assert.equal(db.prepare("SELECT COUNT(*) FROM bookings WHERE user_id='u_wait_a'").pluck().get(), 2)
+
+  // The request predates the schedule edit. The linked visit has the confirmed start.
+  await first.goto(shop + '/waitlist')
+  const converted = first.locator('#waitlist-records li').filter({ has: first.getByRole('link', { name: '查看预约' }) })
+  await converted.getByText(/原候补.*11:30/).waitFor()
+  await converted.getByText(/结束$/).waitFor()
+  await converted.getByRole('link').click()
+  await first.waitForURL('**/#/bookings/' + prior.id)
+  await first.locator('.bdetail__row').filter({ hasText: '11:35' }).waitFor()
   assert.deepEqual(errors, [])
   console.log(engine, 'passed weekly demand, private slot states, stale holds, alternate booking, rescheduling and queue handoff')
 } finally {
