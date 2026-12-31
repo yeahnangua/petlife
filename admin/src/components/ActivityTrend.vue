@@ -106,7 +106,7 @@ button { padding: 0; border: 0; background: transparent; }
 .empty button { font-weight: 650; text-decoration: underline; text-underline-offset: 3px; min-height: 36px; }
 .empty small { display: inline-block; margin-left: 8px; font-size: 12px; }
 .chart { position: relative; overflow: auto hidden; scrollbar-width: thin; --bar-height: 145px; }
-.quiet { --bar-height: 35px; }
+.quiet { --bar-height: 0px; }
 .days { padding: 5px 0 0; display: flex; }
 .monthly .days { min-width: 750px; }
 .days button { flex: 1 0 0; border-radius: 9px; min-width: 0; touch-action: manipulation; }
@@ -149,7 +149,7 @@ dd { margin: 3px 0 0; font-weight: 710; font-size: 16px; overflow-wrap: anywhere
   time { font-size: 10px; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .bars i { transform-origin: bottom; animation: draw-bar .26s var(--ease-out) .22s backwards; }
+  .bars .value { transform-origin: bottom; animation: draw-bar 240ms var(--ease-out) 180ms backwards; }
   @keyframes draw-bar { from { transform: scaleY(.1); } }
 }
 </style>

@@ -74,7 +74,7 @@ const statusTitle = computed(() => {
   if (visualSearchStatus.value === 'success') return `找到 ${matches.value.length} 个相似商品`
   if (visualSearchStatus.value === 'empty') return '没有找到相似商品'
   if (visualSearchStatus.value === 'error') return '识别失败，请重试'
-  return '拍照搜商品'
+  return '查找相似商品'
 })
 
 function isVisualSearchDebugEnabled() {
@@ -512,11 +512,10 @@ function formatTime(value) {
 </script>
 
 <template>
-  <div class="search page-pad">
+  <div class="search page-staged page-pad">
     <section class="search__hero">
-      <p class="search__eyebrow">VISUAL SEARCH</p>
       <h2 class="search__title font-display">{{ statusTitle }}</h2>
-      <p class="search__copy">选一张照片，在本机对比商品图片。也可以直接输入关键词。</p>
+      <p class="search__copy">选一张照片在本机比对，或输入商品关键词。</p>
 
       <div class="search__bar">
         <IconSvg name="search" :size="18" :stroke="2" />
@@ -708,6 +707,7 @@ function formatTime(value) {
 
 .search {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   padding-top: var(--space-3);
   padding-bottom: var(--space-6);
@@ -715,29 +715,24 @@ function formatTime(value) {
 
 .search__hero {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
-  padding: var(--space-5);
+  padding: clamp(16px, 4vw, 40px);
   border-radius: var(--radius-xl);
   background: linear-gradient(135deg, #edf6ee 0%, #fff7e8 100%);
   border: 1px solid rgba(74, 116, 84, 0.13);
   box-shadow: var(--shadow-xs);
 }
 
-.search__eyebrow {
-  color: var(--color-primary);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-wider);
-}
-
 .search__title {
-  font-size: var(--text-2xl);
+  font-size: clamp(24px, 3vw, 32px);
   font-weight: var(--weight-semibold);
 }
 
 .search__copy {
+  margin-top: -6px;
   color: var(--color-text-soft);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   line-height: var(--leading-relaxed);
 }
 
@@ -753,13 +748,14 @@ function formatTime(value) {
   background: var(--color-surface);
 }
 
+.search__bar:focus-within { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .search__bar input {
   min-width: 0;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--color-text);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
 }
 
 .search__camera {
@@ -792,18 +788,18 @@ function formatTime(value) {
 
 .search__guide {
   display: grid;
-  gap: var(--space-3);
-}
-
-.search__guide article {
-  display: grid;
-  grid-template-columns: 42px minmax(0, auto);
-  gap: 2px var(--space-3);
-  align-items: center;
+  gap: var(--space-4);
   padding: var(--space-4);
   border: 1px solid var(--color-border-soft);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+}
+
+.search__guide article {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  gap: 2px var(--space-3);
+  align-items: center;
 }
 
 .search__guide span {
@@ -823,7 +819,7 @@ function formatTime(value) {
 
 .search__guide p {
   color: var(--color-text-mute);
-  font-size: var(--text-xs);
+  font-size: 13px;
 }
 
 .search__preview,
@@ -1131,5 +1127,22 @@ function formatTime(value) {
 
 .search__file {
   display: none;
+}
+@media (min-width: 800px) {
+  .search__hero {
+    grid-template-columns: minmax(0, min(52%, 530px));
+    gap: var(--space-4);
+    background: linear-gradient(90deg, #fff2e3 0 42%, transparent 70%), url('/images/studio/pals.webp') center / cover;
+  }
+  .search__guide { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: var(--space-6); }
+  .search__preview { display: grid; grid-template-columns: 38% minmax(0, 1fr); align-items: center; }
+  .search__preview-media { aspect-ratio: 4 / 3; max-height: 360px; }
+  .search__preview-body { padding: var(--space-6); }
+  .search__grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-4); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .search__hero { animation: fade-up var(--dur-base) var(--ease-out); }
+  .search__guide { animation: fade-up var(--dur-base) var(--ease-out) 80ms backwards; }
+  .search__preview, .search__results { animation: fade-up 180ms var(--ease-out); }
 }
 </style>

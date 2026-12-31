@@ -1,4 +1,5 @@
 <script setup>
+import StatusTag from '@/components/StatusTag.vue'
 import RemoveCatalogItem from '@/components/RemoveCatalogItem.vue'
 import { onMounted } from 'vue'
 import CategoryFormDialog from '@/components/CategoryFormDialog.vue'
@@ -24,9 +25,7 @@ onMounted(() => {
 <template>
   <section class="admin-list-page">
     <div class="admin-list-page__header">
-      <div>
-        <h2>分类与宠物类型映射</h2>
-      </div>
+      <h2>分类列表<span v-if="!catalogStore.loading.categories && !catalogStore.error" class="catalog-count"> · {{ catalogStore.categories.length }} 个</span></h2>
       <button type="button" class="button-primary" @click="catalogStore.openDialog('category')">新增分类</button>
     </div>
     <p v-if="catalogStore.error" class="admin-list-page__error" role="alert">{{ catalogStore.error }}</p>
@@ -43,7 +42,7 @@ onMounted(() => {
         <span data-label="名称">{{ item.name }}</span>
         <span data-label="分类标识">{{ item.slug }}</span>
         <span data-label="宠物类型">{{ getPetTypeLabel(item.pet_type) }}</span>
-        <span data-label="状态">{{ getEnabledLabel(item.is_enabled) }}</span>
+        <span data-label="状态"><StatusTag :status="item.is_enabled ? 'active' : 'inactive'" :label="getEnabledLabel(item.is_enabled)" /></span>
         <div class="admin-table__actions">
           <button type="button" @click="catalogStore.openDialog('category', item)">编辑</button>
           <RemoveCatalogItem :item="item" label="删除" :disabled="catalogStore.saving.category"

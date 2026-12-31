@@ -122,17 +122,16 @@ async function save() {
 <template>
   <section class="schedule" :aria-busy="loading || saving">
     <header>
-      <h2>到店安排</h2>
+      <div class="mode" role="group" aria-label="日程视图">
+        <button :disabled="saving" :aria-pressed="!weekly" @click="switchMode(false)">单日安排</button>
+        <button :disabled="saving" :aria-pressed="weekly" @click="switchMode(true)">七天排班</button>
+      </div>
       <select aria-label="查看门店" :value="selected?.id || store" :disabled="saving" @change="change(date, $event.target.value)">
         <option v-for="s in stores" :key="s.id" :value="s.id">{{ s.name }}{{ s.status !== 'active' ? '（暂停营业）' : '' }}</option>
       </select>
       <input v-if="!weekly" type="date" aria-label="查看日期" :value="date" :disabled="saving" @change="change($event.target.value, selected?.id || store)" />
       <button :disabled="loading || saving" @click="load">刷新</button>
     </header>
-    <div class="mode" role="group" aria-label="日程视图">
-      <button :disabled="saving" :aria-pressed="!weekly" @click="switchMode(false)">单日安排</button>
-      <button :disabled="saving" :aria-pressed="weekly" @click="switchMode(true)">七天排班</button>
-    </div>
     <div v-if="!weekly" class="week" aria-label="未来七天">
       <button v-for="day in days" :key="day.date" :aria-pressed="date === day.date"
         :disabled="saving" @click="change(day.date, selected?.id || store)">
@@ -194,13 +193,14 @@ async function save() {
 </template>
 
 <style scoped>
-.schedule { container: schedule / inline-size; display: grid; gap: 18px; min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.schedule { container: schedule / inline-size; display: grid; gap: 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 header, form, .line, .visit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-h2, .line > div { margin-right: auto; }
+header select { flex: 1; max-width: 340px; text-overflow: ellipsis; }
+.mode, .line > div { margin-right: auto; }
 button, select, input { border: 1px solid #d5e0d7; border-radius: var(--desk-control); min-width: 0; min-height: 42px; padding: 7px 13px; background: white; max-width: 100%; }
 button:hover { background: #e8f1e5; }
-.mode { background: #e1e9df; padding: 4px; border-radius: 16px; display: inline-flex; justify-self: start; }
-.mode button { background: transparent; border-color: transparent; color: #325447; font-weight: 650; padding-inline: 18px; }
+.mode { background: #e1e9df; padding: 3px; border-radius: 12px; display: flex; }
+.mode button { flex: 1; background: transparent; border: 0; color: #325447; font-weight: 600; min-height: 36px; padding-inline: 16px; white-space: nowrap; }
 .mode button[aria-pressed=true] { background: #fff; box-shadow: 0 2px 6px #16392914; color: #143f31; }
 .feedback { padding: 12px 16px; border-radius: 12px; background: #e0eddf; color: #1b4a36; }
 .feedback[role=alert] { background: #fff1e2; }
@@ -209,10 +209,11 @@ button:hover { background: #e8f1e5; }
 .week button[aria-pressed=true] small { color: #e3efe5; }
 .week button small { color: #4c6658; font-size: clamp(10px, 2.8vw, 12px); }
 .week button[aria-pressed=true], .apply, .apply:hover { background: #1a503d; color: white; }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); border: var(--desk-border); border-radius: var(--desk-radius); background: white; padding: 16px 0; }
-.stats div { text-align: center; }
-.stats div + div { border-left: 1px solid #bed2c0; }
-.stats strong { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: var(--desk-border); border-radius: var(--desk-radius); background: white; padding: 14px 0; }
+.stats div { display: flex; justify-content: center; align-items: center; gap: 12px; }
+.stats div + div { border-left: var(--desk-border); }
+.stats small { color: var(--desk-muted); font-size: 13px; }
+.stats strong { font-size: 24px; line-height: 1.2; }
 .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .panels section { background: white; padding: clamp(14px, 2vw, 24px); border: var(--desk-border); border-radius: var(--desk-radius); min-width: 0; }
 p { margin-top: 6px; color: #496153; }
@@ -226,10 +227,15 @@ small { display: block; font-size: 12px; }
 form { padding: 14px; background: #f2f6f0; border-radius: 14px; margin-top: 12px; }
 input[type=number] { width: 90px; }
 [role=alert], .paused { color: #973a20; }
-@media (max-width: 1120px) { .panels { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 600px) {
-  header > :is(h2, select) { width: 100%; }
-  header input { flex: 1; }
-  .schedule { gap: 12px; }
+@container schedule (max-width: 860px) { .panels { grid-template-columns: minmax(0, 1fr); } }
+@container schedule (max-width: 720px) {
+  .mode { flex-basis: 100%; }
+  header select { max-width: none; }
 }
+@container schedule (max-width: 500px) {
+  header:has(input) select { flex-basis: 100%; }
+  header input { flex: 1; }
+  .stats div { flex-direction: column; gap: 4px; }
+}
+@media (max-width: 600px) { .schedule { gap: 12px; } }
 </style>

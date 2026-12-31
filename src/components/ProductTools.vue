@@ -21,7 +21,10 @@ const selected = computed(() => {
 
 <template>
   <div class="tools">
-    <span role="status">{{ store.loading.products ? '搜索中…' : store.error.products ? '' : '共 ' + store.productPagination.total + ' 件' }}</span>
+    <div class="summary">
+      <span role="status">{{ store.loading.products ? '搜索中…' : store.error.products ? '' : '共 ' + store.productPagination.total + ' 件' }}</span>
+      <button v-if="selected" type="button" class="reset" @click="emit('reset')">全部重置</button>
+    </div>
     <PriceFilter :min-price="filters.minPrice" :max-price="filters.maxPrice" @apply="emit('update', $event)" />
     <button type="button" class="stock" :aria-pressed="!!filters.available" @click="emit('update', { available: filters.available ? '' : '1' })">
       <IconSvg v-if="filters.available" name="check" :size="14" />仅看有货
@@ -40,7 +43,7 @@ const selected = computed(() => {
       <IconSvg name="arrow-down" :size="15" />
     </label>
   </div>
-  <div v-if="selected" class="active">
+  <div v-if="filters.categoryId || priceLabel || filters.keyword" class="applied">
     <button v-if="filters.categoryId" type="button" aria-label="移除分类" @click="emit('update', { category: '' })">
       <span>{{ store.loading.products || store.error.products ? '当前分类' : store.categoryName || '分类已失效' }}</span>
       <IconSvg name="close" :size="14" />
@@ -51,20 +54,20 @@ const selected = computed(() => {
     <button v-if="filters.keyword" type="button" :aria-label="'移除关键词 ' + filters.keyword" @click="emit('update', { q: '' })">
       <span>{{ filters.keyword }}</span> <IconSvg name="close" :size="14" />
     </button>
-    <button type="button" class="reset" @click="emit('reset')">全部重置</button>
   </div>
 </template>
 
 <style scoped>
-.active, .active button, .tools, .tools label, .stock { display: flex; align-items: center; gap: 8px; }
-.active, .tools { font-size: 13px; flex-wrap: wrap; }
-.active { margin-top: -6px; }
-.active button { min-height: 34px; max-width: 100%; }
-.active button:not(.reset) { background: var(--color-primary-soft); padding: 0 12px; border-radius: 18px; }
-.active span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reset { margin-left: auto; font-weight: 650; color: var(--color-primary); }
+.applied, .applied button, .tools, .tools label, .stock { display: flex; align-items: center; gap: 8px; }
+.applied, .tools { font-size: 13px; flex-wrap: wrap; }
+.applied { margin-top: -6px; }
+.applied button {
+  min-height: 34px; max-width: 100%; background: var(--color-primary-soft); padding: 0 12px; border-radius: 18px;
+}
+.applied span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reset { min-height: 36px; font-weight: 650; color: var(--color-primary); }
 .tools { color: var(--color-text-soft); }
-.tools > span { margin-right: auto; font-variant-numeric: tabular-nums; }
+.summary { display: flex; align-items: center; gap: 12px; margin-right: auto; font-variant-numeric: tabular-nums; }
 .tools label { position: relative; }
 .tools label svg { position: absolute; right: 8px; pointer-events: none; }
 .tools select, .stock {
@@ -76,15 +79,22 @@ const selected = computed(() => {
   padding: 0 12px;
 }
 .tools select { padding-right: 28px; }
-.stock[aria-pressed=true] { background: var(--color-primary-soft); color: var(--color-primary-deep); gap: 4px; }
-@media (max-width: 460px) {
-  .tools { gap: 6px; font-size: 12px; }
-  .tools select { width: 92px; padding: 0 20px 0 8px; }
-  .stock, .tools :deep(.filter) { padding-inline: 8px; }
+.stock { padding-inline: 16px; }
+/* Keep the pill width stable when its checkmark and 4px gap appear. */
+.stock[aria-pressed=true] { background: var(--color-primary-soft); color: var(--color-primary-deep); padding-inline: 7px; gap: 4px; }
+@media (max-width: 700px) {
+  .tools {
+    display: grid;
+    grid-template-columns: minmax(0, .78fr) minmax(0, 1fr) minmax(0, 1.18fr);
+    gap: 8px;
+  }
+  .summary { grid-area: 1 / 1 / auto / 3; }
+  .tools label { grid-area: 1 / 3; justify-self: end; }
+  .tools select { padding: 0 26px 0 8px; border: 0; background: transparent; font-weight: 600; }
+  .tools .stock, .tools :deep(.filter) { padding-inline: 4px; justify-content: center; min-height: 38px; }
 }
-@media (max-width: 470px) {
-  .tools > span { width: 100%; }
-  .tools label { margin-left: auto; }
-  .tools select { width: auto; padding-right: 26px; }
+@media (max-width: 370px) {
+  .tools { gap: 6px; font-size: 12px; }
+  .stock[aria-pressed=true] { gap: 2px; }
 }
 </style>

@@ -99,7 +99,6 @@ useListMotion(motionRoot, {
     class="orders page-staged page-pad" data-restore-list="orders" :aria-busy="accountStore.loading"
   >
     <header class="orders__head refill-entry">
-      <p class="orders__eyebrow">ORDERS</p>
       <h1 class="orders__title font-display">我的订单</h1>
       <RouterLink class="refill-link" to="/replenishment">常购清单 <span aria-hidden="true">→</span></RouterLink>
     </header>
@@ -168,16 +167,8 @@ useListMotion(motionRoot, {
   padding-top: calc(var(--safe-top) + var(--space-5));
 }
 
-.orders__eyebrow {
-  color: var(--color-primary);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-wider);
-}
-
 .orders__title {
-  margin-top: 2px;
-  font-size: var(--text-3xl);
+  font-size: clamp(24px, 3vw, 32px);
   font-weight: var(--weight-semibold);
 }
 
@@ -190,13 +181,16 @@ useListMotion(motionRoot, {
   background: var(--color-surface-warm);
 }
 
+.orders__tab {
+  transition: color var(--dur-fast), background-color var(--dur-fast), border-color var(--dur-fast);
+}
+
 .orders__kind-tab {
   min-height: 38px;
   border-radius: var(--radius-full);
   color: var(--color-text-mute);
   font-size: var(--text-md);
   font-weight: var(--weight-medium);
-  transition: all var(--dur-base) var(--ease-out);
 }
 
 .orders__kind-tab.is-active {
@@ -222,7 +216,6 @@ useListMotion(motionRoot, {
   background: var(--color-surface);
   color: var(--color-text-soft);
   font-size: var(--text-sm);
-  transition: all var(--dur-base) var(--ease-out);
 }
 
 .orders__status-tab.is-active {
@@ -235,5 +228,12 @@ useListMotion(motionRoot, {
 .orders__stack {
   display: grid;
   gap: var(--space-3);
+}
+
+@media (min-width: 760px) {
+  .orders { grid-template-columns: minmax(0, 1fr) minmax(300px, 44%); }
+  .orders__head, .orders__status, .orders__stack, .orders > :last-child { grid-column: 1 / -1; }
+  .orders__search { grid-area: 2 / 2; }
+  .orders__kind { max-width: 360px; }
 }
 </style>

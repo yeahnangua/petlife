@@ -64,10 +64,9 @@ function setQuantity(item, value) {
 </script>
 
 <template>
-  <div class="cart page-pad">
+  <div class="cart page-staged page-pad">
     <header class="cart__head refill-entry">
-      <p class="cart__eyebrow">CART</p>
-      <h1 class="cart__title font-display">购物车</h1>
+      <h2 class="cart__title font-display">全部商品<span v-if="cartStore.items.length">（{{ cartStore.items.length }}）</span></h2>
       <RouterLink class="refill-link" to="/replenishment">常购清单 <span aria-hidden="true">→</span></RouterLink>
     </header>
 
@@ -197,26 +196,20 @@ function setQuantity(item, value) {
 }
 .cart {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   padding-bottom: var(--space-6);
   align-content: start;
 }
 
-.cart__head {
-  padding-top: calc(var(--safe-top) + var(--space-5));
-}
-
-.cart__eyebrow {
-  color: var(--color-primary);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-wider);
-}
-
 .cart__title {
-  margin-top: 2px;
-  font-size: var(--text-3xl);
+  font-size: clamp(20px, 2vw, 26px);
   font-weight: var(--weight-semibold);
+}
+.cart__title span { color: var(--color-text-soft); font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) {
+  .cart__head { animation: fade-up var(--dur-base) var(--ease-out); }
+  .cart__products, .cart > .empty-state { animation: fade-up var(--dur-base) var(--ease-out) 55ms backwards; }
 }
 
 .cart__stack {

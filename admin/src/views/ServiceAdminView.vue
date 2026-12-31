@@ -57,9 +57,7 @@ async function submitService(payload) {
 <template>
   <section class="admin-list-page">
     <div class="admin-list-page__header">
-      <div>
-        <h2 tabindex="-1">服务列表<span v-if="pages && !busy && !error" class="catalog-count"> · {{ pages.total }} 项</span></h2>
-      </div>
+      <h2 tabindex="-1">服务列表<span v-if="pages && !busy && !error" class="catalog-count"> · {{ pages.total }} 项</span></h2>
       <div class="admin-list-page__filters">
         <input v-model="query" maxlength="100" @keydown.enter="search" type="search" aria-label="搜索服务" placeholder="服务名称、简介或编号" />
         <select v-model="category" aria-label="按分类筛选服务">
@@ -69,8 +67,8 @@ async function submitService(payload) {
         <select aria-label="服务状态" v-model="statusFilter">
           <option v-for="item in publishStatusFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
-        <button type="button" class="button-primary" @click="edit()">新增服务</button>
       </div>
+      <button type="button" class="button-primary" @click="edit()">新增服务</button>
     </div>
     <p v-if="notice" role="status" class="catalog-notice">{{ notice }}</p>
     <p v-if="catalogStore.error && !catalogStore.dialogs.service.open" class="admin-list-page__error" role="alert">{{ catalogStore.error }}</p>

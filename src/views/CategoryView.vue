@@ -78,7 +78,7 @@ useListMotion(motionRoot, {
 </template>
 
 <style scoped>
-.category { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding-block: calc(var(--safe-top) + 16px) 24px; }
+.category { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding-block: calc(var(--safe-top) + 20px) 24px; }
 .category__head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; }
 .category__head h1 { font-size: clamp(24px, 3vw, 32px); }
 .category__head nav, .category__head a { display: flex; align-items: center; gap: 8px; }
@@ -90,6 +90,7 @@ useListMotion(motionRoot, {
   overscroll-behavior-x: contain; user-select: none; cursor: grab; scroll-padding-inline: 6px;
 }
 .category__chips--dragging, .category__chips--dragging .category__chip { cursor: grabbing; }
+.category__chip:focus-visible { outline-offset: 0; }
 .category__chip {
   flex: 1 0 68px; display: flex; flex-direction: column; align-items: center; gap: 4px;
   border-radius: 16px; padding-block: 4px; font-size: 13px; font-weight: 650;
@@ -106,13 +107,14 @@ useListMotion(motionRoot, {
 .category__chip[aria-pressed=true]:first-child .category__art { background: var(--color-primary-deep); color: white; }
 .category__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 740px) {
-  .category { gap: 14px; }
+  .category__head { column-gap: 8px; }
   .category__head :deep(.chip-switch) { width: 100%; order: 1; }
   .category__head :deep(.chip-switch__chip) { flex: 1; justify-content: center; min-height: 36px; padding: 0 5px; font-size: 14px; }
 }
 @media (min-width: 660px) {
   .category__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-  .category__chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 12px; }
+  .category__chips { gap: 12px; }
+  .category__chip { flex-basis: 88px; max-width: 144px; }
   .category__art { width: 68px; height: 68px; }
   .category__name { max-width: 88px; font-size: 15px; }
 }

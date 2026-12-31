@@ -118,7 +118,7 @@ async function confirm() {
   width: 36px; height: 36px; border-radius: 50%; background: var(--color-primary-deep); color: white;
 }
 .product-card__cart:hover { background: var(--color-primary); }
-@media (hover: hover) {
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .product-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px #43332210; }
   .product-card:hover img { transform: scale(1.045); }
 }

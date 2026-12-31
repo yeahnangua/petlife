@@ -24,12 +24,6 @@ const petOptions = [
   { value: 'dog', label: '狗狗' }
 ]
 
-const guarantees = [
-  { icon: 'location', label: '自选门店' },
-  { icon: 'clock', label: '查看时段余量' },
-  { icon: 'paw', label: '关联宠物档案' }
-]
-
 function replaceQuery(nextQuery) {
   const mergedQuery = {
     ...route.query,
@@ -132,10 +126,7 @@ function goToPage(page) {
     <!-- 头部 -->
     <header class="service__head page-pad">
       <div class="service__head-row">
-        <div>
-          <p class="service__eyebrow">SERVICES</p>
-          <h1 class="service__title font-display">门店服务<br />线上轻松预约</h1>
-        </div>
+        <h1 class="service__title font-display">门店服务</h1>
         <ChipSwitch v-model="activePet" :options="petOptions" />
       </div>
       <ChosenOpening v-if="route.query.slot" :change-to="calendarLink"
@@ -145,12 +136,6 @@ function goToPage(page) {
         <div><strong>按时间找门店</strong><span>查看未来 7 天各店可约时段</span></div>
         <IconSvg name="arrow-right" :size="18" />
       </RouterLink>
-      <div class="service__guarantee">
-        <span v-for="item in guarantees" :key="item.label" class="service__guarantee-item">
-          <IconSvg :name="item.icon" :size="14" :stroke="1.9" />
-          {{ item.label }}
-        </span>
-      </div>
     </header>
 
     <div class="service__body page-pad">
@@ -162,7 +147,7 @@ function goToPage(page) {
         role="group"
         aria-label="服务分类"
         data-draggable-scroll="true"
-        @pointerdown="startCategoryDrag"
+        @pointerdown="$event.pointerType !== 'touch' && startCategoryDrag($event)"
         @pointermove="dragCategories"
         @pointerup="endCategoryDrag"
         @pointercancel="endCategoryDrag"
@@ -207,8 +192,10 @@ function goToPage(page) {
           <option value="duration">用时最短</option>
           <option value="priceAsc">价格最低</option>
         </select>
-        <span role="status">{{ catalogStore.loading.services ? '搜索中…' : '共 ' + catalogStore.servicePagination.total + ' 项' }}</span>
-        <button v-if="sort || keyword || activeCategory || maxMinutes" type="button" @click="reset">重置</button>
+        <div class="service__summary">
+          <span role="status">{{ catalogStore.loading.services ? '搜索中…' : '共 ' + catalogStore.servicePagination.total + ' 项' }}</span>
+          <button v-if="sort || keyword || activeCategory || maxMinutes" type="button" @click="reset">重置</button>
+        </div>
       </form>
       <!-- 列表 -->
       <div v-if="isInitialServiceLoad" class="service__list">
@@ -269,11 +256,20 @@ function goToPage(page) {
 </template>
 
 <style scoped>
-.find-time { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #f9e5cd; padding: 14px 18px; border-radius: 18px; color: #61381d; margin: 15px 0; }
-.find-time div { flex: 1; display: flex; gap: 1px 16px; flex-wrap: wrap; align-items: center; }
+.find-time {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #ffffffed;
+  padding: 14px 16px;
+  border-radius: 16px;
+  color: #204d41;
+}
+.find-time div { flex: 1; display: grid; gap: 2px; }
 .find-time strong { font-size: 16px; }
-.find-time span { font-size: 13px; }
+.find-time span { font-size: 13px; color: #48665d; }
 .find-time:hover strong { text-decoration: underline; }
+.service__head :deep(.time) { margin: 0; }
 .service {
   padding-bottom: var(--space-6);
 }
@@ -283,66 +279,42 @@ function goToPage(page) {
   gap: var(--space-4);
   padding-top: calc(var(--safe-top) + var(--space-5));
   padding-bottom: var(--space-5);
-  background: linear-gradient(180deg, var(--color-primary-tint), transparent);
+  background: #e1f1ed;
+  border-radius: 0 0 24px 24px;
 }
 
 .service__head-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-.service__eyebrow {
-  color: var(--color-primary);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-wider);
-}
-
 .service__title {
-  margin-top: 2px;
-  font-size: var(--text-3xl);
+  font-size: clamp(24px, 3vw, 32px);
   font-weight: var(--weight-semibold);
   line-height: 1.2;
 }
 
-.service__guarantee {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-}
-
-.service__guarantee-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-primary-deep);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
-}
-
 .service__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: var(--space-5);
   gap: var(--space-4);
 }
 
 .service__categories {
   display: flex;
   gap: var(--space-2);
-  max-width: 100%;
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-behavior: smooth;
   scroll-padding-inline: var(--space-3);
-  touch-action: pan-y;
   cursor: grab;
-  mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 22px), transparent 100%);
-  padding-bottom: 2px;
+  padding: 6px;
+  margin: -6px;
   user-select: none;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 22px), transparent 100%);
-  -webkit-overflow-scrolling: touch;
 }
 
 .service__categories--dragging {
@@ -363,7 +335,7 @@ function goToPage(page) {
   color: var(--color-text-soft);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  transition: all var(--dur-base) var(--ease-out);
+  transition: background-color var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
 }
 
 .service__category--active {
@@ -372,24 +344,31 @@ function goToPage(page) {
   color: var(--color-text-invert);
 }
 
-.service__tools, .service__query { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.service__tools { flex-wrap: wrap; font-size: 14px; color: var(--color-text-soft); }
+.service__tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 110px;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--color-text-soft);
+}
+.service__query, .service__summary { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.service__summary { justify-content: flex-end; font-variant-numeric: tabular-nums; }
 .service__query, .service__tools select {
   background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 24px;
-  padding: 0 14px; min-height: 42px;
+  padding: 0 14px; height: 42px;
 }
-.service__query { flex: 1 1 220px; padding-right: 0; }
+.service__query { padding-right: 0; }
 .service__query input { flex: 1; min-width: 0; }
 .service__query:focus-within { outline: 2px solid var(--color-primary); }
 .service__query input:focus-visible { outline: none; }
 .service__tools button { color: var(--color-primary); font-weight: 650; min-height: 40px; min-width: 44px; }
 .service__query button { display: grid; place-items: center; }
-.service__tools select { appearance: auto; max-width: 100%; }
-.service__tools span { margin-left: auto; }
+.service__tools select { appearance: auto; min-width: 0; font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) {
-  .service__query { flex-basis: 100%; }
-  .service__tools select { padding-inline: 8px; }
-  .service__tools { font-size: 13px; }
+  .service__tools { grid-template-columns: 1.08fr 1fr 100px; font-size: 13px; gap: 8px 6px; }
+  .service__query { grid-column: 1 / -1; }
+  .service__tools select { padding-inline: clamp(4px, 2vw, 12px); }
+  .service__summary { gap: 2px; }
 }
 .service__list {
   min-width: 0;
@@ -438,18 +417,16 @@ function goToPage(page) {
   font-size: var(--text-lg);
 }
 
-.service__head { position: relative; background: #e1f1ed; overflow: hidden; border-radius: 0 0 26px 26px; }
-.service__head-row { flex-wrap: wrap; }
-.service__body { padding-top: 20px; }
 @media (min-width: 780px) {
   .service__head {
     margin-inline: var(--page-padding);
-    padding: 34px;
+    padding: clamp(24px, 3vw, 40px);
+    gap: var(--space-6);
     border-radius: 28px;
     background: #e1f1ed url('/images/studio/spa.webp') center 46% / cover;
   }
   .service__head-row { justify-content: flex-start; gap: 28px; }
-  .service__title { font-size: 36px; color: var(--color-primary-deep); }
+  .find-time, .service__head :deep(.time) { width: min(420px, 54%); }
   .service__list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 22px; }
 }
 </style>

@@ -251,9 +251,7 @@ onMounted(() => {
 <template>
   <section class="admin-list-page">
     <div class="admin-list-page__header">
-      <div>
-        <h2>创建活动</h2>
-      </div>
+      <h2>创建活动</h2>
     </div>
 
     <ConfirmDialog :open="!!publishing" title="向所有会员开放领券？"
@@ -431,13 +429,22 @@ onMounted(() => {
 
 <style scoped>
 h2 { font-size: 16px; }
-.coupon-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 16px; }
+.coupon-form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 16px;
+  background: white;
+  border: var(--desk-border);
+  border-radius: var(--desk-radius);
+  padding: var(--desk-padding);
+}
 .coupon-form label { display: grid; min-width: 0; gap: 6px; }
 label { color: var(--desk-muted); font-size: 13px; }
 .wide { grid-column: span 2; }
 .coupon-form button { grid-column: 3 / -1; justify-self: end; }
 .coupon-form :is(input, select) { width: 100%; }
-.coupon-issue, .issued-section { border-top: var(--desk-border); margin-top: 8px; padding-top: 22px; }
+.coupon-issue, .issued-section { margin-top: 12px; }
 .coupon-issue, .coupon-filter, .coupon-issue label, .coupon-filter label { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .coupon-issue { justify-content: space-between; }
 .coupon-issue input { width: 248px; }
@@ -449,7 +456,14 @@ label { color: var(--desk-muted); font-size: 13px; }
   .coupon-form button { grid-column: 1 / -1; justify-self: stretch; }
 }
 @container catalog (max-width: 540px) {
+  .coupon-form { gap: 12px; }
+  .coupon-form label:has(select) { grid-column: 1 / -1; }
+  .coupon-form :is(input, select) { padding-inline: 8px; }
   .coupon-filter, .coupon-issue label, .coupon-filter label, .coupon-filter input, .coupon-issue input { width: 100%; }
   .coupon-filter button { margin-left: auto; }
+}
+@container catalog (max-width: 360px) {
+  .coupon-form { grid-template-columns: minmax(0, 1fr); }
+  .wide { grid-column: 1 / -1; }
 }
 </style>

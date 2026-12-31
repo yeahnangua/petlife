@@ -68,6 +68,9 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', refresh))
 
 <style scoped>
 .bill { display: contents; }
+@media (prefers-reduced-motion: no-preference) {
+  .preview { animation: fade-up var(--dur-base) var(--ease-out) 110ms backwards; }
+}
 .preview, .pay { padding: 17px; border: 1px solid var(--color-border-soft); border-radius: 20px; background: white; }
 .preview { display: grid; gap: 9px; font-size: 14px; overflow-wrap: anywhere; }
 h2 { font-size: 18px; margin-bottom: 4px; }

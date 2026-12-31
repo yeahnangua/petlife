@@ -107,24 +107,24 @@ onBeforeUnmount(() => ++sequence)
         </RouterLink>
       </nav>
       <section class="report">
-        <div class="report-controls">
-          <header class="report-head">
-            <h2>经营趋势</h2>
-            <div class="period" role="group" aria-label="统计周期">
-              <button v-for="n in [7, 30]" :key="n" :aria-pressed="period === n" :disabled="loading"
-                @click="change(n, end)">{{ historical ? '' : '近 ' }}{{ n }} 天</button>
-            </div>
-            <button :disabled="loading || !rows.length" class="export" @click="downloadActivity(rows)">导出 CSV</button>
-          </header>
+        <header class="report-head">
+          <h2>经营趋势</h2>
+          <div class="period" role="group" aria-label="统计周期">
+            <button v-for="n in [7, 30]" :key="n" :aria-pressed="period === n" :disabled="loading"
+              @click="change(n, end)">{{ historical ? '' : '近 ' }}{{ n }} 天</button>
+          </div>
           <div v-if="rows.length" class="dates">
             <button aria-label="上一个周期" :disabled="loading || start <= '1900-02-01'" @click="move(-1)"><IconSvg name="back" :size="17" /></button>
             <span>{{ displayDay(start) }} 至</span>
             <input type="date" :value="end" aria-label="统计截止日期" :min="'1900-02-01'" :max="today" :disabled="loading" @change="jump($event.target.value)" />
             <button aria-label="下一个周期" :disabled="loading || !historical" @click="move(1)"><IconSvg name="arrow-right" :size="17" /></button>
-            <button v-if="historical" :disabled="loading" @click="jump(today)">回到今天</button>
-            <small v-if="summary.previous?.length">上期 {{ displayDay(summary.previous[0].day) }} 至 {{ displayDay(summary.previous.at(-1).day) }}</small>
           </div>
-        </div>
+          <div v-if="summary.previous?.length || historical" class="comparison">
+            <small v-if="summary.previous?.length">上期 {{ displayDay(summary.previous[0].day) }} 至 {{ displayDay(summary.previous.at(-1).day) }}</small>
+            <button v-if="historical" :disabled="loading" @click="jump(today)">回到今天</button>
+          </div>
+          <button :disabled="loading || !rows.length" class="export" @click="downloadActivity(rows)">导出 CSV</button>
+        </header>
         <div class="overview">
           <div class="data">
             <ActivityTrend :rows="rows" :previous="summary.previous" :latest="summary.latest" @jump="jump" />
@@ -145,11 +145,11 @@ onBeforeUnmount(() => ++sequence)
 </template>
 
 <style scoped>
-.dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.live-head, .report-head, .dates, .period, .links a, .catalog a { display: flex; align-items: center; gap: 10px; }
-.live-head, .report-head, .dates { flex-wrap: wrap; }
-.live-head h2, .report-head h2 { margin-right: auto; }
-.live-head span, .data p, .dates small { color: var(--desk-muted); font-size: 13px; }
+.dashboard { container: dashboard / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.live-head, .dates, .period, .links a, .catalog a { display: flex; align-items: center; gap: 10px; }
+.live-head { flex-wrap: wrap; }
+.live-head h2 { margin-right: auto; }
+.live-head span, .data p, .report-head small { color: var(--desk-muted); font-size: 13px; }
 .data p { margin: 12px 4px 0; line-height: 1.7; }
 .skeleton, .alert { padding: 20px; background: white; border-radius: var(--desk-radius); }
 .alert { color: var(--desk-danger); }
@@ -163,7 +163,7 @@ header button, .dates button, .alert button, .dates input {
   color: var(--desk-brand);
   font-weight: 550;
 }
-.tasks, .catalog, .links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.tasks, .catalog, .links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .tasks a, .links, .catalog, .overview :deep(.panel) {
   border-radius: var(--desk-radius);
   border: var(--desk-border);
@@ -192,15 +192,37 @@ header button, .dates button, .alert button, .dates input {
 .links a { font-size: 13px; color: var(--desk-muted); }
 .links strong, .catalog strong { margin-left: auto; font-size: 14px; color: var(--desk-ink); }
 .catalog strong { font-size: 16px; }
-.report { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 10px; }
-.report-controls { display: grid; gap: 12px; }
+.report { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 8px; }
+.report-head { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px 16px; }
+.comparison {
+  grid-area: 3 / 1 / auto / -1; display: flex; align-items: center; gap: 10px;
+  min-height: 32px; font-variant-numeric: tabular-nums;
+}
+.comparison button { min-height: 32px; padding: 0 4px; border: 0; background: transparent; font-size: 13px; white-space: nowrap; }
+.export { grid-area: 1 / 3; }
 .period { border-radius: 11px; background: #e4ece6; gap: 3px; padding: 3px; }
-.period button { background: transparent; min-height: 34px; border: 0; }
+.period button { background: transparent; min-height: 34px; border: 0; min-width: 68px; font-variant-numeric: tabular-nums; }
 .period [aria-pressed=true] { color: white; background: var(--desk-brand); }
-.dates { gap: 6px; min-width: 0; font-size: 13px; }
+.dates { grid-area: 2 / 1 / auto / -1; gap: 6px; min-width: 0; font-size: 13px; }
 .dates button { padding-inline: 10px; display: grid; place-items: center; }
-.dates input { min-width: 0; padding-inline: 8px; max-width: 150px; font-weight: 500; }
-.dates small { margin-left: auto; }
+.dates input { min-width: 0; width: 140px; padding-inline: 8px; font-weight: 500; }
+@container dashboard (min-width: 950px) {
+  .report-head { grid-template-columns: 1fr auto auto auto; row-gap: 0; }
+  .comparison { grid-area: 2 / 1; }
+  .comparison small { font-size: 12px; }
+  .period, .dates, .export { grid-area: 1 / auto / 3; }
+}
+@container dashboard (max-width: 460px) {
+  .dates, .comparison { justify-content: space-between; }
+}
+@container dashboard (max-width: 340px) {
+  .report-head { grid-template-columns: 1fr auto; }
+  .export { grid-area: 1 / 2; }
+  .period { grid-column: 1 / -1; }
+  .period button { flex: 1; }
+  .dates { grid-row: 3; }
+  .comparison { grid-row: 4; }
+}
 .overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(306px, .5fr); gap: 16px; align-items: start; }
 .overview :deep(.panel) { padding: var(--desk-padding); }
 @media (hover: hover) {
@@ -223,13 +245,12 @@ header button, .dates button, .alert button, .dates input {
   .tasks { gap: 10px; }
   .tasks a { gap: 6px; padding: 12px; font-size: 13px; }
   .tasks strong { font-size: 24px; }
-  .dates small { width: 100%; margin: 0; }
   .links a { gap: 4px; }
 }
 @media (max-width: 460px) {
   .report-head, .live-head { gap: 6px; }
   header button { padding-inline: 8px; font-size: 13px; }
-  .live-head span, .dates small { font-size: 12px; }
+  .live-head span, .report-head small { font-size: 12px; }
   .dates button { padding-inline: 6px; }
   .dates input { padding-inline: 4px; max-width: 131px; }
 }

@@ -54,8 +54,23 @@ try {
   await page.getByRole('option', { name: /限时试吃新品/ }).waitFor()
   await field.press('Escape')
   await page.getByRole('listbox').waitFor({ state: 'hidden' })
+
+  // A shorter category strip after filtering must not move the button under the pointer.
+  await page.setViewportSize({ width: 768, height: 844 })
+  for (const [path, list] of [['/category', 'category'], ['/products', 'product-list']]) {
+    await page.goto(shop + path)
+    const ready = page.locator('[data-restore-list="' + list + '"][aria-busy=false]')
+    await ready.locator('.product-card').first().waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const drops = ready.getByRole('button', { name: '近 7 天降价', exact: true })
+    const position = () => drops.evaluate(el => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight])
+    const before = await position()
+    await drops.click()
+    await ready.getByRole('button', { name: '近 7 天降价', pressed: true }).waitFor()
+    assert.deepEqual(await position(), before, path + ' price filter moved')
+  }
   assert.deepEqual(errors, [])
-  console.log(engine, 'passed keyboard suggestions, live edits, Chinese term splitting, budget and stock alternatives')
+  console.log(engine, 'passed keyboard suggestions, live edits, Chinese term splitting, budget and stock alternatives, stable filters')
 } finally {
   await browser?.close()
   close()

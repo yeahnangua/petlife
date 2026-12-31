@@ -1,4 +1,5 @@
 <script setup>
+import StatusTag from '@/components/StatusTag.vue'
 import RemoveCatalogItem from '@/components/RemoveCatalogItem.vue'
 import WaitlistReview from '@/components/WaitlistReview.vue'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -58,16 +59,14 @@ onMounted(loadPage)
 <template>
   <section class="admin-list-page">
     <div class="admin-list-page__header">
-      <div>
-        <h2>预约时段和容量</h2>
-      </div>
+      <h2>时段列表<span v-if="!busy && !catalogStore.error" class="catalog-count"> · {{ filteredTimeSlots.length }} 个</span></h2>
       <div class="admin-list-page__filters">
         <select aria-label="时段状态" v-model="enabledFilter">
           <option v-for="item in enabledFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
         <button type="button" class="button-secondary" :disabled="busy" @click="loadPage">刷新</button>
-        <button type="button" class="button-primary" :disabled="busy" @click="catalogStore.openDialog('timeSlot')">新增时段</button>
       </div>
+      <button type="button" class="button-primary" :disabled="busy" @click="catalogStore.openDialog('timeSlot')">新增时段</button>
     </div>
     <p v-if="catalogStore.error && !editor.open" class="admin-list-page__error" role="alert">{{ catalogStore.error }}</p>
     <div v-if="catalogStore.loading.timeSlots" class="admin-list-page__state">正在加载时段...</div>
@@ -83,7 +82,7 @@ onMounted(loadPage)
         <span data-label="标签">{{ item.label }}</span>
         <span data-label="时间">{{ item.start_time }} - {{ item.end_time }}</span>
         <span data-label="默认容量">{{ item.capacity }}</span>
-        <span data-label="状态">{{ getEnabledLabel(item.is_enabled) }}</span>
+        <span data-label="状态"><StatusTag :status="item.is_enabled ? 'active' : 'inactive'" :label="getEnabledLabel(item.is_enabled)" /></span>
         <div class="admin-table__actions">
           <button type="button" :disabled="busy" @click="catalogStore.openDialog('timeSlot', item)">编辑</button>
           <RemoveCatalogItem :item="item" label="删除/停用" :disabled="catalogStore.saving.timeSlot"

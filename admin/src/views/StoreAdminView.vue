@@ -1,10 +1,11 @@
 <script setup>
+import StatusTag from '@/components/StatusTag.vue'
 import RemoveCatalogItem from '@/components/RemoveCatalogItem.vue'
 import WaitlistReview from '@/components/WaitlistReview.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import StoreFormDialog from '@/components/StoreFormDialog.vue'
 import { useCatalogStore } from '@/stores/catalog'
-import { getPublishStatusLabel, publishStatusFilterOptions } from '@/utils/enumLabels'
+import { publishStatusFilterOptions } from '@/utils/enumLabels'
 
 const catalogStore = useCatalogStore()
 const review = ref(null)
@@ -59,17 +60,15 @@ onMounted(() => {
 <template>
   <section class="admin-list-page">
     <div class="admin-list-page__header">
-      <div>
-        <h2>门店信息与营业状态</h2>
-      </div>
+      <h2>门店列表<span v-if="!catalogStore.loading.stores && !catalogStore.error" class="catalog-count"> · {{ filteredStores.length }} 家</span></h2>
       <div class="admin-list-page__filters">
         <select aria-label="门店状态" v-model="statusFilter">
           <option v-for="item in publishStatusFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
         <button type="button" class="button-secondary" :disabled="catalogStore.loading.stores || catalogStore.saving.store"
           @click="loadPage().catch(() => {})">刷新</button>
-        <button type="button" class="button-primary" @click="catalogStore.openDialog('store')">新增门店</button>
       </div>
+      <button type="button" class="button-primary" @click="catalogStore.openDialog('store')">新增门店</button>
     </div>
     <p v-if="catalogStore.error && !catalogStore.dialogs.store.open" class="admin-list-page__error" role="alert">{{ catalogStore.error }}</p>
     <div v-if="catalogStore.loading.stores" class="admin-list-page__state">正在加载门店...</div>
@@ -85,7 +84,7 @@ onMounted(() => {
         <span data-label="门店">{{ item.name }}</span>
         <span data-label="电话">{{ item.phone }}</span>
         <span data-label="营业时间">{{ item.business_hours }}</span>
-        <span data-label="状态">{{ getPublishStatusLabel(item.status) }}
+        <span data-label="状态"><StatusTag :status="item.status" />
           <small v-if="item.status === 'active'" class="pickup">{{ item.pickup_enabled ? '可自提' : '未开自提' }}</small>
         </span>
         <div class="admin-table__actions">

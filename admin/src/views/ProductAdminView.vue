@@ -65,9 +65,7 @@ onMounted(() => {
 <template>
   <section class="admin-list-page">
     <div class="admin-list-page__header">
-      <div>
-        <h2 tabindex="-1">商品列表<span v-if="pages && !busy && !error" class="catalog-count"> · {{ pages.total }} 件</span></h2>
-      </div>
+      <h2 tabindex="-1">商品列表<span v-if="pages && !busy && !error" class="catalog-count"> · {{ pages.total }} 件</span></h2>
       <div class="admin-list-page__filters">
         <input v-model="query" maxlength="100" @keydown.enter="search" type="search" aria-label="搜索商品" placeholder="搜索名称、分类或编号" />
         <select v-model="stock" aria-label="库存筛选">
@@ -79,8 +77,8 @@ onMounted(() => {
         <select v-model="statusFilter" aria-label="商品状态" :disabled="!!stock">
           <option v-for="item in publishStatusFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
         </select>
-        <button type="button" class="button-primary" @click="edit()">新增商品</button>
       </div>
+      <button type="button" class="button-primary" @click="edit()">新增商品</button>
     </div>
     <p v-if="notice" role="status" class="catalog-notice">{{ notice }}</p>
     <p v-if="catalogStore.error && !catalogStore.dialogs.product.open" class="admin-list-page__error" role="alert">{{ catalogStore.error }}</p>
