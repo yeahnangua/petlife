@@ -43,7 +43,7 @@ const peak = computed(() => rows.value.reduce((highest, branch) =>
 </template>
 
 <style scoped>
-.demand { container-type: inline-size; background: white; border-radius: 20px; padding: clamp(14px, 2vw, 22px); }
+.demand { container-type: inline-size; background: white; border: var(--desk-border); border-radius: var(--desk-radius); padding: var(--desk-padding); }
 header, p, strong, .week-link { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 header { justify-content: space-between; padding-bottom: 6px; }
 h2 { font-size: 18px; }

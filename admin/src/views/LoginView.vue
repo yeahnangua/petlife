@@ -55,7 +55,7 @@ async function submitLogin() {
   display: grid;
   place-items: center;
   padding: clamp(18px, 5vw, 32px);
-  background: radial-gradient(ellipse at top left, #fff1cb, transparent 62%), #e4f0e8;
+  background: var(--desk-canvas);
 }
 
 .login-view__card {
@@ -63,15 +63,16 @@ async function submitLogin() {
   display: grid;
   gap: 16px;
   padding: clamp(18px, 5vw, 32px);
-  border-radius: 24px;
+  border-radius: var(--desk-radius);
   background: white;
-  box-shadow: 0 24px 72px #23453314;
+  box-shadow: 0 12px 40px #2345330d;
+  border: var(--desk-border);
 }
 
 .login-view__eyebrow {
-  color: #194b3a;
+  color: var(--desk-brand);
   display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: -.02em;
 }
 
 .login-view__field {
@@ -90,15 +91,15 @@ small { color: #496458; line-height: 1.7; }
   width: 100%;
   min-height: 44px;
   padding: 0 14px;
-  border-radius: 14px;
-  border: 1px solid #d9ccbe;
+  border-radius: var(--desk-control);
+  border: 1px solid #cddbd4;
 }
 
 button {
   min-height: 44px;
   border: 0;
-  border-radius: 14px;
-  background: #194b3a;
+  border-radius: var(--desk-control);
+  background: var(--desk-brand);
   color: #fff;
 }
 

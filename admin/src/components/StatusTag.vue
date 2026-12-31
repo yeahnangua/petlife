@@ -36,24 +36,28 @@ const displayLabel = computed(() => getDisplayStatusLabel(props.status, props.la
 .status-tag {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  padding: 0 12px;
+  min-height: 26px;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 0 10px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 12px;
 }
 
+.status-tag::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
 .status-tag.is-pending {
-  background: #efe3d3;
+  background: #fff3da;
   color: #73471f;
 }
 
 .status-tag.is-success {
-  background: #dcebd6;
-  color: #31572e;
+  background: #e5f4ec;
+  color: #206047;
 }
 
 .status-tag.is-danger {
-  background: #f1d9d2;
+  background: #fcebe7;
   color: #803723;
 }
 </style>

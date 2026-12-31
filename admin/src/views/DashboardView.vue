@@ -89,8 +89,9 @@ onBeforeUnmount(() => ++sequence)
     <template v-if="summary">
       <nav class="tasks" aria-label="运营待办">
         <RouterLink v-for="[id, labelText, path, icon, unit] in tasks" :key="id" :to="path" :data-test="'stat-' + id">
-          <IconSvg :name="icon" :size="22" />
-          <span>{{ labelText }}</span><strong>{{ summary.counts[id] ?? 0 }} {{ unit }}</strong>
+          <span class="task-icon"><IconSvg :name="icon" :size="21" /></span>
+          <span class="task-label">{{ labelText }}</span>
+          <strong :class="{ pending: summary.counts[id] }">{{ summary.counts[id] ?? 0 }} <small>{{ unit }}</small></strong>
           <IconSvg name="arrow-right" :size="17" />
         </RouterLink>
       </nav>
@@ -100,23 +101,24 @@ onBeforeUnmount(() => ++sequence)
           <IconSvg name="arrow-right" :size="14" />
         </RouterLink>
       </nav>
-      <BranchDemand v-if="summary.demand?.length" :branches="summary.demand" />
       <section class="report">
-        <header class="report-head">
-          <h2>经营趋势</h2>
-          <div class="period" role="group" aria-label="统计周期">
-            <button v-for="n in [7, 30]" :key="n" :aria-pressed="period === n" :disabled="loading"
-              @click="change(n, end)">{{ historical ? '' : '近 ' }}{{ n }} 天</button>
+        <div class="report-controls">
+          <header class="report-head">
+            <h2>经营趋势</h2>
+            <div class="period" role="group" aria-label="统计周期">
+              <button v-for="n in [7, 30]" :key="n" :aria-pressed="period === n" :disabled="loading"
+                @click="change(n, end)">{{ historical ? '' : '近 ' }}{{ n }} 天</button>
+            </div>
+            <button :disabled="loading || !rows.length" class="export" @click="downloadActivity(rows)">导出 CSV</button>
+          </header>
+          <div v-if="rows.length" class="dates">
+            <button aria-label="上一个周期" :disabled="loading || start <= '1900-02-01'" @click="move(-1)"><IconSvg name="back" :size="17" /></button>
+            <span>{{ start }} 至</span>
+            <input type="date" :value="end" aria-label="统计截止日期" :min="'1900-02-01'" :max="today" :disabled="loading" @change="jump($event.target.value)" />
+            <button aria-label="下一个周期" :disabled="loading || !historical" @click="move(1)"><IconSvg name="arrow-right" :size="17" /></button>
+            <button v-if="historical" :disabled="loading" @click="jump(today)">回到今天</button>
+            <small v-if="summary.previous?.length">上期 {{ summary.previous[0].day }} 至 {{ summary.previous.at(-1).day }}</small>
           </div>
-          <button :disabled="loading || !rows.length" class="export" @click="downloadActivity(rows)">导出 CSV</button>
-        </header>
-        <div v-if="rows.length" class="dates">
-          <button aria-label="上一个周期" :disabled="loading || start <= '1900-02-01'" @click="move(-1)"><IconSvg name="back" :size="17" /></button>
-          <span>{{ start }} 至</span>
-          <input type="date" :value="end" aria-label="统计截止日期" :min="'1900-02-01'" :max="today" :disabled="loading" @change="jump($event.target.value)" />
-          <button aria-label="下一个周期" :disabled="loading || !historical" @click="move(1)"><IconSvg name="arrow-right" :size="17" /></button>
-          <button v-if="historical" :disabled="loading" @click="jump(today)">回到今天</button>
-          <small v-if="summary.previous?.length">上期 {{ summary.previous[0].day }} 至 {{ summary.previous.at(-1).day }}</small>
         </div>
         <div class="overview">
           <div class="data">
@@ -126,6 +128,7 @@ onBeforeUnmount(() => ++sequence)
           <CatalogInsights :leaders="summary.leaders" :stock="summary.stock" :threshold="summary.lowStockThreshold || 10" />
         </div>
       </section>
+      <BranchDemand v-if="summary.demand?.length" :branches="summary.demand" />
       <nav class="catalog" aria-label="店铺资料">
         <RouterLink v-for="[id, text, icon] in categories" :key="id" :to="'/' + id" :data-test="'stat-' + id">
           <IconSvg :name="icon" :size="18" />{{ text }}<strong>{{ summary.counts[id] }}</strong>
@@ -137,66 +140,97 @@ onBeforeUnmount(() => ++sequence)
 </template>
 
 <style scoped>
-.dashboard { --green: #1d563e; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
-.live-head, .report-head, .dates, .period, .links, .links a, .catalog a { display: flex; align-items: center; gap: 10px; }
-.live-head, .report-head, .dates, .links { flex-wrap: wrap; }
+.dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.live-head, .report-head, .dates, .period, .links a, .catalog a { display: flex; align-items: center; gap: 10px; }
+.live-head, .report-head, .dates { flex-wrap: wrap; }
 .live-head h2, .report-head h2 { margin-right: auto; }
-.live-head span, .data p, .dates small { color: #55685e; font-size: 13px; }
+.live-head span, .data p, .dates small { color: var(--desk-muted); font-size: 13px; }
 .data p { margin: 12px 4px 0; line-height: 1.7; }
-.skeleton, .alert { padding: 20px; background: #fff; border-radius: 16px; }
-.alert { color: #9d3625; }
+.skeleton, .alert { padding: 20px; background: white; border-radius: var(--desk-radius); }
+.alert { color: var(--desk-danger); }
 a { text-decoration: none; }
-header button, .dates button, .alert button, .dates input { min-height: 40px; padding: 0 14px; border: 1px solid #d8e3d9; border-radius: 12px; background: white; color: var(--green); font-weight: 570; }
-.tasks, .catalog { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; }
-.tasks a { display: grid; grid-template-columns: 24px minmax(0,1fr) auto; align-items: center; gap: 9px; border-radius: 20px; padding: 18px 21px; background: #dfeee2; color: #194b38; font-weight: 610; font-size: 15px; }
-.tasks a:first-child { color: white; background: #1a4f3c; }
-.tasks a:nth-child(3) { background: #e1ecee; color: #214955; }
-.tasks a:last-child { color: #764813; background: #ffedc8; }
-.tasks strong { grid-column: 1/3; font-size: 34px; font-weight: 710; line-height: 1.13; }
-.tasks svg:last-child { grid-row: 1 / 3; grid-column: 3; }
-.links { gap: 8px; }
-.links a, .catalog a { background: #fff; padding: 8px 14px; gap: 7px; border-radius: 12px; min-height: 41px; }
-.links strong { font-size: 15px; color: #53685a; }
-.links .pending { color: #99431d; }
-.report { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; margin-top: 9px; }
-.period { border-radius: 14px; background: #e5ebe0; gap: 3px; padding: 3px; }
-.period button { background: transparent; padding-inline: 13px; min-height: 36px; border: 0; }
-.period [aria-pressed=true] { color: #fff; background: var(--green); }
-.dates { gap: 5px; min-width: 0; }
+header button, .dates button, .alert button, .dates input {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #d4e0d9;
+  border-radius: var(--desk-control);
+  background: white;
+  color: var(--desk-brand);
+  font-weight: 550;
+}
+.tasks, .catalog, .links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.tasks a, .links, .catalog, .overview :deep(.panel) {
+  border-radius: var(--desk-radius);
+  border: var(--desk-border);
+  background: white;
+}
+.tasks a {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 20px;
+  font-size: 14px;
+}
+.task-icon { grid-row: 1 / 3; display: grid; place-items: center; height: 40px; border-radius: 12px; background: #e4f2e9; color: #206144; }
+.tasks a:nth-child(2) .task-icon { color: #815533; background: #f8efe2; }
+.tasks a:nth-child(3) .task-icon { color: #265e74; background: #e7f2f7; }
+.tasks a:last-child .task-icon { color: #9a4329; background: #fff0e6; }
+.task-label { color: var(--desk-muted); }
+.tasks strong { grid-column: 2; font-size: 30px; line-height: 1.15; font-weight: 680; overflow-wrap: anywhere; }
+.tasks strong small { font-size: 13px; font-weight: 500; color: var(--desk-muted); }
+.tasks a > svg { grid-row: 1 / 3; grid-column: 3; color: var(--desk-muted); }
+.tasks a:last-child .pending, .links .pending { color: #a04920; }
+.links, .catalog { gap: 0; padding: 6px; }
+.links { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.links a, .catalog a { padding: 8px clamp(8px, 1.1vw, 18px); border-radius: 10px; min-height: 44px; gap: 6px; }
+.links a { font-size: 13px; color: var(--desk-muted); }
+.links strong, .catalog strong { margin-left: auto; font-size: 14px; color: var(--desk-ink); }
+.catalog strong { font-size: 16px; }
+.report { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 10px; }
+.report-controls { display: grid; gap: 12px; }
+.period { border-radius: 11px; background: #e4ece6; gap: 3px; padding: 3px; }
+.period button { background: transparent; min-height: 34px; border: 0; }
+.period [aria-pressed=true] { color: white; background: var(--desk-brand); }
+.dates { gap: 6px; min-width: 0; font-size: 13px; }
 .dates button { padding-inline: 10px; display: grid; place-items: center; }
-.dates input { min-width: 0; padding-inline: 8px; max-width: 151px; font-weight: 500; }
+.dates input { min-width: 0; padding-inline: 8px; max-width: 150px; font-weight: 500; }
 .dates small { margin-left: auto; }
-.overview { display: grid; grid-template-columns: minmax(0,1fr) minmax(300px, .48fr); gap: 18px; align-items: start; }
-.overview :deep(.panel) { background: white; border: 1px solid #e6ebe3; border-radius: 21px; padding: 21px; box-shadow: 0 6px 20px #283e2905; }
-.catalog a { padding: 14px 17px; }
-.catalog strong { margin-left: auto; font-size: 17px; }
-@media (hover:hover) {
-  a:hover, header button:not(:disabled):hover, .dates button:not(:disabled):hover { box-shadow: inset 0 0 0 2px #739981; }
+.overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(306px, .5fr); gap: 16px; align-items: start; }
+.overview :deep(.panel) { padding: var(--desk-padding); }
+@media (hover: hover) {
+  .tasks a:hover { border-color: #8ab39e; }
+  .links a:hover, .catalog a:hover, header button:not(:disabled, [aria-pressed=true]):hover, .dates button:not(:disabled):hover { background: var(--desk-tint); }
 }
-@media (max-width:1210px) {
-  .overview { grid-template-columns: minmax(0,1fr); }
+@media (max-width: 1210px) {
+  .overview { grid-template-columns: minmax(0, 1fr); }
+  .tasks a { padding: 16px; gap: 4px 10px; }
+  .links { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (max-width:1060px) {
-  .tasks a { padding: 15px; gap: 6px; font-size: 14px; }
+@media (max-width: 1040px) {
+  .tasks a { grid-template-columns: 32px minmax(0, 1fr); }
+  .task-icon { height: 32px; border-radius: 9px; }
+  .tasks a > svg { display: none; }
 }
-@media (max-width:700px) {
-  .tasks, .catalog { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
-  .tasks a { grid-template-columns: 23px minmax(0,1fr); padding: 14px 16px; border-radius: 16px; }
-  .tasks svg:last-child { grid-row: 2; grid-column: 2; justify-self: end; }
-  .tasks strong { font-size: 26px; }
-  .dates small { display: block; width: 100%; margin: 4px 0 0; }
-  .links a { font-size: 13px; padding: 6px 10px; }
-  .report { margin-top: 4px; }
-  .overview :deep(.panel) { padding: 15px; border-radius: 17px; }
+@media (max-width: 700px) {
+  .dashboard { gap: 10px; }
+  .tasks, .links, .catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tasks { gap: 10px; }
+  .tasks a { gap: 6px; padding: 12px; font-size: 13px; }
+  .tasks strong { font-size: 24px; }
+  .dates small { width: 100%; margin: 0; }
+  .links a { gap: 4px; }
 }
 @media (max-width: 460px) {
-  .dashboard { gap: 12px; }
-  .report-head { gap: 6px; }
-  .report-head button, .live-head button { padding-inline: 10px; font-size: 13px; }
-  h2 { font-size: 18px; }
-  .dates { font-size: 13px; }
-  .dates button { min-height: 37px; padding-inline: 8px; }
-  .dates input { min-height: 37px; padding-inline: 4px; max-width: 135px; }
-  .links { gap: 6px; }
+  .report-head, .live-head { gap: 6px; }
+  header button { padding-inline: 8px; font-size: 13px; }
+  .live-head span, .dates small { font-size: 12px; }
+  .dates button { padding-inline: 6px; }
+  .dates input { padding-inline: 4px; max-width: 131px; }
+}
+@media (max-width: 360px) {
+  .tasks a { grid-template-columns: minmax(0, 1fr); }
+  .task-icon, .links svg { display: none; }
+  .tasks strong { grid-column: 1; }
 }
 </style>

@@ -132,6 +132,20 @@
   --dur-base: 220ms;
   --dur-slow: 360ms;
 
+  /* 运营工作区 */
+  --desk-ink: #1c322c;
+  --desk-muted: #536b63;
+  --desk-line: #e1e8e4;
+  --desk-canvas: #f4f7f5;
+  --desk-tint: #ebf5ef;
+  --desk-brand: #17604a;
+  --desk-danger: #a0362e;
+  --desk-radius: 16px;
+  --desk-control: 9px;
+  --desk-padding: clamp(16px, 1.8vw, 24px);
+  --desk-gap: clamp(16px, 1.6vw, 24px);
+  --desk-border: 1px solid var(--desk-line);
+
   /* ---------- Z-index ---------- */
   --z-header: 40;
   --z-sticky: 50;

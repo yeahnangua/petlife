@@ -197,7 +197,7 @@ async function save() {
 .schedule { container: schedule / inline-size; display: grid; gap: 18px; min-width: 0; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 header, form, .line, .visit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 h2, .line > div { margin-right: auto; }
-button, select, input { border: 1px solid #d5e0d7; border-radius: 12px; min-width: 0; min-height: 42px; padding: 7px 13px; background: white; max-width: 100%; }
+button, select, input { border: 1px solid #d5e0d7; border-radius: var(--desk-control); min-width: 0; min-height: 42px; padding: 7px 13px; background: white; max-width: 100%; }
 button:hover { background: #e8f1e5; }
 .mode { background: #e1e9df; padding: 4px; border-radius: 16px; display: inline-flex; justify-self: start; }
 .mode button { background: transparent; border-color: transparent; color: #325447; font-weight: 650; padding-inline: 18px; }
@@ -209,12 +209,12 @@ button:hover { background: #e8f1e5; }
 .week button[aria-pressed=true] small { color: #e3efe5; }
 .week button small { color: #4c6658; font-size: clamp(10px, 2.8vw, 12px); }
 .week button[aria-pressed=true], .apply, .apply:hover { background: #1a503d; color: white; }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); border-radius: 18px; background: #e0eddf; padding: 16px 0; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); border: var(--desk-border); border-radius: var(--desk-radius); background: white; padding: 16px 0; }
 .stats div { text-align: center; }
 .stats div + div { border-left: 1px solid #bed2c0; }
 .stats strong { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
 .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.panels section { background: white; padding: clamp(14px, 2vw, 24px); border-radius: 20px; min-width: 0; }
+.panels section { background: white; padding: clamp(14px, 2vw, 24px); border: var(--desk-border); border-radius: var(--desk-radius); min-width: 0; }
 p { margin-top: 6px; color: #496153; }
 article, .visit { border-top: 1px solid #e3e9df; margin-top: 16px; padding-top: 14px; }
 .visit { text-decoration: none; align-items: start; }

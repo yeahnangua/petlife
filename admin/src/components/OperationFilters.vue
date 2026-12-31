@@ -27,15 +27,3 @@ function change(field, value) {
     <small v-if="route.query.created">按北京时间的{{ orders ? '下单' : '预约创建' }}日期筛选</small>
   </div>
 </template>
-
-<style scoped>
-.queue-filters, label { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.queue-filters { gap: 10px 16px; }
-input, select, button { background: white; border: 1px solid #dae4dc; border-radius: 10px; padding: 7px 10px; min-height: 40px; }
-button { border: 0; background: #edf3eb; font-size: 13px; }
-small { color: #52665c; font-size: 13px; }
-@media (max-width: 600px) {
-  .queue-filters { gap: 8px; }
-  input, select { font-size: 14px; padding-inline: 6px; }
-}
-</style>

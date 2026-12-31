@@ -14,6 +14,10 @@ function loginRoute(to) {
 export function createAdminRouter(pinia) {
   const router = createRouter({
     history: createWebHashHistory(),
+    scrollBehavior(to, from, savedPosition) {
+      if (savedPosition) return savedPosition
+      if (to.path !== from.path && window.scrollY) return { top: 0 }
+    },
     routes: [
       {
         path: '/:pathMatch(.*)*',
@@ -41,13 +45,13 @@ export function createAdminRouter(pinia) {
             path: 'categories',
             name: 'categories',
             component: () => import('@/views/CategoryAdminView.vue'),
-            meta: { title: '分类' }
+            meta: { title: '商品分类' }
           },
           {
             path: 'products',
             name: 'products',
             component: () => import('@/views/ProductAdminView.vue'),
-            meta: { title: '商品' }
+            meta: { title: '商品与库存' }
           },
           {
             path: 'markdowns',
@@ -65,31 +69,31 @@ export function createAdminRouter(pinia) {
             path: 'services',
             name: 'services',
             component: () => import('@/views/ServiceAdminView.vue'),
-            meta: { title: '服务' }
+            meta: { title: '到店服务' }
           },
           {
             path: 'stores',
             name: 'stores',
             component: () => import('@/views/StoreAdminView.vue'),
-            meta: { title: '门店' }
+            meta: { title: '门店管理' }
           },
           {
             path: 'time-slots',
             name: 'time-slots',
             component: () => import('@/views/TimeSlotAdminView.vue'),
-            meta: { title: '时段' }
+            meta: { title: '预约时段' }
           },
           {
             path: 'orders',
             name: 'orders',
             component: () => import('@/views/OrderAdminView.vue'),
-            meta: { title: '订单' }
+            meta: { title: '订单履约' }
           },
           {
             path: 'bookings',
             name: 'bookings',
             component: () => import('@/views/BookingAdminView.vue'),
-            meta: { title: '预约' }
+            meta: { title: '预约管理' }
           },
           {
             path: 'schedule',
@@ -135,7 +139,7 @@ export function createAdminRouter(pinia) {
             path: 'coupons',
             name: 'coupons',
             component: () => import('@/views/CouponAdminView.vue'),
-            meta: { title: '优惠券' }
+            meta: { title: '优惠券管理' }
           }
         ]
       }

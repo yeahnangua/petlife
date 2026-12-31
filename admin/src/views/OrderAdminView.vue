@@ -17,23 +17,21 @@ const { query, records, searching, pages, goPage, selected, statusFilter, pendin
 <template>
   <section class="operations-page">
     <div class="operations-page__toolbar">
-      <div>
-        <p class="operations-page__meta">订单管理</p>
-        <h2>订单履约</h2>
-      </div>
+      <OperationFilters orders :disabled="operationsStore.submitting" />
       <div class="operations-page__filters">
-        <select v-model="statusFilter" aria-label="订单状态" :disabled="operationsStore.submitting">
-          <option v-for="item in orderStatusFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-        </select>
+        <label>状态
+          <select v-model="statusFilter" aria-label="订单状态" :disabled="operationsStore.submitting">
+            <option v-for="item in orderStatusFilterOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
+          </select>
+        </label>
         <button type="button" class="button-primary" :disabled="operationsStore.submitting" @click="refresh">刷新</button>
       </div>
     </div>
-    <OperationFilters orders :disabled="operationsStore.submitting" />
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="operationsStore.error && !operationsStore.currentOrder?.pickup" role="alert" class="operations-page__error">{{ operationsStore.error }}</p>
     <div class="operations-page__layout">
       <aside class="operations-panel">
-        <header class="operations-panel__head">订单列表 · {{ pages?.total ?? records.length }}</header>
+        <h2 class="operations-panel__head">订单列表 · {{ pages?.total ?? records.length }}</h2>
         <input v-model="query" maxlength="80" class="operations-search" @keydown.enter="goPage(1)" type="search" aria-label="搜索订单"
           placeholder="订单号、收货人、门店、商品或运单号" autocomplete="off" :disabled="operationsStore.submitting" />
         <div v-if="searching || operationsStore.loading.orders" class="operations-panel__state">正在加载订单...</div>
@@ -61,7 +59,7 @@ const { query, records, searching, pages, goPage, selected, statusFilter, pendin
       </aside>
 
       <article class="operations-panel operations-panel--detail">
-        <header class="operations-panel__head">订单详情</header>
+        <h2 class="operations-panel__head">订单详情</h2>
         <div v-if="operationsStore.loading.orderDetail" class="operations-panel__state">正在加载详情...</div>
         <template v-else-if="selected">
           <div class="operations-detail__header">
@@ -148,142 +146,3 @@ const { query, records, searching, pages, goPage, selected, statusFilter, pendin
       :danger="pending.status === 'cancelled'" @cancel="pending = null" @confirm="applyStatus" />
   </section>
 </template>
-
-<style scoped>
-.operations-search { display: block; min-width: 0; width: 100%; min-height: 42px; border-radius: 12px; padding: 0 12px; border: 1px solid #d8cbbd; background: white; }
-.operations-panel { min-width: 0; }
-.operations-list-item { overflow-wrap: anywhere; }
-.shipment-info { display: grid; gap: 6px; padding: 16px; background: #edf5eb; border-radius: 16px; overflow-wrap: anywhere; }
-.shipment-info p { font-size: 13px; color: #475a4b; }
-.operations-panel, .operations-detail__grid > div { min-width: 0; overflow-wrap: anywhere; }
-.operations-page {
-  display: grid;
-  gap: 20px;
-}
-
-.operations-page__toolbar,
-.operations-page__filters,
-.operations-detail__header,
-.operations-detail__actions,
-.operations-detail__item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.operations-page__meta {
-  color: #866549;
-}
-
-.operations-page__filters select {
-  min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid #d8cbbd;
-  border-radius: 999px;
-}
-
-.operations-page__error,
-.operations-panel__state {
-  padding: 16px;
-  border-radius: 16px;
-  background: #f6efe6;
-}
-
-.operations-page__error {
-  color: #b15b38;
-}
-
-.operations-page__layout {
-  display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
-  gap: 20px;
-}
-
-.operations-panel {
-  display: grid;
-  gap: 12px;
-  align-content: start;
-  padding: 20px;
-  border-radius: 24px;
-  background: #fff7ef;
-}
-
-.operations-panel__head {
-  font-weight: 600;
-}
-
-.operations-list-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px;
-  border: 0;
-  border-radius: 16px;
-  background: #fffdfa;
-  text-align: left;
-}
-
-.operations-list-item.is-active {
-  outline: 1px solid #866549;
-}
-
-.operations-list-item p,
-.operations-detail__item p {
-  color: #6d5e4e;
-}
-
-.operations-detail__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.operations-detail__grid span,
-.operations-detail__items h4 {
-  color: #866549;
-}
-
-.operations-detail__full {
-  grid-column: 1 / -1;
-}
-
-.operations-detail__items {
-  display: grid;
-  gap: 12px;
-}
-
-.operations-detail__item {
-  padding: 14px;
-  border-radius: 16px;
-  background: #fffdfa;
-}
-
-.button-primary,
-.button-secondary {
-  min-height: 40px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-}
-
-.button-primary {
-  background: #29211b;
-  color: #fff;
-}
-
-.button-secondary {
-  background: #eadfd1;
-}
-
-@media (max-width: 900px) {
-  .operations-page__layout {
-    grid-template-columns: 1fr;
-  }
-
-  .operations-detail__grid {
-    grid-template-columns: 1fr;
-  }
-}
-</style>

@@ -60,7 +60,6 @@ onMounted(() => {
   <section class="admin-list-page">
     <div class="admin-list-page__header">
       <div>
-        <p class="admin-list-page__meta">门店管理</p>
         <h2>门店信息与营业状态</h2>
       </div>
       <div class="admin-list-page__filters">
@@ -110,70 +109,5 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.pickup { display: block; font-size: 12px; color: #345642; }
-.admin-list-page {
-  display: grid;
-  gap: 20px;
-}
-
-.admin-list-page__header,
-.admin-list-page__filters,
-.admin-table__row,
-.admin-table__actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.admin-list-page__meta {
-  color: #866549;
-}
-
-.admin-list-page__filters select {
-  min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid #d8cbbd;
-  border-radius: 999px;
-}
-
-.admin-list-page__state,
-.admin-list-page__error {
-  padding: 16px;
-  border-radius: 16px;
-  background: #f6efe6;
-}
-
-.admin-list-page__error {
-  color: #b15b38;
-}
-
-.admin-table {
-  display: grid;
-  border-radius: 20px;
-  overflow: hidden;
-}
-
-.admin-table__row {
-  padding: 16px 18px;
-  background: #fff7ef;
-}
-
-.admin-table__row--head {
-  background: #eadfd1;
-  font-weight: 600;
-}
-
-.admin-table__actions button,
-.button-primary {
-  min-height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 999px;
-}
-
-.button-primary {
-  background: #29211b;
-  color: #fff;
-}
+.pickup { display: block; font-size: 12px; color: var(--desk-muted); }
 </style>

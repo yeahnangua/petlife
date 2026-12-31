@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import IconSvg from './IconSvg.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 
@@ -7,10 +7,7 @@ const route = useRoute()
 const router = useRouter()
 const sessionStore = useSessionStore()
 
-const title = computed(() => route.meta.title || '后台管理')
-const subtitle = computed(() => route.name === 'dashboard'
-  ? new Intl.DateTimeFormat('zh-CN', { dateStyle: 'full', timeZone: 'Asia/Shanghai' }).format(new Date())
-  : 'PetLife 管理台')
+const today = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'full', timeZone: 'Asia/Shanghai' }).format(new Date())
 
 function logout() {
   sessionStore.logout()
@@ -20,34 +17,21 @@ function logout() {
 
 <template>
   <header class="app-header">
-    <div>
-      <p class="app-header__meta">{{ subtitle }}</p>
-      <h1>{{ title }}</h1>
-    </div>
-    <button type="button" data-test="logout" @click="logout">退出登录</button>
+    <h1 :key="route.name">{{ route.meta.title || '后台管理' }}</h1>
+    <span><IconSvg name="calendar" :size="16" />{{ today }}</span>
+    <button type="button" data-test="logout" @click="logout"><IconSvg name="logout" :size="17" />退出登录</button>
   </header>
 </template>
 
 <style scoped>
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 4px 6px;
-  border-radius: 24px;
-}
-
-.app-header__meta {
-  color: #536e60; font-size: 13px;
-}
-
-button {
-  min-height: 40px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: #194b3a;
-  color: #fff;
+.app-header, span, button { display: flex; align-items: center; gap: 8px; }
+.app-header { min-height: 44px; flex-wrap: wrap; gap: 8px 20px; }
+h1 { margin-right: auto; }
+span, button { color: var(--desk-muted); font-size: 13px; }
+button { min-height: 36px; padding: 0 12px; background: white; border: var(--desk-border); border-radius: var(--desk-control); }
+button:hover { background: var(--desk-tint); color: var(--desk-brand); }
+@media (max-width: 600px) {
+  span { display: none; }
+  button { padding: 0 9px; }
 }
 </style>

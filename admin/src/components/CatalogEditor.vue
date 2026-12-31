@@ -113,7 +113,7 @@ onBeforeUnmount(() => {
 .admin-layout__content dialog.dialog-card, dialog.dialog-card {
   --gutter: clamp(14px, 3vw, 26px);
   width: min(860px, 100% - 32px); max-width: none; padding: 0; margin: auto; border: 0;
-  border-radius: 22px; background: white; color: #20392f; overflow: hidden;
+  border-radius: var(--desk-radius); background: white; color: var(--desk-ink); overflow: hidden;
   max-height: none; box-shadow: 0 16px 80px #0b251f26;
 }
 dialog::backdrop { background: rgba(12,36,27,.55); }
@@ -126,10 +126,10 @@ header button { margin-left: auto; }
 .actions { border-top: 1px solid #dfe6dc; max-height: 37dvh; overflow: auto; }
 footer { justify-content: end; }
 button, .fields :deep(.button-secondary) {
-  min-height: 42px; border: 0; padding: 8px 16px; border-radius: 12px; font-weight: 600;
+  min-height: 42px; border: 0; padding: 8px 16px; border-radius: var(--desk-control); font-weight: 600;
   color: #23523d; background: #e6eee6;
 }
-.button-primary { background: #194b3a; color: white; min-width: 120px; }
+.button-primary { background: var(--desk-brand); color: white; min-width: 120px; }
 .fields {
   display: grid; gap: 16px; border: 0; padding: var(--gutter); margin: 0; overflow: auto;
   grid-template-columns: repeat(2, minmax(0,1fr)); min-width: 0; min-height: 0;
@@ -140,7 +140,7 @@ button, .fields :deep(.button-secondary) {
 .fields :deep(h4) { font-size: 16px; margin-top: 8px; }
 .fields :deep(h4:first-child) { margin-top: 0; }
 .fields :deep(input:not([type=file])), .fields :deep(select), .fields :deep(textarea) {
-  min-width: 0; width: 100%; border-radius: 11px; border: 1px solid #bbcbbf; background: white;
+  min-width: 0; width: 100%; border-radius: var(--desk-control); border: 1px solid #cddbd4; background: white;
   padding: 10px 12px; font-weight: 400; line-height: 1.55;
 }
 .fields :deep(textarea) { resize: vertical; }

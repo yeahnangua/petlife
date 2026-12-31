@@ -92,17 +92,17 @@ watch(() => props.rows, async rows => {
 .trend { min-width: 0; container-type: inline-size; --product: #28664d; --booking: #e8a339; }
 .modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 button { padding: 0; border: 0; background: transparent; }
-.modes button { display: grid; gap: 2px; text-align: left; background: #f7f8f4; border: 1px solid #edf0e9; border-radius: 16px; padding: 12px 16px; overflow-wrap: anywhere; }
+.modes button { display: grid; gap: 2px; text-align: left; background: #f6f8f7; border: 1px solid #edf0e9; border-radius: 11px; padding: 12px 16px; overflow-wrap: anywhere; }
 .modes span { font-size: 14px; font-weight: 600; }
 .modes strong { font-size: clamp(22px, 5.5cqi, 30px); line-height: 1.3; font-variant-numeric: tabular-nums; }
 .modes small { color: #52655b; font-size: 12px; }
-.modes button[aria-pressed=true] { border-color: #6f9b80; background: #edf6eb; }
+.modes button[aria-pressed=true] { border-color: #6f9b80; background: var(--desk-tint); }
 .legend, .legend span, .empty, .day-detail header, .details a { display: flex; align-items: center; gap: 6px; }
 .legend { gap: 10px 18px; margin: 18px 0 10px; font-size: 13px; flex-wrap: wrap; }
 .legend i { display: block; width: 10px; height: 10px; border-radius: 4px; background: var(--product); }
 .legend span:nth-child(2) i { background: var(--booking); }
 .peak { margin-left: auto; font-size: 12px; color: #52655b; }
-.empty { padding: 12px 14px; flex-wrap: wrap; justify-content: space-between; background: #fff7e5; color: #724918; border-radius: 13px; font-size: 13px; }
+.empty { padding: 12px 14px; flex-wrap: wrap; justify-content: space-between; background: #f5f8f6; color: var(--desk-muted); border-radius: 13px; font-size: 13px; }
 .empty button { font-weight: 650; text-decoration: underline; text-underline-offset: 3px; min-height: 36px; }
 .empty small { display: inline-block; margin-left: 8px; font-size: 12px; }
 .chart { position: relative; overflow: auto hidden; scrollbar-width: thin; --bar-height: 145px; }
@@ -123,7 +123,7 @@ time { display: block; font-size: 12px; min-height: 36px; line-height: 36px; whi
 .monthly time { position: relative; left: 50%; width: max-content; transform: translateX(-50%); }
 .monthly .days button:first-child time { left: 0; transform: none; }
 .monthly .days button:last-child time { left: 100%; transform: translateX(-100%); }
-.day-detail { padding: 12px 15px; margin-top: 12px; border-radius: 16px; background: #f3f6f0; }
+.day-detail { padding: 12px 15px; margin-top: 12px; border-radius: 11px; background: var(--desk-canvas); }
 .day-detail header { justify-content: space-between; font-size: 13px; color: #4a5d53; }
 .details { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 6px; gap: 14px; }
 .details a { color: #184d38; text-decoration: none; min-height: 36px; flex-wrap: wrap; overflow-wrap: anywhere; }
@@ -149,6 +149,7 @@ dd { margin: 3px 0 0; font-weight: 710; font-size: 16px; overflow-wrap: anywhere
   time { font-size: 10px; }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .bars i { transition: height .22s ease-out; }
+  .bars i { transform-origin: bottom; animation: draw-bar .26s var(--ease-out) .22s backwards; }
+  @keyframes draw-bar { from { transform: scaleY(.1); } }
 }
 </style>

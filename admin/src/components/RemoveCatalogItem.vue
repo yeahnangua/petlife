@@ -18,7 +18,7 @@ async function remove() {
 </script>
 
 <template>
-  <button type="button" :disabled="disabled" @click="open = true">{{ label }}</button>
+  <button class="destructive" type="button" :disabled="disabled" @click="open = true">{{ label }}</button>
   <ConfirmDialog v-if="open" open danger :title="'确定' + label + '？'"
     :desc="[item.title || item.name || item.label, description].filter(Boolean).join(' · ')" :confirm-label="label" @cancel="open = false" @confirm="remove" />
 </template>

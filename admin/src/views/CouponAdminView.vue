@@ -252,8 +252,7 @@ onMounted(() => {
   <section class="admin-list-page">
     <div class="admin-list-page__header">
       <div>
-        <p class="admin-list-page__meta">优惠券管理</p>
-        <h2>活动创建与用户发券</h2>
+        <h2>创建活动</h2>
       </div>
     </div>
 
@@ -263,11 +262,11 @@ onMounted(() => {
       @confirm="updateCampaignStatus(publishing, publishing.status, true)" />
 
     <form class="coupon-form" @submit.prevent="submitCampaign">
-      <label>
+      <label class="wide">
         <span>活动名称</span>
         <input v-model="campaignForm.name" required data-test="campaign-name" />
       </label>
-      <label>
+      <label class="wide">
         <span>说明</span>
         <input v-model="campaignForm.description" required data-test="campaign-description" />
       </label>
@@ -289,15 +288,15 @@ onMounted(() => {
         <span>发行上限（0 为不限）</span>
         <input v-model="campaignForm.total_limit" type="number" min="0" data-test="campaign-limit" />
       </label>
-      <label>
+      <label class="wide">
         <span>生效时间（北京时间）</span>
         <input v-model="campaignForm.valid_from" required type="datetime-local" step="1" data-test="campaign-valid-from" />
       </label>
-      <label>
+      <label class="wide">
         <span>失效时间（北京时间）</span>
         <input v-model="campaignForm.valid_to" required type="datetime-local" step="1" data-test="campaign-valid-to" />
       </label>
-      <label>
+      <label class="wide">
         <span>领券方式</span>
         <select v-model="campaignForm.self_claim" data-test="campaign-public">
           <option :value="false">仅后台发放</option>
@@ -313,6 +312,7 @@ onMounted(() => {
     <p v-if="notice" role="status">{{ notice }}</p>
 
     <div class="coupon-issue">
+      <h2>活动与发券</h2>
       <label>
         <span>发放用户 ID</span>
         <input v-model="issueUserId" placeholder="请输入接收优惠券的用户 ID" :disabled="saving" data-test="issue-user-id" />
@@ -333,7 +333,10 @@ onMounted(() => {
           <small>{{ item.self_claim ? '会员可自领' : '仅后台发放' }}</small>
           <small>至 {{ storeTime(utcTimestamp(item.valid_to)).replace('T', ' ') }}</small>
         </span>
-        <span data-label="优惠内容">{{ formatCouponTarget(item.target_type) }} · 满 {{ item.min_order_amount }} 减 {{ item.discount_amount }} · {{ item.description }}</span>
+        <span data-label="优惠内容">
+          {{ formatCouponTarget(item.target_type) }} · 满 {{ item.min_order_amount }} 减 {{ item.discount_amount }}
+          <small v-if="item.description !== '满 ' + item.min_order_amount + ' 减 ' + item.discount_amount">{{ item.description }}</small>
+        </span>
         <span data-label="状态">{{ formatCampaignStatus(item.status) }}</span>
         <span data-label="发行">{{ item.issued_count }} / {{ item.total_limit || '不限' }}</span>
         <div class="admin-table__actions">
@@ -355,7 +358,7 @@ onMounted(() => {
             v-else
             type="button"
             :disabled="saving || loading"
-            :data-test="`disable-${item.id}`"
+            class="destructive" :data-test="`disable-${item.id}`"
             @click="updateCampaignStatus(item, 'disabled')"
           >
             停用
@@ -367,7 +370,7 @@ onMounted(() => {
 
     <section class="issued-section">
       <div class="issued-section__header">
-        <h3>用户券</h3>
+        <h2>用户券</h2>
         <div class="coupon-filter">
           <label>
             <span>筛选用户 ID</span>
@@ -413,7 +416,7 @@ onMounted(() => {
               v-else-if="item.status === 'available'"
               type="button"
               :disabled="saving || loading"
-              :data-test="`disable-${item.id}`"
+              class="destructive" :data-test="`disable-${item.id}`"
               @click="updateIssuedCouponStatus(item.id, 'disabled')"
             >
               停用
@@ -427,155 +430,26 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.admin-list-page {
-  display: grid;
-  gap: 18px;
+h2 { font-size: 16px; }
+.coupon-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 16px; }
+.coupon-form label { display: grid; min-width: 0; gap: 6px; }
+label { color: var(--desk-muted); font-size: 13px; }
+.wide { grid-column: span 2; }
+.coupon-form button { grid-column: 3 / -1; justify-self: end; }
+.coupon-form :is(input, select) { width: 100%; }
+.coupon-issue, .issued-section { border-top: var(--desk-border); margin-top: 8px; padding-top: 22px; }
+.coupon-issue, .coupon-filter, .coupon-issue label, .coupon-filter label { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.coupon-issue { justify-content: space-between; }
+.coupon-issue input { width: 248px; }
+.coupon-row small { display: block; color: var(--desk-muted); font-size: 12px; font-weight: 400; }
+.coupon-row { --columns: 1.4fr 1.4fr .65fr .8fr 204px; }
+.issued-row { --columns: 1.5fr 1fr 1fr 90px; }
+@container catalog (max-width: 750px) {
+  .coupon-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coupon-form button { grid-column: 1 / -1; justify-self: stretch; }
 }
-
-.admin-list-page__header,
-.admin-table__row,
-.admin-table__actions,
-.coupon-form,
-.coupon-issue,
-.issued-section__header,
-.coupon-filter {
-  display: flex;
-  align-items: center;
+@container catalog (max-width: 540px) {
+  .coupon-filter, .coupon-issue label, .coupon-filter label, .coupon-filter input, .coupon-issue input { width: 100%; }
+  .coupon-filter button { margin-left: auto; }
 }
-
-.admin-list-page__header {
-  justify-content: space-between;
-}
-
-.admin-list-page__meta {
-  color: #476255;
-  font-size: 12px;
-}
-
-.admin-list-page__state,
-.admin-list-page__error {
-  padding: 16px;
-  border-radius: 18px;
-  background: #fff7ef;
-}
-
-.admin-list-page__error {
-  color: #b4472f;
-}
-
-.coupon-form,
-.coupon-issue,
-.coupon-filter {
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 12px;
-}
-
-.coupon-form,
-.coupon-issue {
-  padding: 16px;
-  border-radius: 18px;
-  background: #f4f7f1;
-}
-
-.coupon-form label,
-.coupon-issue label,
-.coupon-filter label {
-  display: grid;
-  gap: 6px;
-  flex: 1 1 195px;
-  min-width: 0;
-  font-size: 12px;
-  color: #476255;
-}
-
-.coupon-form input,
-.coupon-form select,
-.coupon-issue input,
-.coupon-filter input {
-  min-height: 42px;
-  padding: 0 10px;
-  border: 1px solid #d9e2d7;
-  border-radius: 10px;
-  background: #fff;
-  color: #33261f;
-}
-
-.admin-table {
-  overflow: hidden;
-  border: 1px solid #d9e2d7;
-  border-radius: 18px;
-  background: #f4f7f1;
-}
-
-.admin-table__row {
-  min-height: 54px;
-  padding: 0 16px;
-  border-bottom: 1px solid #f0dfd0;
-}
-
-.admin-table__row:last-child {
-  border-bottom: 0;
-}
-
-.admin-table__row--head {
-  min-height: 42px;
-  background: #f5e8db;
-  color: #7c5c45;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.coupon-row {
-  display: grid;
-  grid-template-columns: 1.1fr 1.6fr 0.7fr 0.8fr 1fr;
-  gap: 12px;
-}
-
-.issued-row {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr 0.8fr 1fr;
-  gap: 12px;
-}
-
-.admin-table__actions {
-  gap: 8px;
-  flex-wrap: wrap;
-  padding-block: 8px;
-}
-
-.admin-table__actions button,
-.button-primary {
-  min-height: 34px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 10px;
-  background: #2f251f;
-  color: #fff8f0;
-  cursor: pointer;
-}
-
-.admin-table__actions button:disabled,
-.button-primary:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.button-primary {
-  background: #8f5f38;
-}
-
-.issued-section {
-  display: grid;
-  gap: 12px;
-}
-
-.issued-section__header {
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-small { display: block; color: #536e60; }
-[role=status] { background: #eaf4e8; color: #284835; padding: 12px; border-radius: 12px; }
-.coupon-form select, .coupon-form input, .coupon-issue input, .coupon-filter input { min-width: 0; width: 100%; font-size: 14px; }
 </style>
