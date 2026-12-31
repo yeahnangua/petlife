@@ -228,10 +228,12 @@ export const useBookingStore = defineStore('booking', {
       }
     },
     async joinWaitlist(slotId) {
+      const slot = this.timeSlots.find(item => item.id === slotId)
       return useWaitlistStore().join({
         store_id: this.storeId,
         booking_date: this.date,
         time_slot_id: slotId,
+        ...(slot?.start ? { confirmation: { slot: slot.label, start: slot.start } } : {}),
         ...(this.serviceId ? { service_id: this.serviceId } : {})
       })
     },

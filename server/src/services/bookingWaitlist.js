@@ -4,6 +4,7 @@ import { findActiveServiceById } from '../repositories/serviceRepository.js'
 import { findActiveStoreById } from '../repositories/storeRepository.js'
 import { findEnabledTimeSlotById, findTimeSlotById } from '../repositories/timeSlotRepository.js'
 import { AppError } from '../utils/appError.js'
+import { checkConfirmation } from '../utils/confirmation.js'
 import { getStoreDateTime, isStoreSlotStarted, toStoreUtcStamp } from '../utils/storeTime.js'
 import { requireDateString, requireString } from '../utils/validators.js'
 
@@ -204,6 +205,7 @@ export function joinBookingWaitlist(db, userId, payload = {}, now = new Date()) 
     if (!store) throw new AppError(404, 40400, '门店不存在或已暂停营业')
     const slot = findEnabledTimeSlotById(db, timeSlotId)
     if (!slot) throw new AppError(404, 40400, '时段不存在或已停用')
+    checkConfirmation(payload.confirmation, { slot: slot.label, start: slot.start_time }, '时段已变化，请重新选择候补时间')
     if (isStoreSlotStarted(bookingDate, slot, at)) throw new AppError(409, 40900, '该时段已开始，无法候补')
     const service = serviceId ? findActiveServiceById(db, serviceId) : null
     if (serviceId && !service) throw new AppError(404, 40400, '服务已下架，请重新选择')

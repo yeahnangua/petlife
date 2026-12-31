@@ -232,6 +232,23 @@ try {
     [{ booking_date: day, time_slot_id: 't-1' }])
   await staffClick('刷新')
   await counter.locator('[data-slot=t-1]').getByText('余 2').waitFor()
+
+  // A full destination can be queued from a visit without releasing its seat.
+  const readVisit = () => db.prepare(
+    "SELECT id, booking_date, time_slot_id, payable_amount, status FROM bookings WHERE user_id='u_wait_a'"
+  ).get()
+  const prior = readVisit()
+  await first.getByRole('button', { name: '更改时间' }).click()
+  const move = first.getByRole('dialog', { name: '更改预约时间' })
+  await move.getByRole('button', { name: /11:30.*可候补/ }).click()
+  await move.getByRole('button', { name: '登记候补' }).click()
+  await move.getByText(/已加入候补，当前第 1 位/).waitFor()
+  assert.equal(original(), 'waiting')
+  assert.deepEqual(readVisit(), prior)
+  await move.getByRole('button', { name: /11:30.*候补第 1 位/ }).waitFor()
+  assert.ok(await move.getByRole('button', { name: /当前预约/ }).isDisabled())
+  await move.getByRole('link', { name: '查看我的候补' }).click()
+  await first.getByText('第 1 位', { exact: true }).waitFor()
   assert.deepEqual(errors, [])
   console.log(engine, 'passed stale queue rollback, weekly demand, expiry handoff, paused holds, public availability and alternate booking')
 } finally {

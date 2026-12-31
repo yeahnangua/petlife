@@ -254,6 +254,33 @@ describe('booking waitlist', () => {
     expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(0)
   })
 
+  it('checks the displayed slot before joining a queue without changing the existing visit', () => {
+    const { db } = createSeededDb(cleanups)
+    const original = fillSlot(db, 'u_a', addUser(db, 'u_a'), { slotId: 't-3' })
+    fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    const confirmation = { slot: '11:30', start: '11:30' }
+    db.prepare('UPDATE time_slots SET start_time=? WHERE id=?').run('11:45', SLOT)
+    expect(() => join(db, 'u_a', { confirmation })).toThrow(/时段已变化/)
+    expect(listBookingWaitlist(db, 'u_a').list).toHaveLength(0)
+    const entry = join(db, 'u_a', { confirmation: { ...confirmation, start: '11:45' } })
+    expect(entry).toMatchObject({ status: 'waiting', position: 1 })
+    expect(db.prepare('SELECT time_slot_id, status FROM bookings WHERE id=?').get(original))
+      .toEqual({ time_slot_id: 't-3', status: 'pendingService' })
+  })
+
+  it('requires a fresh decision if a selected hold expires even when the seat is now public', () => {
+    const { db } = createSeededDb(cleanups)
+    const original = fillSlot(db, 'u_a', addUser(db, 'u_a'), { slotId: 't-3' })
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    const entry = join(db, 'u_a')
+    cancelUserBooking(db, 'u_c', fill)
+    db.prepare("UPDATE booking_waitlist SET expires_at='2000-01-01 00:00:00' WHERE id=?").run(entry.id)
+    const move = { booking_date: DATE, time_slot_id: SLOT, previous_date: DATE, previous_slot_id: 't-3' }
+    expect(() => rescheduleUserBooking(db, 'u_a', original, { ...move, waitlist_id: entry.id })).toThrow(/保留名额/)
+    expect(db.prepare('SELECT time_slot_id FROM bookings WHERE id=?').pluck().get(original)).toBe('t-3')
+    expect(rescheduleUserBooking(db, 'u_a', original, move).time_slot_id).toBe(SLOT)
+  })
+
   it.each([false, true])('applies a held seat to a rescheduled visit without reserving two seats (paused=%s)', paused => {
     const { db } = createSeededDb(cleanups)
     const original = fillSlot(db, 'u_a', addUser(db, 'u_a'), { slotId: 't-3' })

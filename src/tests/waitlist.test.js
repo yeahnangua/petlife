@@ -5,6 +5,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 
 const userApi = vi.hoisted(() => ({
   getWaitlist: vi.fn(),
+  rescheduleBooking: vi.fn(),
   joinWaitlist: vi.fn(),
   leaveWaitlist: vi.fn(),
   createBooking: vi.fn()
@@ -40,6 +41,8 @@ import {
 import { useBookingStore } from '@/stores/booking'
 import { useWaitlistStore } from '@/stores/waitlist'
 import WaitlistView from '@/views/WaitlistView.vue'
+import RescheduleSheet from '@/components/RescheduleSheet.vue'
+import { buildStoreDates } from '@/lib/storeTime'
 
 function utcText(ms) {
   return new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
@@ -180,6 +183,44 @@ describe('booking with a waitlisted seat', () => {
     expect(userApi.getWaitlist).toHaveBeenCalled()
     expect(booking.slotId).toBeNull()
     expect(booking.error).toBe('该时段刚刚约满，请重新选择时段')
+  })
+
+  it('stops a paused reschedule when the hold expires on the server clock and clears the selection on refresh', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    const booking_date = buildStoreDates()[1].date
+    const server_time = Date.now() + 120000
+    const offer = { ...entry, booking_date, expires_at: utcText(server_time + 2500) }
+    userApi.getWaitlist.mockResolvedValueOnce({ list: [offer], server_time }).mockResolvedValue({ list: [] })
+    const slot = { id: entry.time_slot_id, label: entry.slot_label, start_time: entry.start_time }
+    publicApi.getStoreSlots.mockResolvedValueOnce({ list: [{ ...slot, paused: true, isAvailable: false }] })
+      .mockResolvedValue({ list: [{ ...slot, remaining: 1, isAvailable: true }] })
+    const booking = { id: 'original', booking_date, store_id: entry.store_id, service_id: entry.service_id, time_slot_id: 't-1' }
+    const wrapper = mount(RescheduleSheet, {
+      props: { booking }, global: { stubs: { teleport: true, RouterLink: true } }
+    })
+    try {
+      await flushPromises()
+      await wrapper.get('.move__slots button').trigger('click')
+      const submit = wrapper.get('.button-primary')
+      expect(submit.element.disabled).toBe(false)
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(submit.element.disabled).toBe(true)
+      expect(wrapper.text()).toContain('保留已到期')
+      await wrapper.get('.move__tools button').trigger('click')
+      await flushPromises()
+      expect(submit.element.disabled).toBe(true)
+      expect(userApi.rescheduleBooking).not.toHaveBeenCalled()
+      await wrapper.get('.move__slots button').trigger('click')
+      userApi.rescheduleBooking.mockResolvedValue({ booking: { ...booking, time_slot_id: slot.id } })
+      await submit.trigger('click')
+      expect(userApi.rescheduleBooking).toHaveBeenCalledWith(booking.id, {
+        booking_date, time_slot_id: slot.id, previous_date: booking_date, previous_slot_id: 't-1',
+        confirmation: { slot: slot.label, start: slot.start_time }
+      })
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
   })
 })
 

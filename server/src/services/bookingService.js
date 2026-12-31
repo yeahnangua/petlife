@@ -288,6 +288,9 @@ export function rescheduleUserBooking(db, userId, bookingId, payload = {}) {
     reconcileWaitlist(db, at)
     const destination = { storeId: current.store_id, bookingDate: date, timeSlotId: slotId }
     const waitlistId = claimWaitlistOffer(db, userId, payload.waitlist_id, destination, at)
+    if (payload.waitlist_id && !waitlistId) {
+      throw new AppError(409, 40900, '保留名额已失效，请重新选择改期时间')
+    }
     ensureSlotCapacity(db, current.store_id, date, slot, at, waitlistId)
     moveBooking(db, current, date, slot, now())
     fulfillWaitlistOnBooking(db, userId, { ...destination, bookingId, waitlistId }, at)
