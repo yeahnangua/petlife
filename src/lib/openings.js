@@ -27,10 +27,13 @@ export function openingDays(calendar, branch, period) {
 }
 
 // Prefer the requested day, then the closest dates and wall-clock times.
-export function nearbyOpenings(calendar, entry, queues) {
+export function nearbyOpenings(calendar, entry, queues, bookedSlots = []) {
   const days = openingDays(calendar, entry.store_id)
   const occupied = new Set(queues.filter(item => item.store_id === entry.store_id &&
     ['waiting', 'offered'].includes(item.status)).map(item => item.booking_date + '/' + item.time_slot_id))
+  for (const item of bookedSlots) {
+    if (item.store_id === entry.store_id) occupied.add(item.booking_date + '/' + item.time_slot_id)
+  }
   const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
   const target = minutes(entry.start_time)
   const candidates = []

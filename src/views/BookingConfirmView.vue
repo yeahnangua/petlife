@@ -3,7 +3,10 @@ import CheckoutCoupons from '@/components/CheckoutCoupons.vue'
 import { bestSaving } from '@/lib/couponChoice'
 import { sameOpening, selection } from '@/lib/openings'
 import { slotText } from '@/lib/storeTime'
-import { activeOffer, activeWaiting, canBookSlot, canJoinWaitlist as acceptsQueue, countdown, offerSecondsLeft, waitlistTime } from '@/lib/waitlist'
+import {
+  activeOffer, activeWaiting, canBookSlot, canJoinWaitlist as acceptsQueue,
+  countdown, offerSecondsLeft, slotAvailabilityText, waitlistTime
+} from '@/lib/waitlist'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
@@ -46,17 +49,35 @@ function waitingForSlot(slot) {
 function slotSelectable(slot) {
   return canBookSlot(slot, offerForSlot(slot))
 }
+function alreadyBooked(slot) {
+  return !waitlist.error && waitlist.hasBooking(bookingStore.storeId, bookingStore.date, slot.id)
+}
 function canJoinWaitlist(slot) {
-  return acceptsQueue(slot) && !offerForSlot(slot) && !waitingForSlot(slot)
+  return !waitlist.error && acceptsQueue(slot) && !alreadyBooked(slot) && !offerForSlot(slot) && !waitingForSlot(slot)
 }
 const leaving = ref(null)
-const requestedQueue = computed(() => route.query.join === '1' && bookingStore.timeSlots.find(slot =>
-  sameOpening(selection(route.query), bookingStore.storeId, bookingStore.date, slot) && canJoinWaitlist(slot)))
+const queueTarget = computed(() => route.query.join === '1' && bookingStore.timeSlots.find(slot =>
+  sameOpening(selection(route.query), bookingStore.storeId, bookingStore.date, slot) && !slot.started))
+const requestedQueue = computed(() => canJoinWaitlist(queueTarget.value) ? queueTarget.value : null)
+const selectedOffer = computed(() => bookingStore.selectedOffer)
+const selectedOfferLeft = computed(() => selectedOffer.value ? offerSecondsLeft(selectedOffer.value.expires_at, now.value + waitlist.clockOffset) : 0)
 const selectedSlot = computed(() => {
+  if (selectedOffer.value && !selectedOfferLeft.value) return undefined
   const slot = bookingStore.timeSlots.find(row => row.id === bookingStore.slotId)
   return slotSelectable(slot) ? slot : undefined
 })
-const selectedOffer = computed(() => bookingStore.selectedOffer)
+
+function clearLostHold() {
+  bookingStore.setSlot(null)
+  if (!waitlist.error) bookingStore.error = '原保留名额已失效，请重新选择时段。'
+}
+
+// A refresh may release a hold and make the same slot publicly available.
+watch(selectedOffer, (current, previous) => {
+  if (preparing.value || !previous || current?.id === previous.id) return
+  if (previous.store_id === bookingStore.storeId && previous.booking_date === bookingStore.date &&
+    previous.time_slot_id === bookingStore.slotId) clearLostHold()
+})
 const leaveOriginal = ref(false)
 const originalQueue = computed(() => {
   const source = route.query.fromWaitlist
@@ -75,13 +96,13 @@ watch(() => originalQueue.value?.status, status => {
 const waitlistBusy = ref(null)
 const waitlistMessage = ref('')
 watch(() => [bookingStore.storeId, bookingStore.date], () => { waitlistMessage.value = '' })
-const selectedOfferLeft = computed(() => selectedOffer.value ? offerSecondsLeft(selectedOffer.value.expires_at, now.value + waitlist.clockOffset) : 0)
 const hasWaitlistSlots = computed(() => bookingStore.timeSlots.some(slot => canJoinWaitlist(slot) || waitingForSlot(slot)))
 const expiredHandled = new Set()
 let clockTimer
 let mounted = true
 function tick() {
   now.value = Date.now()
+  if (document.hidden || preparing.value || bookingStore.submitting || waitlist.loading || waitlistBusy.value) return
   const expired = waitlist.list.filter(item => item.status === 'offered' &&
     offerSecondsLeft(item.expires_at, now.value + waitlist.clockOffset) === 0 && !expiredHandled.has(item.id))
   if (!expired.length) return
@@ -89,10 +110,8 @@ function tick() {
   if (mounted) refreshOffers()
 }
 async function refreshOffers() {
-  await waitlist.fetch()
-  if (mounted && bookingStore.serviceId && bookingStore.storeId && bookingStore.date) {
-    await bookingStore.fetchSlots({ autoSelect: false })
-  }
+  if (!mounted || !bookingStore.serviceId || !bookingStore.storeId || !bookingStore.date) return
+  await Promise.all([waitlist.fetch(), bookingStore.fetchSlots({ autoSelect: false })])
 }
 function resumeOffers() {
   if (!document.hidden && !preparing.value && !bookingStore.submitting && !waitlistBusy.value) {
@@ -143,6 +162,8 @@ function rememberSelection() {
     owner: auth.user.id, entry, request: requestId, store: storeId, date, pet: petId,
     slot: selectedSlot.value?.id, start: selectedSlot.value?.start
   }
+  if (selectedOffer.value) bookingSelection.waitlist = String(selectedOffer.value.id)
+  else if (route.query.waitlist) bookingSelection.waitlist = null
   try {
     window.history.replaceState({ ...window.history.state, bookingSelection }, '')
   } catch {
@@ -215,13 +236,24 @@ async function prepare(reload = false) {
       loadPets(), waitlist.fetch(),
       couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service', offers: 1 })
     ])
+    now.value = Date.now()
     await bookingStore.fetchSlots({ autoSelect: !reload && !draft && !pet && !slot })
-    if (requestedQueue.value && !bookingStore.slotId) bookingStore.error = ''
+    if (queueTarget.value && !bookingStore.slotId) {
+      if (alreadyBooked(queueTarget.value)) bookingStore.error = '你已预约这个时段，请选择其他时段。'
+      else if (requestedQueue.value || waitingForSlot(queueTarget.value)) bookingStore.error = ''
+    }
     if (!selectedPet.value) bookingStore.setPet(null)
     if (reload || (!draft && typeof pet === 'string')) bookingStore.slotId = null
     else if (slot && selectedSlot.value && !sameOpening(selection(choice), bookingStore.storeId, bookingStore.date, selectedSlot.value)) {
       bookingStore.setSlot(null)
       bookingStore.error = '原门店、日期或时段已变化，请重新选择到店时间'
+    } else if (bookingStore.slotId && (choice.waitlist || route.query.waitlist)) {
+      // Older history entries have no hold field. Only inherit the link for its original slot.
+      let expected = choice.waitlist
+      if (expected === undefined && sameOpening(selection(route.query), bookingStore.storeId, bookingStore.date, selectedSlot.value)) {
+        expected = route.query.waitlist
+      }
+      if (expected && (waitlist.error || !selectedOfferLeft.value || String(selectedOffer.value?.id) !== expected)) clearLostHold()
     }
     if (!selectedCoupon.value) bookingStore.selectedCouponId = reload ? '' : bestSaving(couponStore.availableCoupons, serviceSubtotal.value)?.id ?? ''
     rememberSelection()
@@ -413,8 +445,7 @@ async function submitBooking() {
               >
                 {{ slotText(slot) }}
                 <small v-if="offerForSlot(slot)">候补名额已保留</small>
-                <small v-else-if="slot.available">余 {{ slot.remaining }}</small>
-                <small v-else>{{ slot.started ? '已开始' : slot.paused ? '暂停预约' : (slot.waiting ? '已约满 · ' + slot.waiting + ' 人候补' : '已约满') }}</small>
+                <small v-else>{{ slotAvailabilityText(slot, alreadyBooked(slot)) }}</small>
               </button>
               <button
                 v-if="canJoinWaitlist(slot)"
@@ -439,6 +470,10 @@ async function submitBooking() {
               </button>
             </div>
           </div>
+          <p v-if="waitlist.error" class="booking__error" role="alert">
+            暂时无法核对你的预约和候补。
+            <button type="button" :disabled="waitlist.loading || bookingStore.loading" @click="refreshOffers">重新核对</button>
+          </p>
           <p v-if="waitlistMessage" class="booking__waitlist-note" role="status">
             {{ waitlistMessage }} <RouterLink to="/waitlist">查看我的候补 →</RouterLink>
           </p>

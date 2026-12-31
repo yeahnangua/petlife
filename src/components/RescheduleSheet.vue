@@ -5,7 +5,8 @@ import { rescheduleBooking } from '@/api/user'
 import { adaptStoreSlot } from '@/adapters/catalog'
 import { buildStoreDates, slotText, withStoreWeek } from '@/lib/storeTime'
 import {
-  activeOffer, activeWaiting, canBookSlot, canJoinWaitlist, countdown, offerSecondsLeft, reschedulePayload
+  activeOffer, activeWaiting, canBookSlot, canJoinWaitlist, countdown, offerSecondsLeft, reschedulePayload,
+  slotAvailabilityText
 } from '@/lib/waitlist'
 import { useWaitlistStore } from '@/stores/waitlist'
 import BottomSheet from './BottomSheet.vue'
@@ -44,11 +45,14 @@ function choice(slot) {
   const store = props.booking.store_id
   const offer = activeOffer(entries.value, store, date.value, slot.id)
   if (offer && !secondsLeft(offer)) return { slot, hint: '保留已过期' }
-  if (canBookSlot(slot, offer)) return { slot, offer, enabled: true, hint: offer ? '候补已保留' : '余 ' + slot.remaining }
+  const booked = !waitlist.error && waitlist.hasBooking(store, date.value, slot.id)
+  if (canBookSlot(slot, offer)) {
+    return { slot, offer, enabled: true, hint: offer ? '候补已保留' : slotAvailabilityText(slot, booked) }
+  }
   const waiting = activeWaiting(entries.value, store, date.value, slot.id)
   if (waiting) return { slot, hint: '候补第 ' + waiting.position + ' 位' }
-  if (canJoinWaitlist(slot) && !waitlist.error) return { slot, enabled: true, join: true, hint: '已满 · 可候补' }
-  return { slot, hint: slot.paused ? '暂停预约' : '已约满' }
+  if (!booked && canJoinWaitlist(slot) && !waitlist.error) return { slot, enabled: true, join: true, hint: '已满 · 可候补' }
+  return { slot, hint: slotAvailabilityText(slot, booked) }
 }
 const choices = computed(() => slots.value.map(choice))
 

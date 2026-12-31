@@ -276,9 +276,30 @@ describe('booking waitlist', () => {
     cancelUserBooking(db, 'u_c', fill)
     db.prepare("UPDATE booking_waitlist SET expires_at='2000-01-01 00:00:00' WHERE id=?").run(entry.id)
     const move = { booking_date: DATE, time_slot_id: SLOT, previous_date: DATE, previous_slot_id: 't-3' }
+    expect(() => createUserBooking(db, 'u_a', {
+      store_id: STORE, booking_date: DATE, time_slot_id: SLOT, waitlist_id: entry.id,
+      pet_id: 'pet_u_a', service_id: 's-001', contact_phone: 'demo'
+    })).toThrow(/保留名额/)
     expect(() => rescheduleUserBooking(db, 'u_a', original, { ...move, waitlist_id: entry.id })).toThrow(/保留名额/)
     expect(db.prepare('SELECT time_slot_id FROM bookings WHERE id=?').pluck().get(original)).toBe('t-3')
     expect(rescheduleUserBooking(db, 'u_a', original, move).time_slot_id).toBe(SLOT)
+  })
+
+  it('returns only the owner’s occupied slot keys for the current store week including the last day', () => {
+    const { db } = createSeededDb(cleanups)
+    const pet = addUser(db, 'u_a')
+    const original = fillSlot(db, 'u_a', pet)
+    fillSlot(db, 'u_a', pet, { date: storeDay(6), slotId: 't-1' })
+    fillSlot(db, 'u_a', pet, { date: storeDay(6), slotId: 't-1' })
+    fillSlot(db, 'u_a', pet, { date: storeDay(7) })
+    fillSlot(db, 'u_a', pet, { date: storeDay(-1) })
+    fillSlot(db, 'u_a', pet, { slotId: 't-3', status: 'cancelled' })
+    fillSlot(db, 'u_b', addUser(db, 'u_b'), { slotId: 't-3' })
+    const occupied = () => listBookingWaitlist(db, 'u_a').booked_slots
+    const last = { store_id: STORE, booking_date: storeDay(6), time_slot_id: 't-1' }
+    expect(occupied()).toEqual([{ store_id: STORE, booking_date: DATE, time_slot_id: SLOT }, last])
+    cancelUserBooking(db, 'u_a', original)
+    expect(occupied()).toEqual([last])
   })
 
   it('offers only the owner’s upcoming visits for the same branch and service, including pre-snapshot bookings', () => {

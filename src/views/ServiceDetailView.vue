@@ -2,26 +2,58 @@
 import CatalogGallery from '@/components/CatalogGallery.vue'
 import { selection, sameOpening } from '@/lib/openings'
 import { slotText } from '@/lib/storeTime'
-import { canJoinWaitlist, waitlistConfirmLink } from '@/lib/waitlist'
+import { activeOffer, activeWaiting, canJoinWaitlist, slotAvailabilityText, waitlistConfirmLink } from '@/lib/waitlist'
 import VerifiedReviews from '@/components/VerifiedReviews.vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyState from '@/components/EmptyState.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import PriceText from '@/components/PriceText.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useBookingStore } from '@/stores/booking'
 import { useCatalogStore } from '@/stores/catalog'
+import { useWaitlistStore } from '@/stores/waitlist'
 
 const route = useRoute()
 const router = useRouter()
 const bookingStore = useBookingStore()
 const catalogStore = useCatalogStore()
+const auth = useAuthStore()
+const waitlist = useWaitlistStore()
 
 const service = computed(() => catalogStore.currentService)
 const storeOptions = computed(() => catalogStore.serviceStores)
 const dateOptions = computed(() => catalogStore.serviceDates)
 const timeSlots = computed(() => catalogStore.serviceSlots)
+
+function refreshVisits() {
+  if (!document.hidden && auth.isAuthenticated && !waitlist.loading) waitlist.fetch()
+}
+let refreshTimer
+watch(() => auth.user?.id, refreshVisits, { immediate: true })
+onMounted(() => {
+  document.addEventListener('visibilitychange', refreshVisits)
+  refreshTimer = setInterval(() => {
+    if (waitlist.list.some(entry => entry.status === 'waiting' || entry.status === 'offered')) refreshVisits()
+  }, 30000)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', refreshVisits)
+  clearInterval(refreshTimer)
+})
+
+const slotChoices = computed(() => {
+  const { selectedStoreId: store, selectedSlotDate: date } = catalogStore
+  return timeSlots.value.map(slot => {
+    if (slot.started || !auth.isAuthenticated || waitlist.error) return { slot }
+    const offer = activeOffer(waitlist.list, store, date, slot.id)
+    if (offer) return { slot, queue: '查看保留名额' }
+    const waiting = activeWaiting(waitlist.list, store, date, slot.id)
+    if (waiting) return { slot, queue: '候补第 ' + waiting.position + ' 位' }
+    return { slot, booked: waitlist.hasBooking(store, date, slot.id) }
+  })
+})
 const preferredSlot = ref('')
 const picker = ref(null)
 const notice = ref('')
@@ -114,7 +146,7 @@ function bookService() {
       dateOptions: dateOptions.value
     },
     {
-      slotId: preferredSlot.value || undefined,
+      slotId: preferredSlot.value || slotChoices.value.find(item => item.slot.available && !item.booked)?.slot.id,
       date: catalogStore.selectedSlotDate,
       storeId: catalogStore.selectedStoreId
     }
@@ -250,6 +282,10 @@ function bookService() {
           <span class="sdetail__slots-store">{{ selectedStore?.name || '请选择门店' }}</span>
         </div>
         <p v-if="notice" role="alert" class="sdetail__slot-state">{{ notice }}</p>
+        <p v-if="auth.isAuthenticated && waitlist.error" role="alert" class="sdetail__slot-state">
+          暂时无法核对你的预约和候补。
+          <button type="button" class="sdetail__retry" :disabled="waitlist.loading" @click="refreshVisits">重新核对</button>
+        </p>
         <p v-if="catalogStore.loading.slots" role="status" class="sdetail__slot-state">正在查询实时余量…</p>
         <div v-else-if="catalogStore.error.slots" role="alert" class="sdetail__slot-state">
           <p>{{ catalogStore.error.slots }}</p>
@@ -257,7 +293,7 @@ function bookService() {
         </div>
         <p v-else-if="!timeSlots.length" class="sdetail__slot-state">门店暂未安排时段</p>
         <div v-else class="sdetail__slots">
-          <div v-for="slot in timeSlots" :key="slot.id" class="sdetail__slot-cell">
+          <div v-for="{ slot, queue, booked } in slotChoices" :key="slot.id" class="sdetail__slot-cell">
             <button type="button"
             :disabled="!slot.available" :aria-pressed="preferredSlot === slot.id"
             @click="selectSlot(slot)"
@@ -265,11 +301,13 @@ function bookService() {
             :class="{ 'sdetail__slot--disabled': !slot.available }"
             >
               {{ slotText(slot) }}
-              <small v-if="slot.available">余 {{ slot.remaining }}</small>
-              <small v-else>{{ slot.started ? '已开始' : slot.paused ? '暂停预约' : (slot.waiting ? '已约满 · ' + slot.waiting + ' 人候补' : '已约满') }}</small>
+              <small>{{ slotAvailabilityText(slot, booked) }}</small>
             </button>
+            <RouterLink v-if="queue" to="/waitlist" class="sdetail__waitlist" :aria-label="slotText(slot) + ' ' + queue">
+              {{ queue }}
+            </RouterLink>
             <RouterLink
-              v-if="canJoinWaitlist(slot)"
+              v-else-if="!booked && canJoinWaitlist(slot) && (!auth.isAuthenticated || (waitlist.loaded && !waitlist.error))"
               class="sdetail__waitlist"
               :to="waitlistConfirmLink({ serviceId: service.id, storeId: catalogStore.selectedStoreId, date: catalogStore.selectedSlotDate, slot })"
               :aria-label="slotText(slot) + ' 已约满，登记候补'"

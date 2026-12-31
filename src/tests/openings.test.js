@@ -31,6 +31,10 @@ it('suggests up to three openings at the same branch, skipping holds and priorit
   }
   expect(nearbyOpenings(calendar, entry, [entry, held]).map(slot => slot.key))
     .toEqual(['2026-12-31/noon', '2026-12-31/morning', '2027-01-01/noon'])
+  const occupied = [{ store_id: 'a', booking_date: entry.booking_date, time_slot_id: 'noon' },
+    { store_id: 'b', booking_date: entry.booking_date, time_slot_id: 'morning' }]
+  expect(nearbyOpenings(calendar, entry, [entry, held], occupied).map(slot => slot.key))
+    .toEqual(['2026-12-31/morning', '2027-01-01/noon', '2027-01-01/morning'])
   expect(nearbyOpenings(calendar, { ...entry, store_id: 'closed' }, [])).toEqual([])
 })
 

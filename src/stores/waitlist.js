@@ -4,6 +4,7 @@ import { getWaitlist, joinWaitlist as joinRequest, leaveWaitlist as leaveRequest
 export const useWaitlistStore = defineStore('waitlist', {
   state: () => ({
     list: [],
+    bookedSlots: [],
     loading: false,
     loaded: false,
     error: '',
@@ -12,6 +13,10 @@ export const useWaitlistStore = defineStore('waitlist', {
     offerMinutes: 30
   }),
   actions: {
+    hasBooking(storeId, date, slotId) {
+      return this.bookedSlots.some(item => item.store_id === storeId &&
+        item.booking_date === date && item.time_slot_id === slotId)
+    },
     async fetch() {
       const request = Symbol()
       this.request = request
@@ -21,6 +26,7 @@ export const useWaitlistStore = defineStore('waitlist', {
         if (this.request !== request) return this.list
         this.clockOffset = Number.isFinite(data.server_time) ? data.server_time - Date.now() : 0
         this.list = data.list || []
+        this.bookedSlots = data.booked_slots || []
         this.offerMinutes = data.offer_minutes ?? this.offerMinutes
         this.loaded = true
         this.error = ''

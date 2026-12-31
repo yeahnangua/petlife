@@ -10,7 +10,7 @@ const calendar = ref(null)
 const loading = ref(false)
 const failed = ref(false)
 const retry = ref(0)
-const slots = computed(() => nearbyOpenings(calendar.value, props.entry, waitlist.list))
+const slots = computed(() => nearbyOpenings(calendar.value, props.entry, waitlist.list, waitlist.bookedSlots))
 
 // A queue refresh can promote or remove this card while its calendar is loading.
 watch([() => props.entry, retry], async (_, previous, onCleanup) => {
@@ -54,7 +54,7 @@ function bookingLink(slot) {
       </div>
       <p>选好时段后，可在确认页决定是否退出原候补。</p>
     </template>
-    <p v-else>该店未来七天暂无其他空位。
+    <p v-else>未来七天没有其他可推荐的时段。
       <RouterLink :to="{ path: '/openings', query: { service: entry.service_id, date: entry.booking_date } }">查看其他门店</RouterLink>
     </p>
   </section>

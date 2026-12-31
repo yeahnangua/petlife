@@ -5,7 +5,7 @@ import { findActiveStoreById } from '../repositories/storeRepository.js'
 import { findEnabledTimeSlotById, findTimeSlotById } from '../repositories/timeSlotRepository.js'
 import { AppError } from '../utils/appError.js'
 import { checkConfirmation } from '../utils/confirmation.js'
-import { bookingStart, canReschedule, getStoreDateTime, isStoreSlotStarted, scheduledAt, toStoreUtcStamp } from '../utils/storeTime.js'
+import { bookingStart, canReschedule, getStoreDateTime, isStoreSlotStarted, scheduledAt, storeWeek, toStoreUtcStamp } from '../utils/storeTime.js'
 import { requireDateString, requireString } from '../utils/validators.js'
 
 export const WAITLIST_OFFER_MINUTES = 30
@@ -212,7 +212,11 @@ export function listBookingWaitlist(db, userId, now = new Date()) {
       LIMIT 60`).all(userId)
     const list = rows.map(row => mapEntry(db, row, at))
     addRescheduleOptions(db, userId, list, at)
-    return { list, offer_minutes: WAITLIST_OFFER_MINUTES, server_time: at.getTime() }
+    const week = storeWeek(at)
+    const bookedSlots = db.prepare(`SELECT DISTINCT store_id, booking_date, time_slot_id FROM bookings
+      WHERE user_id=? AND status!='cancelled' AND booking_date BETWEEN ? AND ?
+      ORDER BY booking_date, store_id, time_slot_id`).all(userId, week[0], week.at(-1))
+    return { list, booked_slots: bookedSlots, offer_minutes: WAITLIST_OFFER_MINUTES, server_time: at.getTime() }
   }).immediate()
 }
 

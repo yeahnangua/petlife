@@ -55,6 +55,14 @@ export function canJoinWaitlist(slot) {
   return Boolean(slot && !slot.available && !slot.started && !slot.paused)
 }
 
+export function slotAvailabilityText(slot, booked) {
+  if (slot.started) return '已开始'
+  if (slot.available) return (booked ? '已预约 · ' : '') + '余 ' + slot.remaining
+  if (booked) return '已预约'
+  if (slot.paused) return '暂停预约'
+  return slot.waiting ? '已约满 · ' + slot.waiting + ' 人候补' : '已约满'
+}
+
 export function reschedulePayload(booking, date, slot, offerId) {
   return {
     previous_date: booking.booking_date,

@@ -28,6 +28,11 @@ export function getStoreDateTime(date = new Date()) {
   }
 }
 
+export function storeWeek(now) {
+  const start = Date.parse(getStoreDateTime(now).date + 'T00:00:00Z')
+  return Array.from({ length: 7 }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10))
+}
+
 export function toStoreUtcStamp(date = new Date()) {
   return date.toISOString().slice(0, 19).replace('T', ' ')
 }

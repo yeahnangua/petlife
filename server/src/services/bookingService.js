@@ -141,12 +141,20 @@ function validateBookingPayload(db, userId, payload) {
   }
 }
 
-function ensureSlotCapacity(db, storeId, bookingDate, timeSlot, now, claimedOfferId) {
+function claimBookingSlot(db, userId, storeId, bookingDate, timeSlot, now, requestedOfferId) {
+  reconcileWaitlist(db, now)
+  const claimed = claimWaitlistOffer(db, userId, requestedOfferId, {
+    storeId, bookingDate, timeSlotId: timeSlot.id
+  }, now)
   const [slot] = slotAvailability(db, storeId, bookingDate, [timeSlot], now)
   if (slot.started) throw new AppError(409, 40900, 'time slot has started')
   // A pause stops new admissions. Converting a verified hold keeps occupancy constant.
-  if (slot.paused && claimedOfferId) return
+  if (slot.paused && claimed) return claimed
   if (!slot.isAvailable) throw new AppError(409, 40900, 'time slot is full')
+  if (requestedOfferId && !claimed) {
+    throw new AppError(409, 40900, '保留名额已失效，请重新选择时段')
+  }
+  return claimed
 }
 
 export function createUserBooking(db, userId, payload = {}) {
@@ -158,13 +166,8 @@ export function createUserBooking(db, userId, payload = {}) {
     if (previous) return loadOwnedBooking(db, userId, previous.booking_id)
     const validated = validateBookingPayload(db, userId, payload)
     const at = new Date()
-    reconcileWaitlist(db, at)
-    const claimed = claimWaitlistOffer(db, userId, payload.waitlist_id, {
-      storeId: validated.store.id,
-      bookingDate: validated.bookingDate,
-      timeSlotId: validated.timeSlot.id
-    }, at)
-    ensureSlotCapacity(db, validated.store.id, validated.bookingDate, validated.timeSlot, at, claimed)
+    const claimed = claimBookingSlot(db, userId, validated.store.id, validated.bookingDate,
+      validated.timeSlot, at, payload.waitlist_id)
 
     const timestamp = now()
     const subtotalAmount = getServicePrice(validated.service)
@@ -280,15 +283,11 @@ export function rescheduleUserBooking(db, userId, bookingId, payload = {}) {
     if (!slot) throw new AppError(404, 40400, 'time slot not found')
     checkConfirmation(payload.confirmation, { slot: slot.label, start: slot.start_time }, 'time slot has changed')
     const at = new Date()
-    reconcileWaitlist(db, at)
-    const destination = { storeId: current.store_id, bookingDate: date, timeSlotId: slotId }
-    const waitlistId = claimWaitlistOffer(db, userId, payload.waitlist_id, destination, at)
-    if (payload.waitlist_id && !waitlistId) {
-      throw new AppError(409, 40900, '保留名额已失效，请重新选择改期时间')
-    }
-    ensureSlotCapacity(db, current.store_id, date, slot, at, waitlistId)
+    const waitlistId = claimBookingSlot(db, userId, current.store_id, date, slot, at, payload.waitlist_id)
     moveBooking(db, current, date, slot, now())
-    fulfillWaitlistOnBooking(db, userId, { ...destination, bookingId, waitlistId }, at)
+    fulfillWaitlistOnBooking(db, userId, {
+      storeId: current.store_id, bookingDate: date, timeSlotId: slotId, bookingId, waitlistId
+    }, at)
     promoteWaitlist(db, current.store_id, current.booking_date, current.time_slot_id, at)
     return getUserBookingDetail(db, userId, bookingId)
   }).immediate()

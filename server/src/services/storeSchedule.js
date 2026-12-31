@@ -4,7 +4,7 @@ import { listStores, listActiveStores } from '../repositories/storeRepository.js
 import { listTimeSlots, listEnabledTimeSlots } from '../repositories/timeSlotRepository.js'
 import { AppError } from '../utils/appError.js'
 import { requireDateString, requireString } from '../utils/validators.js'
-import { getStoreDateTime, isStoreSlotStarted } from '../utils/storeTime.js'
+import { getStoreDateTime, isStoreSlotStarted, storeWeek } from '../utils/storeTime.js'
 import { reconcileQueues, reconcileWaitlist } from './bookingWaitlist.js'
 
 // The calendar, the public listing and both write paths use the same limits.
@@ -28,11 +28,6 @@ function daySlots(date, slots, { usedBySlot, limits, heldBySlot, waitingBySlot }
       isAvailable: remaining > 0 && !started
     }
   })
-}
-
-function storeWeek(now) {
-  const start = Date.parse(getStoreDateTime(now).date + 'T00:00:00Z')
-  return Array.from({ length: 7 }, (_, i) => new Date(start + i * 86400000).toISOString().slice(0, 10))
 }
 
 // Dashboard demand always follows the live store week, even when browsing a past report.

@@ -118,18 +118,47 @@ describe('booking with a waitlisted seat', () => {
     const waitlist = useWaitlistStore()
     const first = Promise.withResolvers()
     const second = Promise.withResolvers()
-    userApi.getWaitlist.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ list: [entry] }).mockReturnValueOnce(second.promise)
+    const visit = { store_id: 'store-1', booking_date: entry.booking_date, time_slot_id: 't-3' }
+    const snapshot = { list: [entry], booked_slots: [visit] }
+    userApi.getWaitlist.mockReturnValueOnce(first.promise).mockResolvedValueOnce(snapshot).mockReturnValueOnce(second.promise)
     const old = waitlist.fetch()
     await waitlist.fetch()
     first.resolve({ list: [] })
     await old
     expect(waitlist.list).toHaveLength(1)
+    expect(waitlist.hasBooking('store-1', entry.booking_date, 't-3')).toBe(true)
+    expect(waitlist.hasBooking('store-2', entry.booking_date, 't-3')).toBe(false)
     const pending = waitlist.fetch()
     waitlist.$reset()
-    second.resolve({ list: [entry] })
+    second.resolve(snapshot)
     await pending
     expect(waitlist.list).toEqual([])
+    expect(waitlist.bookedSlots).toEqual([])
     expect(waitlist.loaded).toBe(false)
+  })
+
+  it('keeps extra seats selectable but hides the queue for another booked visit while rescheduling', async () => {
+    const booking_date = buildStoreDates()[1].date
+    const booking = { id: 'original', booking_date, store_id: entry.store_id, service_id: entry.service_id, time_slot_id: 't-1' }
+    const booked_slots = ['t-2', 't-3'].map(time_slot_id => ({ store_id: entry.store_id, booking_date, time_slot_id }))
+    userApi.getWaitlist.mockResolvedValue({ list: [], booked_slots })
+    publicApi.getStoreSlots.mockResolvedValue({ list: [
+      { id: 't-2', label: '11:30', remaining: 0, isAvailable: false },
+      { id: 't-3', label: '14:30', remaining: 1, isAvailable: true }
+    ] })
+    const wrapper = mount(RescheduleSheet, {
+      props: { booking }, global: { stubs: { teleport: true, RouterLink: true } }
+    })
+    try {
+      await flushPromises()
+      const [full, open] = wrapper.findAll('.move__slots button')
+      expect(full.get('small').text()).toBe('已预约')
+      expect(full.element.disabled).toBe(true)
+      expect(open.get('small').text()).toBe('已预约 · 余 1')
+      expect(open.element.disabled).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it.each([false, true])('keeps a reserved slot selectable and sends its waitlist id (paused=%s)', async paused => {

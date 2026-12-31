@@ -68,7 +68,8 @@ try {
 
   const first = await session(390, tokenA)
   const second = await session(390, tokenB)
-  await first.goto(shop + '/service/s-001?store=store-1&date=' + day)
+  const serviceUrl = shop + '/service/s-001?store=store-1&date=' + day
+  await first.goto(serviceUrl)
   await first.locator('.sdetail__slot').first().waitFor()
   const fullSlot = first.locator('.sdetail__slot-cell').filter({ hasText: '11:30' })
   await fullSlot.getByText(/已约满/).waitFor()
@@ -79,6 +80,9 @@ try {
   await first.getByText(/已加入候补/).waitFor()
   await first.getByRole('button', { name: /候补第 1 位/ }).click()
   await first.getByRole('alertdialog').getByRole('button', { name: '返回' }).click()
+  await first.goto(serviceUrl)
+  await fullSlot.getByRole('link', { name: /候补第 1 位/ }).click()
+  await first.locator('.waitlist__rank').filter({ hasText: '第 1 位' }).waitFor()
 
   await second.goto(shop + '/booking/confirm?service=s-001&store=store-1&date=' + day + '&slot=t-2&start=11:30')
   await second.getByRole('button', { name: /11:30.*登记候补/ }).click()
@@ -132,9 +136,11 @@ try {
   await shifts.locator('[data-shift=t-2]').getByText(/保留 1 · 候补 1/).waitFor()
   assert.deepEqual(notices(), ['u_wait_a'])
   const visitor = await session(390)
-  await visitor.goto(shop + '/service/s-001?store=store-1&date=' + day)
+  await visitor.goto(serviceUrl)
   const publicSlot = visitor.locator('.sdetail__slot-cell').filter({ hasText: '11:30' })
   await publicSlot.getByText('已约满 · 1 人候补').waitFor()
+  await first.goto(serviceUrl)
+  await fullSlot.getByRole('link', { name: /查看保留名额/ }).waitFor()
   await first.goto(shop + '/')
   const reminder = first.getByRole('navigation', { name: '需要你处理' })
   await reminder.getByRole('timer').waitFor()
@@ -172,6 +178,7 @@ try {
 
   await second.getByRole('link', { name: '去完成预约' }).click()
   await second.waitForURL('**/#/booking/confirm?*')
+  const holdUrl = second.url()
   await second.locator('.booking__slot:enabled').getByText('候补名额已保留').waitFor()
   await second.locator('.booking__date--active').getByText('已保留').waitFor()
   await second.locator('.pet-card__choose').first().click()
@@ -196,6 +203,24 @@ try {
   await shift.getByText('余 1').waitFor()
   await visitor.reload()
   await publicSlot.getByText('余 1').waitFor()
+  await second.goto(serviceUrl)
+  const mySlot = second.locator('.sdetail__slot-cell').filter({ hasText: '11:30' })
+  await mySlot.getByRole('button', { name: /已预约.*余 1/ }).click()
+  await second.locator('.sdetail__book-btn').click()
+  const selected = second.locator('.booking__slot[aria-pressed=true]')
+  await selected.filter({ hasText: /11:30.*已预约.*余 1/ }).waitFor()
+
+  // Reopening a consumed hold must not preselect another public seat.
+  await second.goto(serviceUrl)
+  await mySlot.getByText(/已预约.*余 1/).waitFor()
+  assert.match(holdUrl, /[?&]waitlist=\d+/)
+  await second.goto(holdUrl)
+  await second.locator('.booking__slot').first().waitFor()
+  assert.equal(await selected.count(), 0)
+  await second.getByText(/保留名额已失效/).waitFor()
+  await second.getByRole('button', { name: /11:30.*已预约.*余 1/ }).click()
+  await second.reload()
+  await selected.filter({ hasText: '11:30' }).waitFor()
 
   // Rejoin the full shift, then switch to an actual public opening without losing
   // the queue until the customer explicitly opts out and the new booking succeeds.
@@ -204,6 +229,18 @@ try {
   await staffClick('保存名额')
   await confirm.click()
   await shift.getByText('已约满').waitFor()
+  await second.route('**/api/user/waitlist', route => route.abort(), { times: 1 })
+  await second.goto(serviceUrl)
+  await second.getByText(/暂时无法核对你的预约和候补/).waitFor()
+  await mySlot.getByText('已约满').waitFor()
+  assert.equal(await mySlot.getByRole('link').count(), 0)
+  await second.getByRole('button', { name: '重新核对' }).click()
+  await mySlot.getByText('已预约', { exact: true }).waitFor()
+  assert.equal(await mySlot.getByRole('link').count(), 0)
+  await second.goto(shop + '/booking/confirm?service=s-001&store=store-1&date=' + day + '&slot=t-2&start=11:30&join=1')
+  await second.getByText(/你已预约这个时段/).waitFor()
+  assert.equal(await second.getByRole('button', { name: /11:30.*登记候补/ }).count(), 0)
+  await second.goto(shop + '/bookings/' + booked.booking_id)
   await first.goto(shop + '/booking/confirm?service=s-001&store=store-1&date=' + day + '&slot=t-2&start=11:30&join=1')
   await first.getByRole('button', { name: /11:30.*登记候补/ }).click()
   await first.getByRole('link', { name: /查看我的候补/ }).click()
@@ -249,6 +286,9 @@ try {
   assert.ok(await move.getByRole('button', { name: /当前预约/ }).isDisabled())
   await move.getByRole('link', { name: '查看我的候补' }).click()
   await first.getByText('第 1 位', { exact: true }).waitFor()
+  await first.getByRole('button', { name: '同店其他时段' }).click()
+  await closest.getByText('14:30').waitFor()
+  assert.equal(await nearby.locator('a[href*="date=' + day + '"][href*="slot=t-1"]').count(), 0)
 
   // Another customer is waiting for the original seat at 10:00.
   const earlier = counter.locator('[data-slot=t-1]')
@@ -300,8 +340,17 @@ try {
   await staffClick('刷新')
   await earlier.getByText(/候补保留 1/).waitFor()
   await shift.getByText(/已约 4/).waitFor()
+
+  // The released seat is public again when the tab resumes. Require a fresh choice.
+  await second.getByRole('link', { name: '另约一次' }).click()
+  await selected.filter({ hasText: /10:00.*候补名额已保留/ }).waitFor()
+  db.prepare("UPDATE booking_waitlist SET expires_at='2000-01-01 00:00:00' WHERE user_id='u_wait_b' AND status='offered'").run()
+  await second.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await second.getByRole('button', { name: /10:00.*余 1/ }).waitFor()
+  assert.equal(await selected.count(), 0)
+  assert.ok(await second.locator('.booking__submit-btn').isDisabled())
   assert.deepEqual(errors, [])
-  console.log(engine, 'passed weekly demand, expiry, paused holds, alternate booking, rescheduling conflicts and queue handoff')
+  console.log(engine, 'passed weekly demand, private slot states, stale holds, alternate booking, rescheduling and queue handoff')
 } finally {
   await browser.close()
   close()
