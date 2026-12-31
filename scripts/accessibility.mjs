@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
 import { updateSupport } from '../server/src/services/support.js'
 import { applyReturn } from '../server/src/services/productReturns.js'
+import { createUserBooking } from '../server/src/services/bookingService.js'
 import { storeDay } from '../server/tests/helpers/dates.js'
 import { preview } from './local-preview.mjs'
 
@@ -74,6 +75,22 @@ async function audit(base, paths) {
       await page.getByRole('button', { name: '同店其他时段' }).click()
       await page.locator('.alternatives__slots').waitFor()
     }
+    if (path.endsWith('?reschedule')) {
+      await page.getByRole('button', { name: '更改时间' }).click()
+      await page.locator('.move__slots .move__offer').click()
+      await page.locator('.move [role=timer]').waitFor()
+    }
+    if (path === '/waitlist?move') {
+      await page.getByRole('button', { name: '改期已有预约' }).click()
+      const sheet = page.getByRole('dialog', { name: '改期已有预约' })
+      const submit = sheet.getByRole('button', { name: '确认改期' })
+      const choices = sheet.getByRole('group').getByRole('button')
+      assert.equal(await choices.count(), 2)
+      assert.ok(await submit.isDisabled())
+      await choices.last().press('Space')
+      assert.equal(await choices.last().getAttribute('aria-pressed'), 'true')
+      assert.ok(await submit.isEnabled())
+    }
     if (site === 'shop' && path === '/products') {
       const picks = page.locator('.plist .compare-toggle')
       for (let i = 0; i < 3; i++) await picks.nth(i).click()
@@ -120,7 +137,7 @@ async function audit(base, paths) {
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
         return {
           width: document.documentElement.scrollWidth,
-          clipping: [...document.querySelectorAll('dialog[open], .dialog-card fieldset, .specs, .booking__date, .booking__time, .booking__bar-info')]
+          clipping: [...document.querySelectorAll('dialog[open], .dialog-card fieldset, .specs, .booking__date, .booking__time, .booking__bar-info, .sheet__body, .move button, .transfer button')]
             .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className),
           broken: [...document.images].filter(img => img.complete && !img.naturalWidth).map(img => img.alt)
         }
@@ -146,9 +163,19 @@ try {
   // A paused shift retains its queue. Audit both customer and staff views with real demand.
   const queuedDay = storeDay(2)
   db.prepare("INSERT INTO store_slot_limits VALUES('store-1', ?, 't-2', 0)").run(queuedDay)
-  db.prepare(`INSERT INTO booking_waitlist(user_id, store_id, store_name_snapshot, booking_date,
+  const addQueue = db.prepare(`INSERT INTO booking_waitlist(user_id, store_id, store_name_snapshot, booking_date,
     time_slot_id, slot_label_snapshot, start_snapshot, service_id, service_title_snapshot)
-    VALUES ('u_demo_001', 'store-1', '生活馆', ?, 't-2', '11:30', '11:30', 's-001', '基础洗护')`).run(queuedDay)
+    VALUES ('u_demo_001', 'store-1', '生活馆', ?, 't-2', '11:30', '11:30', 's-001', '基础洗护')`)
+  addQueue.run(queuedDay)
+  const tomorrow = storeDay(1)
+  const visit = {
+    pet_id: 'pet_001', store_id: 'store-1', service_id: 's-001', booking_date: tomorrow,
+    contact_phone: db.prepare("SELECT phone FROM users WHERE id='u_demo_001'").pluck().get()
+  }
+  const first = createUserBooking(db, 'u_demo_001', { ...visit, time_slot_id: 't-1' })
+  createUserBooking(db, 'u_demo_001', { ...visit, time_slot_id: 't-3' })
+  addQueue.run(tomorrow)
+  storefront.push('/bookings/' + first.id + '?reschedule', '/waitlist?move')
   const ticket = applyReturn(db, 'u_demo_001', 'order_item_001', {
     reason: '商品破损', previous: 0, quantity: 1, note: '包装情况' + 'a'.repeat(180)
   })

@@ -281,6 +281,57 @@ describe('booking waitlist', () => {
     expect(rescheduleUserBooking(db, 'u_a', original, move).time_slot_id).toBe(SLOT)
   })
 
+  it('offers only the owner’s upcoming visits for the same branch and service, including pre-snapshot bookings', () => {
+    const { db } = createSeededDb(cleanups)
+    const pet = addUser(db, 'u_a')
+    const original = fillSlot(db, 'u_a', pet, { slotId: 't-3' })
+    const later = fillSlot(db, 'u_a', pet, { date: storeDay(3) })
+    db.prepare("UPDATE bookings SET start_snapshot='' WHERE id=?").run(original)
+    fillSlot(db, 'u_a', pet, { slotId: 't-3', storeId: 'store-2' })
+    fillSlot(db, 'u_a', pet, { slotId: 't-3', date: storeDay(-1) })
+    fillSlot(db, 'u_a', pet, { slotId: 't-1', status: 'cancelled' })
+    fillSlot(db, 'u_a', pet, { slotId: 't-1', status: 'completed' })
+    const differentService = fillSlot(db, 'u_a', pet, { slotId: 't-1' })
+    db.prepare("UPDATE bookings SET service_id='s-002' WHERE id=?").run(differentService)
+    fillSlot(db, 'u_b', addUser(db, 'u_b'), { slotId: 't-1' })
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    join(db, 'u_a')
+    const current = () => listBookingWaitlist(db, 'u_a').list[0]
+    expect(current()).not.toHaveProperty('reschedule_options')
+    cancelUserBooking(db, 'u_c', fill)
+    const options = current().reschedule_options
+    expect(options.map(item => item.id)).toEqual([original, later])
+    expect(options[0]).toMatchObject({ booking_date: DATE, time_slot_id: 't-3', start_time: '14:30', pet_name: '毛球' })
+    expect(JSON.stringify(options)).not.toMatch(/user_id|pet_id|phone|note|coupon|price/)
+    cancelUserBooking(db, 'u_a', original)
+    expect(current().reschedule_options.map(item => item.id)).toEqual([later])
+  })
+
+  it('keeps a held seat after a stale confirmation and offers the old slot once on a successful retry', () => {
+    const { db } = createSeededDb(cleanups)
+    db.prepare("UPDATE time_slots SET capacity=1 WHERE id='t-3'").run()
+    const original = fillSlot(db, 'u_a', addUser(db, 'u_a'), { slotId: 't-3' })
+    addUser(db, 'u_b')
+    const next = join(db, 'u_b', { time_slot_id: 't-3' })
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    const entry = join(db, 'u_a')
+    cancelUserBooking(db, 'u_c', fill)
+    const move = {
+      booking_date: DATE, time_slot_id: SLOT, previous_date: DATE, previous_slot_id: 't-3',
+      previous_start: '14:30', waitlist_id: entry.id, confirmation: { slot: '11:30', start: '11:30' }
+    }
+    const submit = changes => rescheduleUserBooking(db, 'u_a', original, { ...move, ...changes })
+    expect(() => submit({ previous_start: '14:00' })).toThrow('booking has changed')
+    expect(() => submit({ confirmation: { slot: '11:30', start: '12:00' } })).toThrow('time slot has changed')
+    expect(detail(db, 'u_a', entry.id).status).toBe('offered')
+    expect(detail(db, 'u_b', next.id).status).toBe('waiting')
+    expect(submit().id).toBe(original)
+    expect(submit().id).toBe(original)
+    expect(detail(db, 'u_b', next.id).status).toBe('offered')
+    expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(1)
+    expect(listBookingWaitlist(db, 'u_a').list[0]).not.toHaveProperty('reschedule_options')
+  })
+
   it.each([false, true])('applies a held seat to a rescheduled visit without reserving two seats (paused=%s)', paused => {
     const { db } = createSeededDb(cleanups)
     const original = fillSlot(db, 'u_a', addUser(db, 'u_a'), { slotId: 't-3' })

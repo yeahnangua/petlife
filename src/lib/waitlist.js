@@ -55,6 +55,18 @@ export function canJoinWaitlist(slot) {
   return Boolean(slot && !slot.available && !slot.started && !slot.paused)
 }
 
+export function reschedulePayload(booking, date, slot, offerId) {
+  return {
+    previous_date: booking.booking_date,
+    previous_slot_id: booking.time_slot_id,
+    previous_start: booking.start_time,
+    booking_date: date,
+    time_slot_id: slot.id,
+    confirmation: { slot: slot.label, start: slot.start },
+    ...(offerId ? { waitlist_id: offerId } : {})
+  }
+}
+
 export function waitlistConfirmLink({ serviceId, storeId, date, slot }) {
   if (!serviceId || !storeId || !date || !slot?.id) return { path: '/service' }
   return {

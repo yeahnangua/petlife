@@ -56,7 +56,7 @@ const text = computed(() => props.label || props.status)
 
 .status-badge--warning {
   background: var(--color-warning-soft);
-  color: #8C6A23;
+  color: var(--color-warning);
 }
 
 .status-badge--info {

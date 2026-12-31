@@ -41,6 +41,7 @@ import {
 import { useBookingStore } from '@/stores/booking'
 import { useWaitlistStore } from '@/stores/waitlist'
 import WaitlistView from '@/views/WaitlistView.vue'
+import WaitlistMove from '@/components/WaitlistMove.vue'
 import RescheduleSheet from '@/components/RescheduleSheet.vue'
 import { buildStoreDates } from '@/lib/storeTime'
 
@@ -228,6 +229,33 @@ describe('My waitlist page', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     Object.values(userApi).forEach(mock => mock.mockReset())
+  })
+
+  it('requires an explicit choice among visits and never changes it silently after a refresh', async () => {
+    const visit = {
+      id: 'first', booking_date: '2027-01-02', time_slot_id: 't-1', start_time: '10:00',
+      scheduled_at: '2027-01-02 10:00', booking_no: 'BK1', pet_name: '团子', service_title: '基础洗护'
+    }
+    const other = { ...visit, id: 'other', pet_name: '毛球', booking_no: 'BK2' }
+    const offer = { ...entry, reschedule_options: [visit, other] }
+    const wrapper = mount(WaitlistMove, {
+      props: { entry: offer, current: offer, seconds: 90 }, global: { stubs: { teleport: true } }
+    })
+    const submit = wrapper.get('.button-primary')
+    expect(submit.element.disabled).toBe(true)
+    await wrapper.findAll('.transfer__choices button')[1].trigger('click')
+    await wrapper.setProps({ current: { ...offer, reschedule_options: [other, visit] } })
+    expect(submit.element.disabled).toBe(false)
+    await wrapper.setProps({ current: { ...offer, reschedule_options: [visit, { ...other, start_time: '10:15' }] } })
+    expect(submit.element.disabled).toBe(true)
+    expect(wrapper.get('[role=alert]').text()).toContain('已变化')
+    await wrapper.setProps({ current: offer, seconds: 0 })
+    expect(submit.element.disabled).toBe(true)
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+    await wrapper.setProps({ seconds: 30 })
+    await submit.trigger('click')
+    expect(wrapper.emitted('confirm')).toEqual([[other]])
+    wrapper.unmount()
   })
 
   it('shows reserved seats with a countdown, queue positions and history', async () => {

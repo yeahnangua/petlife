@@ -19,7 +19,7 @@ import { findActiveServiceById } from '../repositories/serviceRepository.js'
 import { findActiveStoreById, findStoreById } from '../repositories/storeRepository.js'
 import { findEnabledTimeSlotById } from '../repositories/timeSlotRepository.js'
 import { getRedeemableCoupon, markCouponUsed } from './couponService.js'
-import { bookingStart, isStoreSlotStarted, scheduledAt } from '../utils/storeTime.js'
+import { bookingStart, canReschedule, scheduledAt } from '../utils/storeTime.js'
 import {
   claimWaitlistOffer, fulfillWaitlistOnBooking, promoteWaitlist, reconcileWaitlist, withdrawReplacedWaitlist
 } from './bookingWaitlist.js'
@@ -53,12 +53,6 @@ function getStatusLabel(status) {
 
 function getServicePrice(service) {
   return service.member_price ?? service.price
-}
-
-function canReschedule(row) {
-  const start = bookingStart(row)
-  return row.status === 'pendingService' && Boolean(start) &&
-    !isStoreSlotStarted(row.booking_date, { start_time: start })
 }
 
 function mapBooking(row) {
@@ -275,7 +269,8 @@ export function rescheduleUserBooking(db, userId, bookingId, payload = {}) {
     const current = loadOwnedBooking(db, userId, bookingId)
     if (!canReschedule(current)) throw new AppError(409, 40900, 'booking cannot be rescheduled')
     if (date === current.booking_date && slotId === current.time_slot_id) return mapBooking(current)
-    if (payload.previous_date !== current.booking_date || payload.previous_slot_id !== current.time_slot_id) {
+    if (payload.previous_date !== current.booking_date || payload.previous_slot_id !== current.time_slot_id ||
+        (payload.previous_start !== undefined && payload.previous_start !== bookingStart(current))) {
       throw new AppError(409, 40900, 'booking has changed')
     }
     if (!findActiveStoreById(db, current.store_id) || !findActiveServiceById(db, current.service_id)) {

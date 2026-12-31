@@ -4,7 +4,9 @@ import { getStoreSlots } from '@/api/public'
 import { rescheduleBooking } from '@/api/user'
 import { adaptStoreSlot } from '@/adapters/catalog'
 import { buildStoreDates, slotText, withStoreWeek } from '@/lib/storeTime'
-import { activeOffer, activeWaiting, canBookSlot, canJoinWaitlist, countdown, offerSecondsLeft } from '@/lib/waitlist'
+import {
+  activeOffer, activeWaiting, canBookSlot, canJoinWaitlist, countdown, offerSecondsLeft, reschedulePayload
+} from '@/lib/waitlist'
 import { useWaitlistStore } from '@/stores/waitlist'
 import BottomSheet from './BottomSheet.vue'
 
@@ -101,24 +103,21 @@ function select(item) {
 async function save() {
   if (!selected.value || saving.value || loading.value || expired.value) return
   const { slot, offer, join } = selected.value
-  const target = {
-    booking_date: date.value, time_slot_id: slot.id,
-    confirmation: { slot: slot.label, start: slot.start }
-  }
   saving.value = true
   try {
     if (join) {
-      const entry = await waitlist.join({ ...target, store_id: props.booking.store_id, service_id: props.booking.service_id })
+      const entry = await waitlist.join({
+        store_id: props.booking.store_id, service_id: props.booking.service_id,
+        booking_date: date.value, time_slot_id: slot.id,
+        confirmation: { slot: slot.label, start: slot.start }
+      })
       selected.value = null
       notice.value = entry.status === 'offered' ? '名额已保留，请选择时段确认改期'
         : slotText(slot) + ' 已加入候补，当前第 ' + entry.position + ' 位。原预约仍有效。'
       return
     }
-    const { booking } = await rescheduleBooking(props.booking.id, {
-      ...target,
-      ...(offer ? { waitlist_id: offer.id } : {}),
-      previous_date: props.booking.booking_date, previous_slot_id: props.booking.time_slot_id
-    })
+    const payload = reschedulePayload(props.booking, date.value, slot, offer?.id)
+    const { booking } = await rescheduleBooking(props.booking.id, payload)
     emit('saved', booking)
   } catch (error) {
     if (['booking has changed', 'booking cannot be rescheduled'].includes(error.message)) {

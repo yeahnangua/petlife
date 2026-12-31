@@ -46,6 +46,12 @@ export function bookingStart(row) {
   return row.start_snapshot || row.time_slot_label_snapshot?.match(/^([01]\d|2[0-3]):[0-5]\d/)?.[0] || ''
 }
 
+export function canReschedule(row, now = new Date()) {
+  const start = bookingStart(row)
+  return row.status === 'pendingService' && Boolean(start) &&
+    !isStoreSlotStarted(row.booking_date, { start_time: start }, now)
+}
+
 export function scheduledAt(row) {
   const start = bookingStart(row)
   const label = row.time_slot_label_snapshot

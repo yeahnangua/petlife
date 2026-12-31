@@ -5,7 +5,7 @@ import { findActiveStoreById } from '../repositories/storeRepository.js'
 import { findEnabledTimeSlotById, findTimeSlotById } from '../repositories/timeSlotRepository.js'
 import { AppError } from '../utils/appError.js'
 import { checkConfirmation } from '../utils/confirmation.js'
-import { getStoreDateTime, isStoreSlotStarted, toStoreUtcStamp } from '../utils/storeTime.js'
+import { bookingStart, canReschedule, getStoreDateTime, isStoreSlotStarted, scheduledAt, toStoreUtcStamp } from '../utils/storeTime.js'
 import { requireDateString, requireString } from '../utils/validators.js'
 
 export const WAITLIST_OFFER_MINUTES = 30
@@ -180,14 +180,39 @@ function offerSeats(db, storeId, bookingDate, timeSlotId, startTime, open, at) {
   return waiting.length
 }
 
+// Fetch the owner's eligible visits once, only when there is a hold to use.
+function addRescheduleOptions(db, userId, list, at) {
+  const offers = list.filter(entry => entry.status === 'offered')
+  if (!offers.length) return
+  const visits = db.prepare(`SELECT b.id, b.booking_no, b.store_id, b.service_id, b.booking_date, b.time_slot_id,
+      b.start_snapshot, b.time_slot_label_snapshot, b.pet_name_snapshot, b.service_title_snapshot, b.status
+    FROM bookings b JOIN services s ON s.id=b.service_id AND s.status='active'
+    WHERE b.user_id=? AND b.status='pendingService' AND b.booking_date>=?
+    ORDER BY b.booking_date, b.start_snapshot, b.id`).all(userId, getStoreDateTime(at).date)
+    .filter(visit => canReschedule(visit, at))
+  for (const offer of offers) {
+    offer.reschedule_options = visits.filter(visit => visit.store_id === offer.store_id &&
+      (!offer.service_id || visit.service_id === offer.service_id) &&
+      (visit.booking_date !== offer.booking_date || visit.time_slot_id !== offer.time_slot_id))
+      .map(visit => ({
+        id: visit.id, booking_no: visit.booking_no, pet_name: visit.pet_name_snapshot,
+        service_title: visit.service_title_snapshot, scheduled_at: scheduledAt(visit),
+        booking_date: visit.booking_date, time_slot_id: visit.time_slot_id, start_time: bookingStart(visit)
+      }))
+  }
+}
+
 export function listBookingWaitlist(db, userId, now = new Date()) {
   const at = clock(now)
   return db.transaction(() => {
     reconcileWaitlist(db, at)
     const rows = db.prepare(`${ENTRY_SELECT} WHERE w.user_id=?
-      ORDER BY CASE w.status WHEN 'offered' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END, w.id DESC
+      ORDER BY CASE w.status WHEN 'offered' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END,
+        CASE WHEN w.status='offered' THEN w.expires_at END, w.id DESC
       LIMIT 60`).all(userId)
-    return { list: rows.map(row => mapEntry(db, row, at)), offer_minutes: WAITLIST_OFFER_MINUTES, server_time: at.getTime() }
+    const list = rows.map(row => mapEntry(db, row, at))
+    addRescheduleOptions(db, userId, list, at)
+    return { list, offer_minutes: WAITLIST_OFFER_MINUTES, server_time: at.getTime() }
   }).immediate()
 }
 

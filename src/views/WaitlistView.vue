@@ -1,19 +1,24 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import { rescheduleBooking } from '@/api/user'
 import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
 import WaitlistOpenings from '@/components/WaitlistOpenings.vue'
-import { countdown, offerSecondsLeft, storeClock, waitlistBookingLink, waitlistTime } from '@/lib/waitlist'
+import WaitlistMove from '@/components/WaitlistMove.vue'
+import { useToast } from '@/composables/useToast'
+import { countdown, offerSecondsLeft, reschedulePayload, storeClock, waitlistBookingLink, waitlistTime } from '@/lib/waitlist'
 import { formatStoreTime } from '@/lib/storeTime'
 import { useWaitlistStore } from '@/stores/waitlist'
 
 const router = useRouter()
+const { success } = useToast()
 const waitlist = useWaitlistStore()
 const busy = ref(null)
 const leaving = ref(null)
+const moving = ref(null)
 const expanded = ref(null)
 const notice = ref('')
 const checking = ref(true)
@@ -24,6 +29,7 @@ let lastRefresh = 0
 let alive = true
 
 const offered = computed(() => waitlist.list.filter(item => item.status === 'offered'))
+const currentOffer = computed(() => offered.value.find(item => item.id === moving.value?.id))
 const waiting = computed(() => waitlist.list.filter(item => item.status === 'waiting'))
 const history = computed(() =>
   waitlist.list.filter(item => !['offered', 'waiting'].includes(item.status)).slice(0, 8))
@@ -38,7 +44,32 @@ function joinedAt(entry) {
 async function load() {
   lastRefresh = Date.now()
   await waitlist.fetch()
+  now.value = Date.now()
   checking.value = false
+}
+async function move(visit) {
+  const entry = moving.value
+  if (busy.value || !entry || !offerLeft(entry)) return
+  busy.value = entry.id
+  notice.value = ''
+  const slot = { id: entry.time_slot_id, label: entry.slot_label, start: entry.start_time }
+  const payload = reschedulePayload(visit, entry.booking_date, slot, entry.id)
+  try {
+    const { booking } = await rescheduleBooking(visit.id, payload)
+    if (!alive) return
+    moving.value = null
+    success('已改期至 ' + booking.scheduled_at)
+    await router.push('/bookings/' + booking.id)
+  } catch (error) {
+    if (!alive) return
+    moving.value = null
+    notice.value = [404, 409].includes(error.status)
+      ? '预约或候补名额已变化，请核对最新信息后再试。'
+      : '暂时无法确认改期结果，请查看候补记录和原预约。'
+    await load()
+  } finally {
+    busy.value = null
+  }
 }
 async function leave(entry) {
   leaving.value = null
@@ -58,7 +89,7 @@ async function leave(entry) {
 function tick() {
   now.value = Date.now()
   if (document.hidden || waitlist.loading || busy.value) return
-  if (waiting.value.length && now.value - lastRefresh >= 30000) return load()
+  if ((waiting.value.length || offered.value.length) && now.value - lastRefresh >= 30000) return load()
   const due = offered.value.filter(item => offerLeft(item) === 0 && !reloadedFor.has(item.id))
   if (!due.length) return
   for (const item of due) reloadedFor.add(item.id)
@@ -93,6 +124,8 @@ onBeforeUnmount(() => {
     </header>
     <p v-if="notice" class="waitlist__notice" role="status">{{ notice }}</p>
     <p v-if="waitlist.error && waitlist.list.length" role="alert">刷新失败，当前显示上次的候补信息。请稍后重试。</p>
+    <WaitlistMove v-if="moving" :entry="moving" :current="currentOffer" :seconds="offerLeft(moving)"
+      :saving="Boolean(busy)" @close="moving = null" @confirm="move" />
     <ConfirmDialog v-if="leaving" open danger :title="leaving.status === 'offered' ? '确认放弃名额？' : '确认取消候补？'"
       :desc="leaving.store_name + ' · ' + waitlistTime(leaving) + '，退出后再次登记需要重新排队。'"
       confirm-label="确认退出" @cancel="leaving = null" @confirm="leave(leaving)" />
@@ -122,7 +155,12 @@ onBeforeUnmount(() => {
             {{ entry.paused ? '该时段已暂停接单，你的名额仍有效。' : '' }}请在 <time>{{ storeClock(entry.expires_at) }}</time> 前完成预约，逾期自动释放。
           </p>
           <div class="waitlist__actions">
-            <RouterLink v-if="offerLeft(entry)" class="button-primary" :to="waitlistBookingLink(entry)">去完成预约</RouterLink>
+            <template v-if="offerLeft(entry)">
+              <button v-if="entry.reschedule_options?.length" class="button-primary" type="button"
+                :disabled="Boolean(busy)" @click="moving = entry">改期已有预约</button>
+              <RouterLink :class="entry.reschedule_options?.length ? 'waitlist__ghost' : 'button-primary'"
+                :to="waitlistBookingLink(entry)">{{ entry.reschedule_options?.length ? '另约一次' : '去完成预约' }}</RouterLink>
+            </template>
             <span v-else>名额已到期</span>
             <button type="button" class="waitlist__ghost" :disabled="Boolean(busy) || !offerLeft(entry)" @click="leaving = entry">
               {{ busy === entry.id ? '处理中…' : '放弃名额' }}
@@ -206,7 +244,7 @@ onBeforeUnmount(() => {
 .waitlist__toggle[aria-expanded="true"] :last-child { transform: rotate(180deg); }
 .waitlist__queue .waitlist__row > div { display: grid; gap: 5px; min-width: 0; }
 .waitlist__queue .waitlist__where svg { flex-shrink: 0; }
-.waitlist__ghost { min-height: 38px; padding: 6px 14px; border-radius: 22px; border: 1px solid var(--color-border-soft); background: var(--color-surface); color: var(--color-text-soft); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.waitlist__ghost { display: inline-flex; align-items: center; min-height: 38px; padding: 6px 14px; border-radius: 22px; border: 1px solid var(--color-border-soft); background: var(--color-surface); color: var(--color-text-soft); font-size: var(--text-sm); font-weight: var(--weight-semibold); text-decoration: none; }
 .waitlist__row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
 .waitlist__rank { flex: none; padding: 7px 12px; border-radius: 20px; background: var(--color-primary-tint); color: var(--color-primary); font-size: var(--text-sm); font-weight: var(--weight-bold); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .waitlist__joined { color: var(--color-text-mute); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
