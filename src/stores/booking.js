@@ -211,14 +211,12 @@ export const useBookingStore = defineStore('booking', {
         this.currentBookingDetail = data.booking
         return this.currentBooking
       } catch (requestError) {
-        if (requestError?.message === 'time slot is full') {
-          await Promise.all([this.fetchSlots(), useWaitlistStore().fetch()])
+        if (requestError?.message === 'time slot is full' || requestError?.message === 'time slot has started') {
+          await Promise.all([this.fetchSlots({ autoSelect: false }), useWaitlistStore().refresh()])
           this.slotId = null
-          this.error = '该时段刚刚约满，请重新选择时段'
-        } else if (requestError?.message === 'time slot has started') {
-          await Promise.all([this.fetchSlots(), useWaitlistStore().fetch()])
-          this.slotId = null
-          this.error = '该时段已经开始，请重新选择时段'
+          this.error = requestError.message === 'time slot is full'
+            ? '该时段刚刚约满，请重新选择时段'
+            : '该时段已经开始，请重新选择时段'
         } else {
           this.error = checkoutError(requestError)
         }

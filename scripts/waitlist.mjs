@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { chromium, firefox, webkit } from 'playwright'
 import { preview } from './local-preview.mjs'
+import { storeDay } from '../server/tests/helpers/dates.js'
 
 const engine = process.env.SMOKE_BROWSER || 'chromium'
 const { shop, admin, ctx, db, close } = await preview()
@@ -229,7 +230,7 @@ try {
   await staffClick('保存名额')
   await confirm.click()
   await shift.getByText('已约满').waitFor()
-  await second.route('**/api/user/waitlist', route => route.abort(), { times: 1 })
+  await second.route('**/api/user/waitlist?view=week', route => route.abort(), { times: 1 })
   await second.goto(serviceUrl)
   await second.getByText(/暂时无法核对你的预约和候补/).waitFor()
   await mySlot.getByText('已约满').waitFor()
@@ -349,6 +350,26 @@ try {
   await second.getByRole('button', { name: /10:00.*余 1/ }).waitFor()
   assert.equal(await selected.count(), 0)
   assert.ok(await second.locator('.booking__submit-btn').isDisabled())
+
+  // A queue beyond this week can still be replaced by an opening inside it.
+  const later = storeDay(8)
+  db.prepare("INSERT INTO store_slot_limits(store_id, booking_date, time_slot_id, capacity) VALUES ('store-1', ?, 't-1', 0)")
+    .run(later)
+  db.prepare(`INSERT INTO booking_waitlist(user_id, store_id, store_name_snapshot, booking_date,
+    time_slot_id, slot_label_snapshot, start_snapshot, service_id)
+    VALUES ('u_wait_a', 'store-1', ?, ?, 't-1', '10:00', '10:00', 's-001')`).run(store.name, later)
+  await first.goto(shop + '/waitlist')
+  await first.getByRole('button', { name: '同店其他时段' }).click()
+  await closest.click()
+  const leaveLater = first.getByRole('checkbox', { name: /预约成功后，退出.*10:00/ })
+  await leaveLater.waitFor()
+  await first.reload()
+  await leaveLater.check()
+  await first.locator('.pet-card__choose').first().click()
+  await first.locator('.booking__submit-btn:enabled').click()
+  await first.waitForURL('**/#/bookings/**')
+  assert.equal(original(), 'cancelled')
+  assert.equal(db.prepare("SELECT COUNT(*) FROM bookings WHERE user_id='u_wait_a'").pluck().get(), 2)
   assert.deepEqual(errors, [])
   console.log(engine, 'passed weekly demand, private slot states, stale holds, alternate booking, rescheduling and queue handoff')
 } finally {

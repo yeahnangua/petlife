@@ -3,6 +3,8 @@ import { getWaitlist, joinWaitlist as joinRequest, leaveWaitlist as leaveRequest
 
 export const useWaitlistStore = defineStore('waitlist', {
   state: () => ({
+    view: 'all',
+    fromWaitlist: undefined,
     list: [],
     bookedSlots: [],
     loading: false,
@@ -17,12 +19,22 @@ export const useWaitlistStore = defineStore('waitlist', {
       return this.bookedSlots.some(item => item.store_id === storeId &&
         item.booking_date === date && item.time_slot_id === slotId)
     },
-    async fetch() {
+    async fetch(view = 'all', fromWaitlist) {
+      // A seven-day picker snapshot cannot stand in for the full queue on retry.
+      if (this.view !== view || this.fromWaitlist !== fromWaitlist) {
+        this.$reset()
+        this.view = view
+        this.fromWaitlist = fromWaitlist
+      }
+      return this.refresh()
+    },
+    async refresh() {
       const request = Symbol()
       this.request = request
       this.loading = true
       try {
-        const data = await getWaitlist()
+        const { view, fromWaitlist } = this
+        const data = await getWaitlist(view === 'week' ? { view, fromWaitlist } : undefined)
         if (this.request !== request) return this.list
         this.clockOffset = Number.isFinite(data.server_time) ? data.server_time - Date.now() : 0
         this.list = data.list || []
@@ -40,12 +52,12 @@ export const useWaitlistStore = defineStore('waitlist', {
     },
     async join(payload) {
       const data = await joinRequest(payload)
-      await this.fetch()
+      await this.refresh()
       return data.entry
     },
     async leave(id, expectedStatus) {
       const data = await leaveRequest(id, expectedStatus)
-      await this.fetch()
+      await this.refresh()
       return data.entry
     }
   }

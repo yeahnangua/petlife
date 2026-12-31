@@ -28,7 +28,8 @@ const dateOptions = computed(() => catalogStore.serviceDates)
 const timeSlots = computed(() => catalogStore.serviceSlots)
 
 function refreshVisits() {
-  if (!document.hidden && auth.isAuthenticated && !waitlist.loading) waitlist.fetch()
+  if (document.hidden || !auth.isAuthenticated || (waitlist.loading && waitlist.view === 'week')) return
+  waitlist.fetch('week')
 }
 let refreshTimer
 watch(() => auth.user?.id, refreshVisits, { immediate: true })

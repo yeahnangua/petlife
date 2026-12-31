@@ -137,6 +137,24 @@ describe('booking with a waitlisted seat', () => {
     expect(waitlist.loaded).toBe(false)
   })
 
+  it('isolates the weekly picker from a late full list and a failed return to My Waitlist', async () => {
+    const waitlist = useWaitlistStore()
+    const pending = Promise.withResolvers()
+    userApi.getWaitlist.mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ list: [entry] })
+      .mockRejectedValueOnce(new Error('offline'))
+    const full = waitlist.fetch()
+    await waitlist.fetch('week')
+    expect(userApi.getWaitlist).toHaveBeenLastCalledWith({ view: 'week' })
+    pending.resolve({ list: [{ ...entry, status: 'cancelled' }] })
+    await full
+    expect(waitlist.list).toEqual([entry])
+    await waitlist.fetch()
+    expect(waitlist.list).toEqual([])
+    expect(waitlist.loaded).toBe(false)
+    expect(waitlist.error).toBe('offline')
+  })
+
   it('keeps extra seats selectable but hides the queue for another booked visit while rescheduling', async () => {
     const booking_date = buildStoreDates()[1].date
     const booking = { id: 'original', booking_date, store_id: entry.store_id, service_id: entry.service_id, time_slot_id: 't-1' }
@@ -202,6 +220,7 @@ describe('booking with a waitlisted seat', () => {
       list: [{ id: 't-1', label: '10:00', start_time: '10:00', capacity: 3, used: 0, remaining: 3, waiting: 0, isAvailable: true }]
     })
     userApi.getWaitlist.mockResolvedValue({ list: [], offer_minutes: 30 })
+    await useWaitlistStore().fetch('week', '7')
     userApi.createBooking.mockRejectedValue(new Error('time slot is full'))
     const booking = useBookingStore()
     Object.assign(booking, {
@@ -210,7 +229,8 @@ describe('booking with a waitlisted seat', () => {
     })
     await booking.fetchSlots({ autoSelect: false })
     await expect(booking.submitBooking(undefined)).rejects.toThrow('time slot is full')
-    expect(userApi.getWaitlist).toHaveBeenCalled()
+    expect(userApi.getWaitlist).toHaveBeenCalledTimes(2)
+    expect(userApi.getWaitlist).toHaveBeenLastCalledWith({ view: 'week', fromWaitlist: '7' })
     expect(booking.slotId).toBeNull()
     expect(booking.error).toBe('该时段刚刚约满，请重新选择时段')
   })

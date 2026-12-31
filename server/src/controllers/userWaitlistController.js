@@ -7,7 +7,8 @@ import {
 
 export function listWaitlist(req, res, next) {
   try {
-    res.json(success(listBookingWaitlist(req.app.locals.db, req.user.id)))
+    const options = { weekOnly: req.query.view === 'week', fromWaitlist: req.query.fromWaitlist }
+    res.json(success(listBookingWaitlist(req.app.locals.db, req.user.id, new Date(), options)))
   } catch (error) {
     next(error)
   }

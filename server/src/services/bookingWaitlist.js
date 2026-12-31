@@ -20,6 +20,11 @@ const STATUS_LABELS = {
 
 const ENTRY_SELECT = `
   SELECT w.*,
+    CASE WHEN w.status='waiting' THEN (
+      SELECT COUNT(*) + 1 FROM booking_waitlist q
+      WHERE q.store_id=w.store_id AND q.booking_date=w.booking_date AND q.time_slot_id=w.time_slot_id
+        AND q.status='waiting' AND (q.created_at, q.id) < (w.created_at, w.id)
+    ) END AS position,
     l.capacity = 0 AS paused,
     COALESCE(s.name, w.store_name_snapshot) AS store_name,
     COALESCE(t.label, w.slot_label_snapshot) AS slot_label,
@@ -45,14 +50,8 @@ function entryId(value) {
   return id
 }
 
-function mapEntry(db, row, now) {
+function mapEntry(row, now) {
   const expiresAt = row.expires_at ? Date.parse(row.expires_at.replace(' ', 'T') + 'Z') : null
-  const position = row.status === 'waiting'
-    ? db.prepare(`SELECT COUNT(*) AS ahead FROM booking_waitlist
-        WHERE store_id=? AND booking_date=? AND time_slot_id=? AND status='waiting'
-          AND (created_at < ? OR (created_at = ? AND id < ?))`)
-      .get(row.store_id, row.booking_date, row.time_slot_id, row.created_at, row.created_at, row.id).ahead + 1
-    : null
   return {
     id: row.id,
     status: row.status,
@@ -73,12 +72,12 @@ function mapEntry(db, row, now) {
       ? Math.max(0, Math.floor((expiresAt - now.getTime()) / 1000))
       : 0,
     booking_id: row.booking_id || '',
-    ...(position === null ? {} : { position })
+    ...(row.position === null ? {} : { position: row.position })
   }
 }
 
 function readEntry(db, id, now) {
-  return mapEntry(db, db.prepare(`${ENTRY_SELECT} WHERE w.id = ?`).get(id), now)
+  return mapEntry(db.prepare(`${ENTRY_SELECT} WHERE w.id = ?`).get(id), now)
 }
 
 function expireOffers(db, stamp, scope = null) {
@@ -202,20 +201,31 @@ function addRescheduleOptions(db, userId, list, at) {
   }
 }
 
-export function listBookingWaitlist(db, userId, now = new Date()) {
+export function listBookingWaitlist(db, userId, now = new Date(), { weekOnly = false, fromWaitlist } = {}) {
   const at = clock(now)
+  // An alternative opening can replace a queue outside the seven-day picker.
+  const sourceId = weekOnly && fromWaitlist != null ? entryId(fromWaitlist) : null
   return db.transaction(() => {
     reconcileWaitlist(db, at)
-    const rows = db.prepare(`${ENTRY_SELECT} WHERE w.user_id=?
-      ORDER BY CASE w.status WHEN 'offered' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END,
-        CASE WHEN w.status='offered' THEN w.expires_at END, w.id DESC
-      LIMIT 60`).all(userId)
-    const list = rows.map(row => mapEntry(db, row, at))
-    addRescheduleOptions(db, userId, list, at)
     const week = storeWeek(at)
+    const first = week[0]
+    const last = week.at(-1)
+    const active = db.prepare(`${ENTRY_SELECT}
+      WHERE w.user_id=? AND w.status IN ('waiting','offered')
+        AND (?=0 OR w.booking_date BETWEEN ? AND ? OR w.id=?)
+      ORDER BY w.status='offered' DESC, w.expires_at, w.id DESC`)
+      .all(userId, Number(weekOnly), first, last, sourceId)
+    const list = active.map(row => mapEntry(row, at))
+    if (!weekOnly) {
+      addRescheduleOptions(db, userId, list, at)
+      // A history limit must never hide a live hold or a place in the queue.
+      const history = db.prepare(`${ENTRY_SELECT} WHERE w.user_id=? AND w.status NOT IN ('waiting','offered')
+        ORDER BY w.id DESC LIMIT 60`).all(userId)
+      for (const row of history) list.push(mapEntry(row, at))
+    }
     const bookedSlots = db.prepare(`SELECT DISTINCT store_id, booking_date, time_slot_id FROM bookings
       WHERE user_id=? AND status!='cancelled' AND booking_date BETWEEN ? AND ?
-      ORDER BY booking_date, store_id, time_slot_id`).all(userId, week[0], week.at(-1))
+      ORDER BY booking_date, store_id, time_slot_id`).all(userId, first, last)
     return { list, booked_slots: bookedSlots, offer_minutes: WAITLIST_OFFER_MINUTES, server_time: at.getTime() }
   }).immediate()
 }

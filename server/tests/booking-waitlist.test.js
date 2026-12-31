@@ -285,6 +285,36 @@ describe('booking waitlist', () => {
     expect(rescheduleUserBooking(db, 'u_a', original, move).time_slot_id).toBe(SLOT)
   })
 
+  it('keeps every active queue visible and limits only closed history', () => {
+    const { db } = createSeededDb(cleanups)
+    addUser(db, 'u_a')
+    const pause = db.prepare('INSERT INTO store_slot_limits(store_id, booking_date, time_slot_id, capacity) VALUES (?, ?, ?, 0)')
+    const queue = db.prepare(`INSERT INTO booking_waitlist(user_id, store_id, store_name_snapshot, booking_date,
+      time_slot_id, slot_label_snapshot, start_snapshot, service_id) VALUES ('u_a', ?, '门店', ?, ?, '11:30', '11:30', 's-001')`)
+    for (let day = 1; day <= 61; day++) {
+      const date = storeDay(day)
+      pause.run(STORE, date, SLOT)
+      queue.run(STORE, date, SLOT)
+    }
+    const all = () => listBookingWaitlist(db, 'u_a').list
+    const week = fromWaitlist => listBookingWaitlist(db, 'u_a', new Date(), { weekOnly: true, fromWaitlist }).list
+    const active = all()
+    expect(active).toHaveLength(61)
+    const source = active[0]
+    expect(week().map(row => row.booking_date)).toEqual([6, 5, 4, 3, 2, 1].map(day => storeDay(day)))
+    expect(week(String(source.id))).toEqual([source, ...week()])
+    expect(week(active.at(-1).id)).toEqual(week())
+    addUser(db, 'u_b')
+    expect(listBookingWaitlist(db, 'u_b', new Date(), { weekOnly: true, fromWaitlist: source.id }).list).toEqual([])
+    db.prepare("UPDATE booking_waitlist SET status='cancelled' WHERE user_id='u_a'").run()
+    expect(week(source.id)).toEqual([])
+    queue.run(STORE, DATE, SLOT)
+    const mixed = all()
+    expect(mixed).toHaveLength(61)
+    expect(mixed[0]).toMatchObject({ booking_date: DATE, status: 'waiting', position: 1 })
+    expect(mixed[1]).toMatchObject({ id: source.id, status: 'cancelled' })
+  })
+
   it('returns only the owner’s occupied slot keys for the current store week including the last day', () => {
     const { db } = createSeededDb(cleanups)
     const pet = addUser(db, 'u_a')
@@ -681,6 +711,10 @@ describe('booking waitlist', () => {
       status: 'offered', store_name: 'PetLife 生活馆 · 静安寺店', slot_label: '11:30'
     })
     expect(listed.body.data.list.find(item => item.id === id).expires_in_seconds).toBeGreaterThan(0)
+    const picker = await request(app).get('/api/user/waitlist?view=week').set(authHeader).expect(200)
+    expect(picker.body.data.list).toHaveLength(1)
+    expect(picker.body.data.list[0]).toMatchObject({ id, status: 'offered' })
+    expect(picker.body.data.list[0]).not.toHaveProperty('reschedule_options')
 
     const booked = await request(app).post('/api/user/bookings').set(authHeader).send({
       pet_id: 'pet_001', service_id: 's-001', store_id: STORE, time_slot_id: SLOT,
@@ -688,6 +722,9 @@ describe('booking waitlist', () => {
     })
     expect(booked.status).toBe(201)
     const after = await request(app).get('/api/user/waitlist').set(authHeader)
+    const visits = await request(app).get('/api/user/waitlist?view=week').set(authHeader).expect(200)
+    expect(visits.body.data.list).toEqual([])
+    expect(visits.body.data.booked_slots).toContainEqual({ booking_date: DATE, store_id: STORE, time_slot_id: SLOT })
     expect(after.body.data.list.find(item => item.id === id)).toMatchObject({
       status: 'booked', booking_id: booked.body.data.booking.id
     })

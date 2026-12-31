@@ -174,8 +174,8 @@ export function rescheduleBooking(id, body) {
   return request(`/api/user/bookings/${encodeURIComponent(id)}/reschedule`, { method: 'POST', body })
 }
 
-export function getWaitlist() {
-  return request('/api/user/waitlist')
+export function getWaitlist(params) {
+  return request(withQuery('/api/user/waitlist', params))
 }
 
 export function joinWaitlist(payload) {

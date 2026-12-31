@@ -66,7 +66,7 @@ async function load() {
   try {
     const [result] = await Promise.all([
       getStoreSlots(props.booking.store_id, { date: date.value, serviceId: props.booking.service_id, week: 1 }),
-      waitlist.fetch()
+      waitlist.fetch('week')
     ])
     if (ticket !== version) return
     now.value = Date.now()

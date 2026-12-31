@@ -79,9 +79,13 @@ watch(selectedOffer, (current, previous) => {
     previous.time_slot_id === bookingStore.slotId) clearLostHold()
 })
 const leaveOriginal = ref(false)
+const fromWaitlist = computed(() => {
+  const id = route.query.fromWaitlist
+  return typeof id === 'string' && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? id : undefined
+})
 const originalQueue = computed(() => {
-  const source = route.query.fromWaitlist
-  if (typeof source !== 'string') return null
+  const source = fromWaitlist.value
+  if (!source) return null
   return waitlist.list.find(item => String(item.id) === source && item.store_id === bookingStore.storeId &&
     item.service_id === bookingStore.serviceId && (item.status === 'waiting' || item.status === 'offered') &&
     (item.booking_date !== bookingStore.date || item.time_slot_id !== bookingStore.slotId))
@@ -111,7 +115,7 @@ function tick() {
 }
 async function refreshOffers() {
   if (!mounted || !bookingStore.serviceId || !bookingStore.storeId || !bookingStore.date) return
-  await Promise.all([waitlist.fetch(), bookingStore.fetchSlots({ autoSelect: false })])
+  await Promise.all([waitlist.fetch('week', fromWaitlist.value), bookingStore.fetchSlots({ autoSelect: false })])
 }
 function resumeOffers() {
   if (!document.hidden && !preparing.value && !bookingStore.submitting && !waitlistBusy.value) {
@@ -233,7 +237,7 @@ async function prepare(reload = false) {
   if (!bookingStore.phone) bookingStore.phone = auth.user?.phone || ''
   if (bookingStore.serviceId) {
     await Promise.all([
-      loadPets(), waitlist.fetch(),
+      loadPets(), waitlist.fetch('week', fromWaitlist.value),
       couponStore.fetchCoupons({ subtotal: serviceSubtotal.value, target: 'service', offers: 1 })
     ])
     now.value = Date.now()
