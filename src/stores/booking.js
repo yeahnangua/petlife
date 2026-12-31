@@ -185,7 +185,7 @@ export const useBookingStore = defineStore('booking', {
         if (request === this.slotsRequest) this.loading = false
       }
     },
-    async submitBooking(confirmation) {
+    async submitBooking(confirmation, leaveWaitlistId) {
       if (this.submitting) return
       this.requestId ||= newCheckoutId()
       this.submitting = true
@@ -204,6 +204,7 @@ export const useBookingStore = defineStore('booking', {
           contact_phone: this.phone,
           ...(this.selectedCouponId ? { coupon_id: this.selectedCouponId } : {}),
           ...(offer ? { waitlist_id: offer.id } : {}),
+          ...(leaveWaitlistId ? { leave_waitlist_id: leaveWaitlistId } : {}),
           note: this.note
         })
         this.currentBooking = adaptBooking(data.booking)
@@ -235,7 +236,7 @@ export const useBookingStore = defineStore('booking', {
       })
     },
     async leaveWaitlist(id) {
-      return useWaitlistStore().leave(id)
+      return useWaitlistStore().leave(id, 'waiting')
     },
     async fetchBookingDetail(id) {
       this.loading = true

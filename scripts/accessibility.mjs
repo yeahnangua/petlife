@@ -70,6 +70,10 @@ async function audit(base, paths) {
     assert.equal(new URL(page.url()).hash.split('?')[0], '#' + path.split('?')[0], site + path)
     await page.locator('main').first().waitFor()
     if (site === 'admin' && path === '/') await page.locator('.demand nav').waitFor()
+    if (site === 'shop' && path === '/waitlist') {
+      await page.getByRole('button', { name: '同店其他时段' }).click()
+      await page.locator('.alternatives__slots').waitFor()
+    }
     if (site === 'shop' && path === '/products') {
       const picks = page.locator('.plist .compare-toggle')
       for (let i = 0; i < 3; i++) await picks.nth(i).click()

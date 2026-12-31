@@ -11,6 +11,7 @@ const userApi = vi.hoisted(() => ({
 }))
 
 const publicApi = vi.hoisted(() => ({
+  getOpenings: vi.fn(),
   getStoreSlots: vi.fn()
 }))
 
@@ -208,7 +209,11 @@ describe('My waitlist page', () => {
     })
     router.push('/waitlist')
     await router.isReady()
+    const cached = useWaitlistStore()
+    cached.loaded = true
+    cached.list = [{ ...waiting, position: 3 }]
     const wrapper = mount(WaitlistView, { global: { plugins: [router], stubs: { ConfirmDialog: true } } })
+    expect(wrapper.find('.waitlist__rank').exists()).toBe(false)
     await flushPromises()
 
     const text = wrapper.text()
@@ -221,11 +226,24 @@ describe('My waitlist page', () => {
     expect(wrapper.get('.waitlist__actions a').attributes('href')).toContain('waitlist=11')
     expect(wrapper.get('.waitlist__history a').attributes('href')).toContain('/bookings/booking_9')
 
+    publicApi.getOpenings.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+      dates: ['2027-01-03'], stores: [{ id: entry.store_id, days: [[{ id: 't-1', start: '10:00', remaining: 2 }]] }]
+    })
+    await wrapper.get('.waitlist__toggle').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.alternatives').text()).toContain('暂时无法获取余量')
+    await wrapper.get('.alternatives button').trigger('click')
+    await flushPromises()
+    const alternative = wrapper.get('.alternatives a')
+    expect(alternative.text()).toContain('余 2 位')
+    expect(alternative.attributes('href')).toContain('fromWaitlist=12')
+    expect(alternative.attributes('href')).toContain('slot=t-1')
+
     await wrapper.findAll('button').find(button => button.text() === '放弃名额').trigger('click')
     expect(userApi.leaveWaitlist).not.toHaveBeenCalled()
     wrapper.getComponent({ name: 'ConfirmDialog' }).vm.$emit('confirm')
     await flushPromises()
-    expect(userApi.leaveWaitlist).toHaveBeenCalledWith(11)
+    expect(userApi.leaveWaitlist).toHaveBeenCalledWith(11, 'offered')
     expect(wrapper.text()).toContain('已放弃保留的名额')
     wrapper.unmount()
   })

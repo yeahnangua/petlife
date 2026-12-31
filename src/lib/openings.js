@@ -26,6 +26,26 @@ export function openingDays(calendar, branch, period) {
   })
 }
 
+// Prefer the requested day, then the closest dates and wall-clock times.
+export function nearbyOpenings(calendar, entry, queues) {
+  const days = openingDays(calendar, entry.store_id)
+  const occupied = new Set(queues.filter(item => item.store_id === entry.store_id &&
+    ['waiting', 'offered'].includes(item.status)).map(item => item.booking_date + '/' + item.time_slot_id))
+  const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+  const target = minutes(entry.start_time)
+  const candidates = []
+  for (const day of days) {
+    const distance = Math.abs(Date.parse(day.date) - Date.parse(entry.booking_date))
+    for (const slot of day.stores[0]?.openings ?? []) {
+      const key = day.date + '/' + slot.id
+      if (occupied.has(key)) continue
+      candidates.push({ ...slot, key, date: day.date, weekday: day.weekday, distance, gap: Math.abs(minutes(slot.start) - target) })
+    }
+  }
+  return candidates.sort((a, b) => a.distance - b.distance || a.gap - b.gap ||
+    a.date.localeCompare(b.date) || a.start.localeCompare(b.start)).slice(0, 3)
+}
+
 export function selection(query) {
   const text = key => typeof query[key] === 'string' && query[key] ? query[key] : undefined
   return { store: text('store'), date: text('date'), slot: text('slot'), start: text('start') }

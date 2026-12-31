@@ -24,7 +24,7 @@ export function joinWaitlist(req, res, next) {
 
 export function leaveWaitlist(req, res, next) {
   try {
-    const entry = leaveBookingWaitlist(req.app.locals.db, req.user.id, req.params.id)
+    const entry = leaveBookingWaitlist(req.app.locals.db, req.user.id, req.params.id, new Date(), req.body?.expected_status)
     res.json(success({ entry }))
   } catch (error) {
     next(error)

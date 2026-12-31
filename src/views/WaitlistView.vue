@@ -5,6 +5,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import IconSvg from '@/components/IconSvg.vue'
 import SkeletonBlock from '@/components/SkeletonBlock.vue'
+import WaitlistOpenings from '@/components/WaitlistOpenings.vue'
 import { countdown, offerSecondsLeft, storeClock, waitlistBookingLink, waitlistTime } from '@/lib/waitlist'
 import { formatStoreTime } from '@/lib/storeTime'
 import { useWaitlistStore } from '@/stores/waitlist'
@@ -13,7 +14,9 @@ const router = useRouter()
 const waitlist = useWaitlistStore()
 const busy = ref(null)
 const leaving = ref(null)
+const expanded = ref(null)
 const notice = ref('')
+const checking = ref(true)
 const now = ref(Date.now())
 const reloadedFor = new Set()
 let timer
@@ -35,6 +38,7 @@ function joinedAt(entry) {
 async function load() {
   lastRefresh = Date.now()
   await waitlist.fetch()
+  checking.value = false
 }
 async function leave(entry) {
   leaving.value = null
@@ -42,10 +46,11 @@ async function leave(entry) {
   busy.value = entry.id
   notice.value = ''
   try {
-    await waitlist.leave(entry.id)
+    await waitlist.leave(entry.id, entry.status)
     notice.value = entry.status === 'offered' ? '已放弃保留的名额' : '已取消候补'
   } catch (error) {
     notice.value = error?.message || '操作失败，请稍后再试'
+    if (error.status === 409) await load()
   } finally {
     busy.value = null
   }
@@ -78,15 +83,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="waitlist page-pad" :aria-busy="waitlist.loading && !waitlist.loaded">
+  <section class="waitlist page-pad" :aria-busy="checking || waitlist.loading">
     <header class="waitlist__head">
-      <div>
-        <h1>我的候补</h1>
-        <p>按登记顺序递补，名额最多保留 {{ waitlist.offerMinutes }} 分钟，最晚到开场前。请留意消息中心。</p>
-      </div>
+      <h1>我的候补</h1>
       <button type="button" class="waitlist__refresh" :disabled="waitlist.loading" @click="load">
         {{ waitlist.loading ? '刷新中…' : '刷新' }}
       </button>
+      <p>按登记顺序递补，名额最多保留 {{ waitlist.offerMinutes }} 分钟，最晚到开场前。请留意消息中心。</p>
     </header>
     <p v-if="notice" class="waitlist__notice" role="status">{{ notice }}</p>
     <p v-if="waitlist.error && waitlist.list.length" role="alert">刷新失败，当前显示上次的候补信息。请稍后重试。</p>
@@ -94,7 +97,7 @@ onBeforeUnmount(() => {
       :desc="leaving.store_name + ' · ' + waitlistTime(leaving) + '，退出后再次登记需要重新排队。'"
       confirm-label="确认退出" @cancel="leaving = null" @confirm="leave(leaving)" />
 
-    <div v-if="waitlist.loading && !waitlist.loaded" class="waitlist__loading" aria-label="正在加载候补">
+    <div v-if="checking || (waitlist.loading && !waitlist.loaded)" class="waitlist__loading" aria-label="正在加载候补">
       <SkeletonBlock v-for="n in 3" :key="n" variant="card" />
     </div>
     <EmptyState v-else-if="waitlist.error && !waitlist.list.length" icon="calendar" title="暂时无法获取候补信息"
@@ -110,7 +113,7 @@ onBeforeUnmount(() => {
         <article v-for="entry in offered" :key="entry.id" class="waitlist__card waitlist__card--offer">
           <div class="waitlist__card-top">
             <span class="waitlist__badge"><IconSvg name="clock" :size="13" :stroke="2" />候补成功</span>
-            <span class="waitlist__countdown" :aria-label="'剩余 ' + countdown(offerLeft(entry))">{{ countdown(offerLeft(entry)) }}</span>
+            <span role="timer" class="waitlist__countdown" :aria-label="'剩余 ' + countdown(offerLeft(entry))">{{ countdown(offerLeft(entry)) }}</span>
           </div>
           <h3 class="waitlist__time">{{ waitlistTime(entry) }}</h3>
           <p class="waitlist__where"><IconSvg name="location" :size="14" />{{ entry.store_name }}</p>
@@ -128,27 +131,33 @@ onBeforeUnmount(() => {
         </article>
       </section>
 
-      <section v-if="waiting.length" class="waitlist__group" aria-labelledby="waitlist-waiting">
+      <section v-if="waiting.length" class="waitlist__group waitlist__group--waiting" aria-labelledby="waitlist-waiting">
         <header class="waitlist__group-head">
           <h2 id="waitlist-waiting">候补中</h2>
           <span>{{ waiting.length }} 个时段</span>
         </header>
-        <article v-for="entry in waiting" :key="entry.id" class="waitlist__card surface-card">
+        <article v-for="entry in waiting" :key="entry.id" class="waitlist__card waitlist__queue surface-card">
           <div class="waitlist__row">
             <div>
               <h3 class="waitlist__time">{{ waitlistTime(entry) }}</h3>
               <p class="waitlist__where"><IconSvg name="location" :size="14" />{{ entry.store_name }}</p>
               <p v-if="entry.service_title" class="waitlist__service">{{ entry.service_title }}</p>
+              <p class="waitlist__joined">{{ joinedAt(entry) }} 登记</p>
             </div>
             <span class="waitlist__rank">第 {{ entry.position }} 位</span>
           </div>
           <p v-if="entry.paused" class="waitlist__deadline">该时段已暂停接单，恢复后将按原顺序递补。</p>
           <div class="waitlist__actions waitlist__actions--quiet">
-            <span class="waitlist__joined">{{ joinedAt(entry) }} 登记</span>
+            <button v-if="entry.service_id" type="button" class="waitlist__toggle" :aria-expanded="expanded === entry.id"
+              :aria-description="entry.store_name + ' · ' + waitlistTime(entry)"
+              @click="expanded = expanded === entry.id ? null : entry.id">
+              同店其他时段<IconSvg name="arrow-down" :size="16" />
+            </button>
             <button type="button" class="waitlist__ghost" :disabled="Boolean(busy)" @click="leaving = entry">
               {{ busy === entry.id ? '处理中…' : '取消候补' }}
             </button>
           </div>
+          <WaitlistOpenings v-if="expanded === entry.id" :entry="entry" />
         </article>
       </section>
 
@@ -171,16 +180,16 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .waitlist { display: grid; gap: var(--space-5); padding-top: var(--space-2); padding-bottom: var(--space-6); }
-.waitlist__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); flex-wrap: wrap; }
+.waitlist__head { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 14px; }
 .waitlist__head h1 { font-size: var(--text-3xl); letter-spacing: -0.03em; }
-.waitlist__head p { color: var(--color-text-soft); font-size: var(--text-sm); line-height: 1.7; margin-top: 4px; max-width: 34rem; }
+.waitlist__head p { grid-column: 1 / -1; color: var(--color-text-soft); font-size: var(--text-sm); line-height: 1.7; }
 .waitlist__refresh { min-height: 40px; border-radius: 24px; padding: 8px 16px; background: var(--color-primary-tint); color: var(--color-primary-deep); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 .waitlist__notice { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--color-primary-tint); color: var(--color-primary-deep); font-size: var(--text-sm); }
 .waitlist__loading, .waitlist__group { display: grid; gap: var(--space-3); }
 .waitlist__group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
 .waitlist__group-head h2 { font-size: var(--text-lg); font-weight: var(--weight-semibold); }
 .waitlist__group-head span { color: var(--color-text-mute); font-size: var(--text-xs); }
-.waitlist__card { display: grid; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-lg); }
+.waitlist__card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
 .waitlist__card--offer { border: 1.5px solid #e7c27c; background: linear-gradient(160deg, #fff9ed, #fff1d8); }
 .waitlist__card-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .waitlist__badge { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-xs); font-weight: var(--weight-semibold); color: #7a4f12; }
@@ -192,10 +201,14 @@ onBeforeUnmount(() => {
 .waitlist__deadline time { font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
 .waitlist__actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1); }
 .waitlist__actions .button-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 9px 18px; border-radius: 24px; font-size: var(--text-sm); font-weight: var(--weight-semibold); text-decoration: none; }
-.waitlist__actions--quiet { justify-content: space-between; }
+.waitlist__actions--quiet { justify-content: space-between; border-top: 1px solid var(--color-border-soft); padding-top: 10px; }
+.waitlist__toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--color-primary); font-size: var(--text-sm); font-weight: 650; }
+.waitlist__toggle[aria-expanded="true"] :last-child { transform: rotate(180deg); }
+.waitlist__queue .waitlist__row > div { display: grid; gap: 5px; min-width: 0; }
+.waitlist__queue .waitlist__where svg { flex-shrink: 0; }
 .waitlist__ghost { min-height: 38px; padding: 6px 14px; border-radius: 22px; border: 1px solid var(--color-border-soft); background: var(--color-surface); color: var(--color-text-soft); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 .waitlist__row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
-.waitlist__rank { flex: none; padding: 5px 11px; border-radius: 20px; background: var(--color-primary-tint); color: var(--color-primary-deep); font-size: var(--text-xs); font-weight: var(--weight-bold); white-space: nowrap; }
+.waitlist__rank { flex: none; padding: 7px 12px; border-radius: 20px; background: var(--color-primary-tint); color: var(--color-primary); font-size: var(--text-sm); font-weight: var(--weight-bold); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .waitlist__joined { color: var(--color-text-mute); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .waitlist__history { margin: 0; padding: var(--space-2) var(--space-4); list-style: none; display: grid; border-radius: var(--radius-lg); }
 .waitlist__history li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; }
@@ -206,5 +219,11 @@ onBeforeUnmount(() => {
 .waitlist__history a { color: var(--color-primary-deep); font-size: var(--text-sm); font-weight: var(--weight-semibold); white-space: nowrap; }
 .waitlist__state { font-style: normal; font-size: var(--text-xs); color: var(--color-text-mute); white-space: nowrap; }
 .waitlist__state--booked { color: var(--color-primary-deep); }
-@media (min-width: 760px) { .waitlist { max-width: 880px; margin-inline: auto; } }
+@media (min-width: 760px) {
+  .waitlist { max-width: 880px; margin-inline: auto; }
+  .waitlist__group--waiting { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .waitlist__group-head, .waitlist__queue:only-of-type { grid-column: 1 / -1; }
+  .waitlist__queue:only-of-type:has(.alternatives) { grid-template-columns: 1fr 1fr; column-gap: 28px; align-items: center; }
+  .waitlist__queue:only-of-type .alternatives { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+}
 </style>

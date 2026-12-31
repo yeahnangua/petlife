@@ -20,7 +20,9 @@ import { findActiveStoreById, findStoreById } from '../repositories/storeReposit
 import { findEnabledTimeSlotById } from '../repositories/timeSlotRepository.js'
 import { getRedeemableCoupon, markCouponUsed } from './couponService.js'
 import { bookingStart, isStoreSlotStarted, scheduledAt } from '../utils/storeTime.js'
-import { claimWaitlistOffer, fulfillWaitlistOnBooking, promoteWaitlist, reconcileWaitlist } from './bookingWaitlist.js'
+import {
+  claimWaitlistOffer, fulfillWaitlistOnBooking, promoteWaitlist, reconcileWaitlist, withdrawReplacedWaitlist
+} from './bookingWaitlist.js'
 
 const BOOKING_STATUS_LABELS = {
   pendingService: '待服务',
@@ -218,6 +220,7 @@ export function createUserBooking(db, userId, payload = {}) {
     }, '服务、门店、时段或金额已变化，请刷新后重新确认')
     createBooking(db, record)
     if (requestId) saveBookingRequest(db, userId, requestId, record.id)
+    if (payload.leave_waitlist_id !== undefined) withdrawReplacedWaitlist(db, payload.leave_waitlist_id, record, at)
     fulfillWaitlistOnBooking(db, userId, {
       storeId: validated.store.id,
       bookingDate: validated.bookingDate,

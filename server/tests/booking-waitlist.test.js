@@ -511,6 +511,47 @@ describe('booking waitlist', () => {
     expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(0)
   })
 
+  it('only withdraws a specified queue after booking a different opening and tolerates retries', () => {
+    const { db } = createSeededDb(cleanups)
+    const pet = addUser(db, 'u_a')
+    addUser(db, 'u_b')
+    fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    const original = join(db, 'u_a')
+    const other = join(db, 'u_b')
+    const payload = {
+      pet_id: pet, service_id: 's-001', store_id: STORE, time_slot_id: 't-1', booking_date: DATE,
+      contact_phone: db.prepare('SELECT phone FROM users WHERE id=?').pluck().get('u_a')
+    }
+    createUserBooking(db, 'u_a', { ...payload, booking_date: storeDay(2) })
+    expect(detail(db, 'u_a', original.id).status).toBe('waiting')
+    const replacement = { ...payload, request_id: 'alternate', leave_waitlist_id: original.id }
+    expect(() => createUserBooking(db, 'u_a', { ...replacement, time_slot_id: SLOT })).toThrow('time slot is full')
+    expect(() => createUserBooking(db, 'u_a', { ...replacement, store_id: 'store-2' })).toThrow(/原候补/)
+    expect(() => createUserBooking(db, 'u_a', { ...replacement, leave_waitlist_id: other.id })).toThrow(/原候补/)
+    expect(detail(db, 'u_a', original.id).status).toBe('waiting')
+    const booked = createUserBooking(db, 'u_a', replacement)
+    expect(createUserBooking(db, 'u_a', replacement).id).toBe(booked.id)
+    expect(detail(db, 'u_a', original.id).status).toBe('cancelled')
+    expect(listBookingWaitlist(db, 'u_b').list[0]).toMatchObject({ id: other.id, status: 'waiting', position: 1 })
+    expect(db.prepare('SELECT COUNT(*) FROM bookings WHERE user_id=?').pluck().get('u_a')).toBe(2)
+  })
+
+  it('rolls back the alternative if the original queue was promoted during checkout', () => {
+    const { db } = createSeededDb(cleanups)
+    const pet = addUser(db, 'u_a')
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    const original = join(db, 'u_a')
+    cancelUserBooking(db, 'u_c', fill)
+    expect(() => createUserBooking(db, 'u_a', {
+      pet_id: pet, service_id: 's-001', store_id: STORE, time_slot_id: 't-1', booking_date: DATE,
+      contact_phone: db.prepare('SELECT phone FROM users WHERE id=?').pluck().get('u_a'),
+      leave_waitlist_id: original.id, request_id: 'alternate'
+    })).toThrow(/原候补/)
+    expect(detail(db, 'u_a', original.id).status).toBe('offered')
+    expect(db.prepare('SELECT COUNT(*) FROM bookings WHERE user_id=?').pluck().get('u_a')).toBe(0)
+    expect(slotAt(db)).toMatchObject({ held: 1, remaining: 0 })
+  })
+
   it('exposes join, list and leave over authenticated user routes and books through an offer id', async () => {
     const { app, db, authHeader } = createSeededApp(cleanups)
     const petC = addUser(db, 'u_c')
@@ -533,6 +574,8 @@ describe('booking waitlist', () => {
     const id = again.body.data.entry.id
 
     cancelUserBooking(db, 'u_c', fill)
+    await request(app).post('/api/user/waitlist/' + id + '/leave').set(authHeader)
+      .send({ expected_status: 'waiting' }).expect(409)
     const listed = await request(app).get('/api/user/waitlist').set(authHeader)
     expect(listed.status).toBe(200)
     expect(listed.body.data.list.find(item => item.id === id)).toMatchObject({

@@ -237,20 +237,38 @@ export function joinBookingWaitlist(db, userId, payload = {}, now = new Date()) 
   }).immediate()
 }
 
-export function leaveBookingWaitlist(db, userId, id, now = new Date()) {
+export function leaveBookingWaitlist(db, userId, id, now = new Date(), expectedStatus) {
   const at = clock(now)
   const stamp = toStoreUtcStamp(at)
   const target = entryId(id)
   return db.transaction(() => {
+    reconcileWaitlist(db, at)
     const row = db.prepare('SELECT * FROM booking_waitlist WHERE id=? AND user_id=?').get(target, userId)
     if (!row) throw new AppError(404, 40400, '找不到这条候补记录')
     if (!['waiting', 'offered'].includes(row.status)) {
       throw new AppError(409, 40900, '候补已结束，无需取消')
     }
+    if (expectedStatus !== undefined && expectedStatus !== row.status) {
+      throw new AppError(409, 40900, '候补状态已变化，请核对后再决定是否退出')
+    }
     db.prepare("UPDATE booking_waitlist SET status='cancelled', closed_at=? WHERE id=?").run(stamp, target)
-    promoteWaitlist(db, row.store_id, row.booking_date, row.time_slot_id, at)
+    if (row.status === 'offered') promoteWaitlist(db, row.store_id, row.booking_date, row.time_slot_id, at)
     return readEntry(db, target, at)
   }).immediate()
+}
+
+// Run in the new booking's transaction. A waiting entry holds no seats. If it
+// gained a hold during checkout, the customer must review that decision again.
+export function withdrawReplacedWaitlist(db, id, booking, now) {
+  const result = db.prepare(`UPDATE booking_waitlist SET status='cancelled', closed_at=?
+    WHERE id=? AND user_id=? AND store_id=? AND service_id=? AND status='waiting'
+      AND (booking_date<>? OR time_slot_id<>?)`).run(
+    toStoreUtcStamp(now), entryId(id), booking.user_id, booking.store_id, booking.service_id,
+    booking.booking_date, booking.time_slot_id
+  )
+  if (!result.changes) {
+    throw new AppError(409, 40900, '原候补状态或时段已变化，预约未提交，请刷新后重新确认')
+  }
 }
 
 export function claimWaitlistOffer(db, userId, waitlistId, { storeId, bookingDate, timeSlotId }, now = new Date()) {

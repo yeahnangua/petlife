@@ -182,8 +182,10 @@ export function joinWaitlist(payload) {
   return request('/api/user/waitlist', { method: 'POST', body: payload })
 }
 
-export function leaveWaitlist(id) {
-  return request(`/api/user/waitlist/${encodeURIComponent(id)}/leave`, { method: 'POST', body: {} })
+export function leaveWaitlist(id, expectedStatus) {
+  return request(`/api/user/waitlist/${encodeURIComponent(id)}/leave`, {
+    method: 'POST', body: { expected_status: expectedStatus }
+  })
 }
 
 export function saveReview(kind, source, body, remove = false) {

@@ -57,6 +57,21 @@ const selectedSlot = computed(() => {
   return slotSelectable(slot) ? slot : undefined
 })
 const selectedOffer = computed(() => bookingStore.selectedOffer)
+const leaveOriginal = ref(false)
+const originalQueue = computed(() => {
+  const source = route.query.fromWaitlist
+  if (typeof source !== 'string') return null
+  return waitlist.list.find(item => String(item.id) === source && item.store_id === bookingStore.storeId &&
+    item.service_id === bookingStore.serviceId && (item.status === 'waiting' || item.status === 'offered') &&
+    (item.booking_date !== bookingStore.date || item.time_slot_id !== bookingStore.slotId))
+})
+watch(() => [bookingStore.storeId, bookingStore.date, bookingStore.slotId], () => { leaveOriginal.value = false })
+watch(() => originalQueue.value?.status, status => {
+  if (status !== 'waiting' && leaveOriginal.value) {
+    leaveOriginal.value = false
+    bookingStore.error = '原候补状态已变化，请先核对候补记录。'
+  }
+})
 const waitlistBusy = ref(null)
 const waitlistMessage = ref('')
 watch(() => [bookingStore.storeId, bookingStore.date], () => { waitlistMessage.value = '' })
@@ -111,6 +126,7 @@ async function onLeaveWaitlist(entry) {
     waitlistMessage.value = '已取消候补'
   } catch (error) {
     waitlistMessage.value = error?.message || '取消候补失败，请稍后再试'
+    if (error.status === 409) await refreshOffers()
   } finally {
     waitlistBusy.value = null
   }
@@ -256,12 +272,13 @@ async function submitBooking() {
   const slot = selectedSlot.value
   if (claiming.value || stale.value || !selectedStore.value || !slot || !bookingStore.isReady || bookingStore.submitting || !selectedPet.value) return
   try {
+    const withdrawId = leaveOriginal.value && originalQueue.value?.status === 'waiting' ? originalQueue.value.id : undefined
     const booking = await bookingStore.submitBooking({
       service: currentService.value.title, price: serviceSubtotal.value, payable: payableAmount.value,
       duration: currentService.value.duration, pet: selectedPet.value.name,
       store: selectedStore.value.name, address: selectedStore.value.address,
       slot: slot.label, start: slot.start
-    })
+    }, withdrawId)
     await router.replace({ path: `/bookings/${booking.id}`, query: { backTo: '/' } })
   } catch (error) {
     if ([404, 409].includes(error.status) && !['time slot is full', 'time slot has started'].includes(error.message)) {
@@ -411,7 +428,7 @@ async function submitBooking() {
                 {{ waitlistBusy === slot.id ? '加入中…' : '登记候补' }}
               </button>
               <button
-                v-else-if="waitingForSlot(slot)"
+                v-else-if="waitingForSlot(slot) && (!selectedSlot || waitingForSlot(slot).id !== originalQueue?.id)"
                 type="button"
                 class="booking__waitlist booking__waitlist--on"
                 :disabled="Boolean(waitlistBusy)"
@@ -429,7 +446,16 @@ async function submitBooking() {
             候补名额已为你保留，请在 <strong>{{ countdown(selectedOfferLeft) }}</strong> 内提交预约
           </p>
           <p v-else-if="selectedOffer" class="booking__error" role="alert">保留已到期，请重新查询余量。<button type="button" @click="refreshOffers">重新查询</button></p>
-          <p v-if="hasWaitlistSlots" class="booking__waitlist-help">
+          <label v-if="originalQueue?.status === 'waiting' && selectedSlot" class="booking__original">
+            <input v-model="leaveOriginal" type="checkbox" :disabled="bookingStore.submitting || !!stale" />
+            <span>预约成功后，退出 {{ waitlistTime(originalQueue) }} 的候补
+              <small>当前第 {{ originalQueue.position }} 位。默认继续排队，退出后再次登记将排到队尾。</small>
+            </span>
+          </label>
+          <p v-else-if="originalQueue?.status === 'offered'" class="booking__waitlist-note">
+            原时段 {{ waitlistTime(originalQueue) }} 已为你保留。<RouterLink to="/waitlist">查看我的候补</RouterLink>
+          </p>
+          <p v-if="hasWaitlistSlots && !originalQueue" class="booking__waitlist-help">
             满员时段可登记候补。按顺序递补，最多保留 {{ waitlist.offerMinutes }} 分钟，最晚到开场前。请留意消息中心。
           </p>
         </section>
@@ -770,6 +796,11 @@ async function submitBooking() {
 }
 .booking__waitlist--target { background: var(--color-primary-deep); color: white; border-style: solid; }
 .booking__waitlist-note a { text-decoration: underline; text-underline-offset: 3px; }
+.booking__original { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 14px;
+  font-size: var(--text-sm); line-height: 1.5; background: var(--color-surface-warm); cursor: pointer; }
+.booking__original input { appearance: auto; flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--color-primary); }
+.booking__original input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.booking__original small { display: block; margin-top: 4px; font-size: var(--text-xs); color: var(--color-text-soft); }
 .booking__waitlist--on {
   border-style: solid;
   border-color: #e8c786;

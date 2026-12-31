@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { openingDays, sameOpening, selection } from '@/lib/openings'
+import { nearbyOpenings, openingDays, sameOpening, selection } from '@/lib/openings'
 
 it('rolls over the year, counts seats separately from starts and puts earlier branches first', () => {
   const calendar = {
@@ -16,6 +16,22 @@ it('rolls over the year, counts seats separately from starts and puts earlier br
   expect(openingDays(calendar, 'a', 'morning')[1].slots).toBe(0)
   expect(openingDays(calendar, '', 'afternoon')[1].seats).toBe(2)
   expect(openingDays(calendar, 'a', 'evening')[1].seats).toBe(3)
+})
+
+it('suggests up to three openings at the same branch, skipping holds and prioritizing the requested day', () => {
+  const entry = { store_id: 'a', booking_date: '2026-12-31', time_slot_id: 'late', start_time: '11:30', status: 'waiting' }
+  const held = { ...entry, booking_date: '2027-01-01', status: 'offered' }
+  const slots = [
+    { id: 'late', start: '11:30', remaining: 2 }, { id: 'morning', start: '10:30', remaining: 1 },
+    { id: 'noon', start: '12:00', remaining: 2 }, { id: 'full', start: '11:15', remaining: 0 }
+  ]
+  const calendar = {
+    dates: ['2026-12-31', '2027-01-01', '2027-01-02'],
+    stores: [{ id: 'b', days: [slots, slots, slots] }, { id: 'a', days: [slots, slots, slots] }]
+  }
+  expect(nearbyOpenings(calendar, entry, [entry, held]).map(slot => slot.key))
+    .toEqual(['2026-12-31/noon', '2026-12-31/morning', '2027-01-01/noon'])
+  expect(nearbyOpenings(calendar, { ...entry, store_id: 'closed' }, [])).toEqual([])
 })
 
 it('allows old links without start times and rejects changed branches, days and starts', () => {

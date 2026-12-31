@@ -37,8 +37,8 @@ export const useWaitlistStore = defineStore('waitlist', {
       await this.fetch()
       return data.entry
     },
-    async leave(id) {
-      const data = await leaveRequest(id)
+    async leave(id, expectedStatus) {
+      const data = await leaveRequest(id, expectedStatus)
       await this.fetch()
       return data.entry
     }
