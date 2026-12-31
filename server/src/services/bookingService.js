@@ -148,9 +148,8 @@ function claimBookingSlot(db, userId, storeId, bookingDate, timeSlot, now, reque
   }, now)
   const [slot] = slotAvailability(db, storeId, bookingDate, [timeSlot], now)
   if (slot.started) throw new AppError(409, 40900, 'time slot has started')
-  // A pause stops new admissions. Converting a verified hold keeps occupancy constant.
-  if (slot.paused && claimed) return claimed
-  if (!slot.isAvailable) throw new AppError(409, 40900, 'time slot is full')
+  // A verified hold already counts toward occupancy, even after a pause or a legacy capacity cut.
+  if (!claimed && !slot.isAvailable) throw new AppError(409, 40900, 'time slot is full')
   if (requestedOfferId && !claimed) {
     throw new AppError(409, 40900, '保留名额已失效，请重新选择时段')
   }

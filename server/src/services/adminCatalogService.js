@@ -3,6 +3,7 @@ import { legacyCategory, serviceCategories } from '../utils/serviceCategory.js'
 import { recordMovement } from './inventory.js'
 import { isLowStock } from '../utils/inventory.js'
 import { checkStoreChange } from './storePickup.js'
+import { reconcileWaitlist } from './bookingWaitlist.js'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '../utils/appError.js'
 import {
@@ -16,6 +17,7 @@ import {
   countBookingsByServiceId,
   countBookingsByStoreId,
   countBookingsByTimeSlotId,
+  findCapacityConflict,
   hasWaitlistAtStore,
   hasWaitlistAtTimeSlot,
   hasWaitlistForService
@@ -564,6 +566,7 @@ export function updateAdminService(db, serviceId, payload) {
       updated_at: now()
     })
     replaceServiceImages(db, serviceId, service.image_urls)
+    if (existing.status === 'active' && service.status === 'inactive') reconcileWaitlist(db)
   })
 
   transaction.immediate()
@@ -578,6 +581,7 @@ export function deleteAdminService(db, serviceId, revision) {
     if (countBookingsByServiceId(db, serviceId) > 0 || hasWaitlistForService(db, serviceId)) {
       if (service.status !== 'inactive') {
         updateServiceStatus(db, { id: serviceId, status: 'inactive', updated_at: now() })
+        reconcileWaitlist(db)
       }
       return mapService(db, ensureServiceExists(db, serviceId))
     }
@@ -613,6 +617,7 @@ export function updateAdminStore(db, storeId, payload) {
     const store = validateStorePayload(payload, current)
     checkStoreChange(db, current, store)
     updateStore(db, { id: storeId, ...store, updated_at: now() })
+    if (current.status === 'active' && store.status === 'inactive') reconcileWaitlist(db)
     return mapStore(ensureStoreExists(db, storeId))
   }).immediate()
 }
@@ -623,6 +628,7 @@ export function deleteAdminStore(db, storeId) {
     checkStoreChange(db, current)
     if (countBookingsByStoreId(db, storeId) > 0 || hasWaitlistAtStore(db, storeId) || db.prepare('SELECT 1 FROM order_pickups WHERE store_id=? LIMIT 1').get(storeId)) {
       updateStoreStatus(db, { id: storeId, status: 'inactive', updated_at: now() })
+      reconcileWaitlist(db)
       return mapStore(ensureStoreExists(db, storeId))
     }
     deleteStore(db, storeId)
@@ -650,34 +656,39 @@ export function createAdminTimeSlot(db, payload) {
 }
 
 export function updateAdminTimeSlot(db, slotId, payload) {
-  const currentSlot = ensureTimeSlotExists(db, slotId)
   const slot = validateTimeSlotPayload(payload)
-  const record = {
-    id: slotId,
-    ...slot,
-    is_enabled: slot.is_enabled ? 1 : 0,
-    updated_at: now()
-  }
-
-  updateTimeSlot(db, record)
-  return mapTimeSlot({
-    ...currentSlot,
-    ...record
-  })
+  return db.transaction(() => {
+    const current = ensureTimeSlotExists(db, slotId)
+    const record = { id: slotId, ...slot, is_enabled: slot.is_enabled ? 1 : 0, updated_at: now() }
+    updateTimeSlot(db, record)
+    // Apply each cutoff and capacity change before another edit can supersede it.
+    const at = new Date()
+    if (current.start_time !== record.start_time || current.capacity !== record.capacity ||
+        current.is_enabled !== record.is_enabled) {
+      reconcileWaitlist(db, at)
+    }
+    if (record.capacity < current.capacity) {
+      const conflict = findCapacityConflict(db, record, at)
+      if (conflict) {
+        const { name, booking_date, total, held } = conflict
+        throw new AppError(409, 40900, `${name} · ${booking_date} ${record.start_time} 已约 ${total - held} 位，` +
+          `候补保留 ${held} 位，默认容量至少为 ${total} 位。`)
+      }
+    }
+    return mapTimeSlot({ ...current, ...record })
+  }).immediate()
 }
 
 export function deleteAdminTimeSlot(db, slotId) {
-  ensureTimeSlotExists(db, slotId)
+  return db.transaction(() => {
+    ensureTimeSlotExists(db, slotId)
+    if (countBookingsByTimeSlotId(db, slotId) > 0 || hasWaitlistAtTimeSlot(db, slotId)) {
+      updateTimeSlotEnabled(db, { id: slotId, is_enabled: 0, updated_at: now() })
+      reconcileWaitlist(db)
+      return mapTimeSlot(ensureTimeSlotExists(db, slotId))
+    }
 
-  if (countBookingsByTimeSlotId(db, slotId) > 0 || hasWaitlistAtTimeSlot(db, slotId)) {
-    updateTimeSlotEnabled(db, {
-      id: slotId,
-      is_enabled: 0,
-      updated_at: now()
-    })
-    return mapTimeSlot(ensureTimeSlotExists(db, slotId))
-  }
-
-  deleteTimeSlot(db, slotId)
-  return { id: slotId }
+    deleteTimeSlot(db, slotId)
+    return { id: slotId }
+  }).immediate()
 }

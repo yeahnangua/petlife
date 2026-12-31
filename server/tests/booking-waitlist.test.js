@@ -1,5 +1,5 @@
 import request from 'supertest'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
 import { createDatabase } from '../src/db/index.js'
 import { migrate } from '../src/db/migrate.js'
@@ -18,7 +18,9 @@ import { updateAdminBookingStatus } from '../src/services/adminOperationsService
 import { slotAvailability, schedule, changeLimit, changeWeekLimits } from '../src/services/storeSchedule.js'
 import { getStoreSlots } from '../src/services/catalogService.js'
 import { inboxSummary, listInbox } from '../src/services/inbox.js'
-import { deleteAdminStore, deleteAdminTimeSlot } from '../src/services/adminCatalogService.js'
+import {
+  deleteAdminService, deleteAdminStore, deleteAdminTimeSlot, getAdminTimeSlots, updateAdminTimeSlot
+} from '../src/services/adminCatalogService.js'
 
 const STORE = 'store-1'
 const DATE = storeDay(1)
@@ -568,11 +570,109 @@ describe('booking waitlist', () => {
 
     const store = deleteAdminStore(db, STORE)
     expect(store.status).toBe('inactive')
+    expect(db.prepare('SELECT status FROM booking_waitlist WHERE store_id=?').pluck().get(STORE)).toBe('expired')
     expect(db.prepare('SELECT status FROM stores WHERE id=?').get(STORE).status).toBe('inactive')
 
     const slot = deleteAdminTimeSlot(db, SLOT)
     expect(slot.is_enabled).toBe(false)
     expect(db.prepare('SELECT COUNT(*) AS n FROM booking_waitlist WHERE store_id=?').get(STORE).n).toBe(1)
+  })
+
+  it('keeps the earliest cutoff across consecutive edits and closes holds on disabling a shift', () => {
+    const { db } = createSeededDb(cleanups)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    cleanups.push(() => vi.useRealTimers())
+    vi.setSystemTime(new Date(DATE + 'T11:15:00+08:00'))
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    addUser(db, 'u_a')
+    const entry = join(db, 'u_a')
+    cancelUserBooking(db, 'u_c', fill)
+    const slot = getAdminTimeSlots(db).find(item => item.id === SLOT)
+    updateAdminTimeSlot(db, SLOT, { ...slot, start_time: '11:17' })
+    updateAdminTimeSlot(db, SLOT, slot)
+    expect(inboxSummary(db, 'u_a').tasks.seats.deadline).toBe(DATE + ' 03:17:00')
+    deleteAdminTimeSlot(db, SLOT)
+    updateAdminTimeSlot(db, SLOT, slot)
+    expect(detail(db, 'u_a', entry.id).status).toBe('expired')
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(1)
+  })
+
+  it.each([false, true])('skips a retired service on cancellation and transfers existing holds immediately (held=%s)', held => {
+    const { db } = createSeededDb(cleanups)
+    const fill = fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    addUser(db, 'u_a')
+    addUser(db, 'u_b')
+    const first = join(db, 'u_a')
+    const second = join(db, 'u_b', { service_id: 's-002' })
+    if (held) cancelUserBooking(db, 'u_c', fill)
+    deleteAdminService(db, first.service_id)
+    if (!held) cancelUserBooking(db, 'u_c', fill)
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(held ? 1 : 0)
+    expect(detail(db, 'u_a', first.id).status).toBe('expired')
+    expect(detail(db, 'u_b', second.id).status).toBe('offered')
+    expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(1)
+  })
+
+  it('rolls back a catalog capacity edit if the new hold cannot be delivered', () => {
+    const { db } = createSeededDb(cleanups)
+    fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    addUser(db, 'u_a')
+    const entry = join(db, 'u_a')
+    const readSlot = () => getAdminTimeSlots(db).find(item => item.id === SLOT)
+    const before = readSlot()
+    const expand = () => updateAdminTimeSlot(db, SLOT, { ...before, capacity: before.capacity + 1 })
+    db.exec(`CREATE TEMP TRIGGER reject_notice BEFORE INSERT ON inbox WHEN NEW.event='waitlist.offered'
+      BEGIN SELECT RAISE(ABORT, 'notice failed'); END;`)
+    expect(expand).toThrow('notice failed')
+    expect(readSlot()).toEqual(before)
+    expect(detail(db, 'u_a', entry.id).status).toBe('waiting')
+    db.exec('DROP TRIGGER reject_notice')
+    expand()
+    expect(detail(db, 'u_a', entry.id).status).toBe('offered')
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(1)
+  })
+
+  it('protects upcoming bookings and holds at every branch when reducing the default capacity', () => {
+    const { db } = createSeededDb(cleanups)
+    const pet = addUser(db, 'u_c')
+    addUser(db, 'u_a')
+    const later = storeDay(9)
+    const fill = { date: later, storeId: 'store-2' }
+    fillSlot(db, 'u_c', pet, fill)
+    const entry = join(db, 'u_a', { booking_date: later, store_id: 'store-2' })
+    const slot = getAdminTimeSlots(db).find(item => item.id === SLOT)
+    const expanded = updateAdminTimeSlot(db, SLOT, { ...slot, capacity: 2 })
+    const shrink = () => updateAdminTimeSlot(db, SLOT, { ...expanded, capacity: 1 })
+    expect(shrink).toThrow(later + ' ' + slot.start_time)
+    expect(getAdminTimeSlots(db).find(item => item.id === SLOT)).toEqual(expanded)
+    expect(detail(db, 'u_a', entry.id).status).toBe('offered')
+    db.prepare("INSERT INTO store_slot_limits VALUES ('store-2', ?, ?, 2)").run(later, SLOT)
+
+    const current = fillSlot(db, 'u_c', pet)
+    fillSlot(db, 'u_c', pet)
+    expect(shrink).toThrow(/已约 2 位/)
+    cancelUserBooking(db, 'u_c', current)
+    for (let i = 0; i < 2; i++) fillSlot(db, 'u_c', pet, { date: storeDay(-1) })
+    expect(shrink().capacity).toBe(1)
+    expect(detail(db, 'u_a', entry.id).status).toBe('offered')
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(1)
+  })
+
+  it('honors a valid hold after a legacy reduction left the slot over capacity', () => {
+    const { db } = createSeededDb(cleanups)
+    const pet = addUser(db, 'u_a')
+    const original = fillSlot(db, 'u_a', pet, { slotId: 't-1' })
+    fillSlot(db, 'u_c', addUser(db, 'u_c'))
+    const entry = join(db, 'u_a')
+    const slot = getAdminTimeSlots(db).find(item => item.id === SLOT)
+    updateAdminTimeSlot(db, SLOT, { ...slot, capacity: 2 })
+    db.prepare('UPDATE time_slots SET capacity=1 WHERE id=?').run(SLOT)
+    expect(slotAt(db)).toMatchObject({ used: 1, held: 1, remaining: 0 })
+    rescheduleUserBooking(db, 'u_a', original, {
+      booking_date: DATE, time_slot_id: SLOT, previous_date: DATE, previous_slot_id: 't-1', waitlist_id: entry.id
+    })
+    expect(slotAt(db)).toMatchObject({ used: 2, held: 0, remaining: 0 })
+    expect(detail(db, 'u_a', entry.id)).toEqual({ status: 'booked', booking_id: original })
   })
 
   it('promotes waiters when a weekly batch raises capacity', () => {

@@ -1,4 +1,4 @@
-import { toStoreUtcStamp } from '../utils/storeTime.js'
+import { getStoreDateTime, toStoreUtcStamp } from '../utils/storeTime.js'
 
 // Public and staff views read the same counters with a fixed number of range queries.
 function readRanges(db, first, last, storeId, now = new Date()) {
@@ -220,6 +220,28 @@ export function countBookingsByTimeSlotId(db, timeSlotId) {
   return db
     .prepare('SELECT COUNT(*) AS count FROM bookings WHERE time_slot_id = ?')
     .get(timeSlotId).count
+}
+
+// Only sessions without a branch override inherit the new default. Include
+// future dates beyond the calendar's seven-day window.
+export function findCapacityConflict(db, slot, now) {
+  const { date, time } = getStoreDateTime(now)
+  return db.prepare(`
+    WITH occupied AS (
+      SELECT store_id, booking_date, 0 AS held FROM bookings
+      WHERE time_slot_id=@id AND booking_date>=@date AND status!='cancelled'
+      UNION ALL
+      SELECT store_id, booking_date, 1 AS held FROM booking_waitlist
+      WHERE time_slot_id=@id AND booking_date>=@date AND status='offered' AND expires_at>@stamp
+    )
+    SELECT s.name, o.booking_date, COUNT(*) AS total, SUM(o.held) AS held
+    FROM occupied o JOIN stores s ON s.id=o.store_id
+    LEFT JOIN store_slot_limits l ON l.store_id=o.store_id AND l.booking_date=o.booking_date AND l.time_slot_id=@id
+    WHERE l.time_slot_id IS NULL AND (o.booking_date>@date OR @start>@time)
+    GROUP BY o.store_id, o.booking_date
+    HAVING COUNT(*)>@capacity
+    ORDER BY total DESC, o.booking_date, o.store_id LIMIT 1
+  `).get({ id: slot.id, capacity: slot.capacity, start: slot.start_time, date, time: time.slice(0, 5), stamp: toStoreUtcStamp(now) })
 }
 
 export function hasWaitlistAtStore(db, storeId) {
