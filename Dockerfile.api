@@ -16,12 +16,25 @@ WORKDIR /app/server
 COPY --from=build /app/server/node_modules ./node_modules
 COPY server/package.json ./
 COPY server/src ./src
-# seed.js 引用了前端的 ../../../src/mocks/products.js，这个相对层级必须保留
+# 种子数据、搜图和预约排班通过相对路径引用项目根目录的模块
 COPY src/mocks /app/src/mocks
 COPY src/lib/catalogImage.js /app/src/lib/catalogImage.js
+COPY src/shared/slotCapacity.js /app/src/shared/slotCapacity.js
 COPY public/images/products /app/public/images/products
 # 先建目录再 chown，命名卷首次创建时会继承这里的属主，node 用户才写得进去
 RUN mkdir -p /app/server/data /app/server/uploads && chown -R node:node /app
 USER node
+# 用生产入口和临时数据库验证最终镜像，启动失败时直接中止构建
+RUN --mount=type=tmpfs,target=/tmp node --input-type=module <<'JS'
+process.env.ADMIN_KEY = crypto.randomUUID()
+process.env.DB_PATH = '/tmp/petlife.sqlite'
+process.env.UPLOAD_DIR = '/tmp/uploads'
+await import('./src/server.js')
+const response = await fetch(`http://127.0.0.1:${process.env.PORT}/api/health`, {
+  signal: AbortSignal.timeout(5000)
+})
+if (!response.ok) throw new Error(`API health check failed: HTTP ${response.status}`)
+process.exit(0)
+JS
 EXPOSE 8787
 CMD ["node", "src/server.js"]

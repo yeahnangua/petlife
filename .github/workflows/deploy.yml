@@ -82,4 +82,4 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
           scp compose.yml "root@$HOST:/srv/petlife/compose.yml"
-          ssh "root@$HOST" 'cd /srv/petlife && docker compose pull && docker compose up -d && docker image prune -f'
+          ssh "root@$HOST" 'cd /srv/petlife && docker compose pull && docker compose up --wait --wait-timeout 120 && docker image prune -f'
