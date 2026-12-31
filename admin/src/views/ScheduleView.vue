@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { buildStoreDates } from '../../../src/lib/storeTime.js'
 import WeeklyCapacity from '@/components/WeeklyCapacity.vue'
-import { snapshot } from '@/utils/schedule'
+import { describePlan, previewLimits } from '@/utils/schedule'
 import { getSchedule, updateSchedule, updateWeekLimits } from '@/api/operations'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -71,18 +71,22 @@ function edit(slot) {
 }
 function confirm(slot, capacity) {
   const title = capacity === 0 ? '暂停接收新预约' : capacity === null ? '恢复默认名额' : '调整为 ' + capacity + ' 个名额'
-  const { used, held, start_time } = slot
+  const plan = previewLimits([{ date: date.value, slot }], capacity)
+  if (plan.problem) {
+    error.value = plan.problem
+    return
+  }
+  if (!plan.changes.length) return
   pending.value = {
-    title, desc: selected.value.name + ' · ' + date.value + ' ' + start_time + '，保留现有 ' + used + ' 个预约' +
-      (held ? '和 ' + held + ' 个候补保留名额' : '') + '。仅对该店当天此时段生效。',
+    title, desc: selected.value.name + ' · ' + date.value + ' ' + slot.start_time + '，' + describePlan(plan),
     body: { store_id: selected.value.id, date: date.value, slot_id: slot.id, capacity,
-      previous: snapshot(slot) }
+      previous: plan.changes[0].previous }
   }
 }
-function reviewWeek({ title, desc, items, capacity }) {
+function reviewWeek({ title, desc, ...changes }) {
   pending.value = {
     title, desc: selected.value.name + ' · ' + desc,
-    body: { store_id: selected.value.id, date: date.value, items, capacity }
+    body: { store_id: selected.value.id, date: date.value, ...changes }
   }
 }
 async function save() {
@@ -107,7 +111,7 @@ async function save() {
     }
   } finally {
     saving.value = false
-    if (intent.body.items && ticket === requestId) {
+    if (ticket === requestId && (intent.body.items || error.value)) {
       await nextTick()
       result.value?.focus()
     }
@@ -147,7 +151,7 @@ async function save() {
       <div class="stats">
         <div><small>待服务</small><strong>{{ count('pendingService') }}</strong></div>
         <div><small>已完成</small><strong>{{ count('completed') }}</strong></div>
-        <div><small>剩余名额</small><strong>{{ remaining }}</strong></div>
+        <div><small>公开余量</small><strong>{{ remaining }}</strong></div>
       </div>
       <div class="panels">
         <section>
@@ -176,7 +180,8 @@ async function save() {
               <label>总名额 <input v-model.number="limit" type="number" :min="Math.max(1, s.used + (s.held ?? 0))" max="9999" required /></label>
               <button type="submit" class="apply" :disabled="saving || limit === s.capacity">保存名额</button>
               <button v-if="!s.paused" type="button" :disabled="saving" @click="confirm(s, 0)">暂停预约</button>
-              <button v-if="s.capacity !== s.base" type="button" :disabled="saving" @click="confirm(s, null)">恢复默认（{{ s.base }}）</button>
+              <button v-if="s.capacity !== s.base" type="button" :disabled="saving || s.base < s.used + s.held" @click="confirm(s, null)">恢复默认（{{ s.base }}）</button>
+              <small v-if="s.base < s.used + s.held">默认名额不足以容纳现有预约和保留名额。</small>
               <button type="button" :disabled="saving" @click="editor = ''">收起</button>
             </form>
           </article>

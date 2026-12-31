@@ -185,3 +185,19 @@ it('rejects unauthenticated, duplicate, malformed and out-of-week bulk submissio
   await weekly([{ ...selected, previous: {} }], 4).expect(409)
   expect(db.prepare('SELECT COUNT(*) AS n FROM store_slot_limits').get().n).toBe(0)
 })
+
+it('detects restored limits and rejects ambiguous or inapplicable demand requests', async () => {
+  const slot = (await read()).body.data.slots[0]
+  const submit = (max_extra, previous = slot, options = {}) => admin(request(app).put(endpoint + '/week'))
+    .send({ date, store_id: 'store-1', items: [{ date, slot_id: slot.id, previous }], max_extra, ...options })
+  for (const value of [0, -1, 1.5, '1', 10000, null, true]) await submit(value).expect(400)
+  await submit(1, slot, { capacity: 0 }).expect(400)
+  await submit(1, { ...slot, revision: undefined }).expect(400)
+  await submit(1).expect(409)
+  const paused = (await set(0, slot)).body.data.slots[0]
+  await submit(1, paused).expect(409)
+  const restored = (await set(null, paused)).body.data.slots[0]
+  expect(restored.revision).toBeGreaterThan(slot.revision)
+  await set(5, slot).expect(409)
+  expect(await publicSlot()).toMatchObject({ capacity: 3, remaining: 3 })
+})

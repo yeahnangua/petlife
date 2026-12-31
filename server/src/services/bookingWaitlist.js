@@ -1,4 +1,5 @@
 import { loadSlotRange } from '../repositories/bookingRepository.js'
+import { freeSeats } from '../../../src/shared/slotCapacity.js'
 import { findActiveServiceById } from '../repositories/serviceRepository.js'
 import { findActiveStoreById } from '../repositories/storeRepository.js'
 import { findEnabledTimeSlotById, findTimeSlotById } from '../repositories/timeSlotRepository.js'
@@ -124,7 +125,7 @@ export function promoteWaitlist(db, storeId, bookingDate, timeSlotId, now = new 
   const key = bookingDate + '/' + timeSlotId
   const capacity = range.limits.get(key) ?? slot.capacity
   if (!capacity) return 0
-  const open = capacity - (range.usedBySlot.get(key) ?? 0) - (range.heldBySlot.get(key) ?? 0)
+  const open = freeSeats(capacity, range.usedBySlot.get(key), range.heldBySlot.get(key))
   if (open <= 0) return 0
 
   const waiting = db.prepare(`SELECT id, user_id, store_name_snapshot, slot_label_snapshot
@@ -187,7 +188,7 @@ export function joinBookingWaitlist(db, userId, payload = {}, now = new Date()) 
     const range = loadSlotRange(db, storeId, bookingDate, bookingDate, at)
     const key = bookingDate + '/' + timeSlotId
     const capacity = range.limits.get(key) ?? slot.capacity
-    const remaining = Math.max(capacity - (range.usedBySlot.get(key) ?? 0) - (range.heldBySlot.get(key) ?? 0), 0)
+    const remaining = freeSeats(capacity, range.usedBySlot.get(key), range.heldBySlot.get(key))
     if (!capacity) throw new AppError(409, 40900, '该时段已暂停预约，暂不接受候补')
     if (remaining > 0) throw new AppError(409, 40900, '该时段仍有空位，请直接预约')
     const booked = db.prepare(`SELECT 1 FROM bookings

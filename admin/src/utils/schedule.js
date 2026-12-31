@@ -1,29 +1,50 @@
+import { demandCapacity, freeSeats, MAX_CAPACITY } from '../../../src/shared/slotCapacity.js'
+
 export function isSelectable(slot) {
   return slot.enabled && !slot.started
 }
 
-export function snapshot(slot) {
-  const { capacity, base, used, held, start_time, end_time } = slot
-  return { capacity, base, used, held: held ?? 0, start_time, end_time }
+export function canExpand(slot) {
+  return demandCapacity(slot, MAX_CAPACITY) > slot.capacity
 }
 
-export function previewLimits(cells, capacity) {
-  const valid = capacity === null || (Number.isSafeInteger(capacity) && capacity >= 0 && capacity <= 9999)
-  let before = 0, after = 0, booked = 0, held = 0
-  const changes = []
-  for (const { slot, date } of cells) {
-    const next = capacity ?? slot.base
-    const reserved = slot.used + (slot.held ?? 0)
-    if (!isSelectable(slot) || !valid || (next > 0 && next < reserved)) {
-      return { problem: !valid ? '请输入 1 到 9999 的整数' :
-        date + ' ' + slot.start_time + ' 无法调整，请核对已约人数、候补保留名额和营业时间' }
-    }
-    if (next === slot.capacity) continue
-    booked += slot.used
-    held += slot.held ?? 0
-    before += slot.remaining
-    after += Math.max(next - reserved, 0)
-    changes.push({ date, slot_id: slot.id, previous: snapshot(slot) })
+export function snapshot(slot) {
+  const { capacity, base, used, held = 0, waiting = 0, revision, start_time, end_time } = slot
+  return { capacity, base, used, held, waiting, revision, start_time, end_time }
+}
+
+export function previewLimits(cells, capacity, maxExtra) {
+  const demand = maxExtra !== undefined
+  const input = demand ? maxExtra : capacity
+  if ((demand || input !== null) &&
+      (!Number.isSafeInteger(input) || input < (demand ? 1 : 0) || input > MAX_CAPACITY)) {
+    return { problem: '请输入 1 到 9999 的整数' }
   }
-  return { changes, booked, held, before, after }
+  const plan = { changes: [], before: 0, after: 0, booked: 0, held: 0, promoted: 0, waitingAfter: 0 }
+  for (const { slot, date } of cells) {
+    const target = demand ? demandCapacity(slot, maxExtra) : capacity ?? slot.base
+    if (target === slot.capacity) continue
+    const previous = snapshot(slot)
+    const { used, held, waiting } = previous
+    if (!isSelectable(slot) || (target > 0 && target < used + held)) {
+      return { problem: date + ' ' + slot.start_time + ' 无法调整，请核对已约人数、候补保留名额和营业时间' }
+    }
+    const open = freeSeats(target, used, held)
+    const promoted = Math.min(open, waiting)
+    const after = open - promoted
+    const waitingAfter = waiting - promoted
+    plan.changes.push({ date, slot_id: slot.id, previous, target, promoted, waitingAfter, after })
+    plan.booked += used
+    plan.held += held
+    plan.before += slot.remaining
+    plan.after += after
+    plan.promoted += promoted
+    plan.waitingAfter += waitingAfter
+  }
+  return plan
+}
+
+export function describePlan({ booked, held, before, after, promoted, waitingAfter }) {
+  return '公开余量 ' + before + ' → ' + after + '，新增保留 ' + promoted + ' 位，仍排队 ' + waitingAfter + ' 位。' +
+    '保留已有 ' + booked + ' 个预约' + (held ? '和 ' + held + ' 个候补保留名额' : '') + '。'
 }

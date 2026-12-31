@@ -265,18 +265,16 @@ export function getStoreSlots(db, storeId, query = {}) {
     throw new AppError(404, 40400, 'service not found')
   }
 
-  reconcileWaitlist(db)
-  const slots = listEnabledTimeSlots(db)
-  const publicSlot = ({ held, ...slot }) => slot
-  if (query.week === '1') {
-    const { week, list } = weekAvailability(db, storeId, bookingDate, slots)
-    return { store, service, week, list: list.map(publicSlot) }
-  }
-  const list = slotAvailability(db, storeId, bookingDate, slots).map(publicSlot)
-
-  return {
-    store,
-    service,
-    list
-  }
+  return db.transaction(() => {
+    const now = new Date()
+    reconcileWaitlist(db, now)
+    const slots = listEnabledTimeSlots(db)
+    const publicSlot = ({ held, ...slot }) => slot
+    if (query.week === '1') {
+      const { week, list } = weekAvailability(db, storeId, bookingDate, slots, now)
+      return { store, service, week, list: list.map(publicSlot) }
+    }
+    const list = slotAvailability(db, storeId, bookingDate, slots, now).map(publicSlot)
+    return { store, service, list }
+  }).immediate()
 }

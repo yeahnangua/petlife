@@ -39,6 +39,7 @@ const expectedTables = [
   'services',
   'stock_movements',
   'store_slot_limits',
+  'store_slot_revisions',
   'stores',
   'support_messages',
   'support_threads',

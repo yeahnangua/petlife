@@ -365,6 +365,96 @@ describe('booking waitlist', () => {
     expect(detail(db, 'u_a', entry.id).status).toBe('offered')
   })
 
+  it('recomputes per-shift demand inside the transaction and agrees with the public week', () => {
+    const { db } = createSeededDb(cleanups)
+    const later = storeDay(2)
+    const pet = addUser(db, 'u_c')
+    for (const date of [DATE, later]) fillSlot(db, 'u_c', pet, { date })
+    for (const id of ['u_a', 'u_b', 'u_d']) {
+      addUser(db, id)
+      join(db, id)
+    }
+    join(db, 'u_a', { booking_date: later })
+    const { week } = schedule(db, { date: DATE, store_id: STORE })
+    const items = [week[1], week[2]].map(day => ({
+      date: day.date, slot_id: SLOT, previous: day.slots.find(s => s.id === SLOT)
+    }))
+    const apply = () => changeWeekLimits(db, { date: DATE, store_id: STORE, items, max_extra: 2 })
+    const saved = apply()
+    expect(saved.week[1].slots.find(s => s.id === SLOT)).toMatchObject({ capacity: 3, held: 2, waiting: 1, remaining: 0 })
+    expect(saved.week[2].slots.find(s => s.id === SLOT)).toMatchObject({ capacity: 2, held: 1, waiting: 0, remaining: 0 })
+    expect(() => apply()).toThrow(/变化/)
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(2)
+    expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(1)
+    expect(inboxFor(db, 'u_d', 'waitlist.offered')).toHaveLength(0)
+    const publicWeek = getStoreSlots(db, STORE, { date: DATE, serviceId: 's-001', week: '1' })
+    const publicSlot = publicWeek.list.find(s => s.id === SLOT)
+    expect(publicSlot).toMatchObject({ remaining: 0, isAvailable: false })
+    expect(publicSlot).not.toHaveProperty('revision')
+    expect(publicWeek.week[1].remaining).toBe(saved.week[1].available)
+    expect(publicWeek.week[2].remaining).toBe(saved.week[2].available)
+    const expanded = changeLimit(db, { store_id: STORE, date: DATE, slot_id: SLOT, capacity: 5,
+      previous: saved.slots.find(s => s.id === SLOT) })
+    expect(expanded.slots.find(s => s.id === SLOT)).toMatchObject({ held: 3, waiting: 0, remaining: 1 })
+    expect(getStoreSlots(db, STORE, { date: DATE, serviceId: 's-001' }).list.find(s => s.id === SLOT))
+      .toMatchObject({ remaining: 1, isAvailable: true })
+  })
+
+  it('rolls back capacity, revisions, offers and notifications if a later notification fails', () => {
+    const { db } = createSeededDb(cleanups)
+    const pet = addUser(db, 'u_c')
+    for (const [date, id] of [[DATE, 'u_a'], [storeDay(2), 'u_b']]) {
+      fillSlot(db, 'u_c', pet, { date })
+      addUser(db, id)
+      join(db, id, { booking_date: date })
+    }
+    const read = () => schedule(db, { date: DATE, store_id: STORE }).week.slice(1, 3)
+    const before = read()
+    const items = before.map(day => ({ date: day.date, slot_id: SLOT, previous: day.slots.find(s => s.id === SLOT) }))
+    db.exec(`CREATE TEMP TRIGGER reject_notice BEFORE INSERT ON inbox
+      WHEN NEW.user_id='u_b' AND NEW.event='waitlist.offered'
+      BEGIN SELECT RAISE(ABORT, 'notice failed'); END;`)
+    const publish = () => changeWeekLimits(db, { date: DATE, store_id: STORE, items, max_extra: 1 })
+    expect(publish).toThrow('notice failed')
+    expect(read()).toEqual(before)
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(0)
+    db.exec('DROP TRIGGER reject_notice')
+    publish()
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(1)
+    expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(1)
+  })
+
+  it('rejects stale single and batch previews even if the last queue has the same size again', () => {
+    const { db } = createSeededDb(cleanups)
+    const later = storeDay(2)
+    const pet = addUser(db, 'u_c')
+    addUser(db, 'u_a')
+    addUser(db, 'u_b')
+    for (const date of [DATE, later]) fillSlot(db, 'u_c', pet, { date })
+    join(db, 'u_a')
+    const entry = join(db, 'u_a', { booking_date: later })
+    const read = () => schedule(db, { date: later, store_id: STORE })
+    const { week } = read()
+    const items = [week[1], week[2]].map(day => ({
+      date: day.date, slot_id: SLOT, previous: day.slots.find(s => s.id === SLOT)
+    }))
+    const previous = items[1].previous
+    leaveBookingWaitlist(db, 'u_a', entry.id)
+    const change = () => changeLimit(db, { store_id: STORE, date: later, previous, slot_id: SLOT, capacity: 2 })
+    expect(change).toThrow(/变化/)
+    join(db, 'u_b', { booking_date: later })
+    const current = read().slots.find(s => s.id === SLOT)
+    expect(current.waiting).toBe(previous.waiting)
+    expect(current.revision).toBeGreaterThan(previous.revision)
+    expect(change).toThrow(/变化/)
+    for (const action of [{ capacity: 2 }, { max_extra: 1 }]) {
+      expect(() => changeWeekLimits(db, { date: DATE, store_id: STORE, items, ...action })).toThrow(/变化/)
+    }
+    expect(slotAt(db)).toMatchObject({ capacity: 1, waiting: 1, held: 0 })
+    expect(inboxFor(db, 'u_a', 'waitlist.offered')).toHaveLength(0)
+    expect(inboxFor(db, 'u_b', 'waitlist.offered')).toHaveLength(0)
+  })
+
   it('exposes join, list and leave over authenticated user routes and books through an offer id', async () => {
     const { app, db, authHeader } = createSeededApp(cleanups)
     const petC = addUser(db, 'u_c')

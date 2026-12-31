@@ -1,7 +1,6 @@
 import { toStoreUtcStamp } from '../utils/storeTime.js'
 
-// Both views read the same counters. A single pair of range queries serves
-// the cross-store calendar, regardless of the number of branches.
+// Public and staff views read the same counters with a fixed number of range queries.
 function readRanges(db, first, last, storeId, now = new Date()) {
   const scope = storeId === undefined ? '' : 'store_id = @storeId AND '
   const params = { first, last, storeId }
@@ -54,6 +53,14 @@ export function loadSlotRange(db, storeId, first, last, now = new Date()) {
 
 export function storeRanges(db, first, last, now = new Date()) {
   return readRanges(db, first, last, undefined, now)
+}
+
+export function scheduleRevisions(db, storeId, first, last, selected) {
+  const rows = db.prepare(
+    `SELECT booking_date, time_slot_id, revision FROM store_slot_revisions
+      WHERE store_id = ? AND (booking_date BETWEEN ? AND ? OR booking_date = ?)`
+  ).all(storeId, first, last, selected)
+  return new Map(rows.map(row => [row.booking_date + '/' + row.time_slot_id, row.revision]))
 }
 
 function buildBookingFilters(filters = {}) {
